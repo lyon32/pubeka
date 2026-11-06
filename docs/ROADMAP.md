@@ -45,7 +45,7 @@
 | 2. Interface de base | S08-S09 | ✅ ✅ |
 | 3. Meta | S10-S12 | ✅ ✅ ✅ |
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
-| 5. Vie de la campagne | S17-S19 | ✅ ⬜ ✅ |
+| 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
 | 6. Images | S20-S23 | ⬜ ⬜ ⬜ ⬜ |
 | 7. Argent | S24-S26 | ⬜ ⬜ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
@@ -222,6 +222,7 @@
 - **Livrables** : route `POST /workspaces/{id}/campaigns/pause-all` (propriétaire et éditeur, `allowLocked`, idempotente, `Idempotency-Key`) ; tâche planifiée Trigger.dev (qui repère les espaces dont la grâce est finie et met leurs pubs en pause, rejouable sans double effet, jamais de reprise automatique) ; bouton « Mettre toutes mes publicités en pause » sur l'écran verrouillé ; bouton « Reprendre mes pubs » après renouvellement (confirmation avant dépense) ; la pause n'est jamais bloquée par `PUBEKA_META_PUBLISH`.
 - **Fait quand** : espace en grâce puis verrouillé avec des pubs actives : toutes en pause chez la fausse Meta, aucun autre compte touché ; renouvellement : pubs toujours en pause jusqu'au clic ; relance de la tâche sans double effet ; test d'horloge fixée aux frontières (J+3 exact) ; variables d'environnement Trigger.dev posées et tâche prouvée sur staging.
 - **Hors périmètre** : paiement (S25), rappels par e-mail (S26).
+- **État (S19b, 06/11/2026)** : ✅ avec réserves (PR #121) : captures 390/1280 px non jointes ; jamais prouvé contre le vrai Meta ; **variables Trigger.dev non posées (👤), donc « tâche prouvée sur staging » reste ouvert et S36 bloqué**. Détail : JOURNAL S19b.
 
 ### Phase 6 — Images
 
@@ -308,6 +309,7 @@
 - **Lire** : ARCHITECTURE §13 · APPFLOW §20 · SECURITY_NOTES §2.6 · TRD TR-SEC-06, TR-ADM-01, TR-ADM-02.
 - **Livrables** : chemin secret, `requireAdmin` (aal2, verrouillage), enrôlement TOTP, journal ; utilisateurs, fiche client, « voir comme le client » en lecture seule, suspendre, changer de formule, prolonger, offrir ou retirer des crédits.
 - **Fait quand** : parcours P7 au vert ; EC-ADM-01, EC-ADM-03 ; chaque action écrit une ligne dans `audit.admin_log`.
+- **Suspension → pause des pubs (décision du 06/11/2026)** : suspendre un espace (`read_only` / `suspended`) met aussi toutes ses publicités en pause chez Meta, avec la logique de S19b : pause automatique (réutiliser `pause-all` et le motif `billing_lock` ou un motif dédié à trancher), jamais de reprise automatique ; la reprise est manuelle, par le client, une fois la suspension levée. Preuve : espace avec pubs actives suspendu, pubs en pause chez la fausse Meta, levée de la suspension sans reprise.
 - **Hors périmètre** : réglages (S31).
 
 #### S31 · Administration : réglages et traitements · M · après : S30, S26, S28, S21
