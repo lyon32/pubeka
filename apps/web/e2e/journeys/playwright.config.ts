@@ -29,7 +29,7 @@ export default defineConfig({
     baseURL: APP,
     locale: 'fr-FR',
     timezoneId: 'Africa/Douala',
-    trace: 'off',
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   webServer: {

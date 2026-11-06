@@ -185,8 +185,11 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
-          name: rapport-playwright
-          path: apps/web/playwright-report
+          name: traces-parcours
+          # Traces, captures d'écran et contexte de page des seuls tests en échec (trace: 'retain-on-failure').
+          # À ouvrir avec : pnpm exec playwright show-trace <trace.zip>
+          path: apps/web/test-results/journeys
+          if-no-files-found: ignore
           retention-days: 14
 
   build:
