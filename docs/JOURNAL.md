@@ -8,6 +8,7 @@
 | Session | Question ou action 👤 | Depuis le |
 |---|---|---|
 | S07 | 👤 Créer les identifiants Google OAuth et Apple (Services ID et clé), puis les mettre dans `supabase/.env` ; marche à suivre dans la PR #13 | 2026-10-12 |
+| S19b | 👤 Poser les variables Trigger.dev (liste dans l'entrée S19b et ENV_SETUP §1.9) : sans elles aucune tâche planifiée ne tourne et S36 est bloqué | 2026-11-06 |
 
 ## Décisions de la personne
 
@@ -17,6 +18,18 @@
 | 2026-10-12 | S04 | D-1 : CAPTCHA **Cloudflare Turnstile**. Google et Apple passent par Supabase Auth (docs supabase.com/docs/guides/auth/social-login/auth-google et auth-apple). S04 démarre avec de faux fournisseurs ; la connexion devient réelle quand la personne ajoute les identifiants (👤, avant S07). |
 
 ## Sessions terminées
+
+### S19b · Pause automatique en fin de grâce — ✅ 2026-11-06 (avec réserves : voir ci-dessous)
+- **PR** : #121 (fusionnée en squash, `3e24745`), tête `64991dc`. CI « terminée » verte sur la tête fusionnée ; contrôle final indépendant sans bloquant.
+- **Fait** : migration `0022_billing_lock_pause.sql` (`campaigns.pause_reason = 'billing_lock'`, fonction `workspaces_to_lock_pause(now, limit)`, colonnes de recul `lock_pause_failures` / `lock_pause_retry_at`, déclencheur qui efface le motif quand la campagne quitte `paused`) ; routes `pause-all` et `resume-all` (lots de 10, `maxDuration` 120 s, réponse avec `more`) ; tâche Trigger.dev `campaign.lock-pause` (cron */10, file `meta-publish`, `maxAttempts` 1) qui n'appelle que *pause* et *getStatus*, jamais de reprise ; recul 10, 20, 40 min… plafond 6 h ; reprise **manuelle uniquement** (« Reprendre mes pubs »), seulement pour les pauses `billing_lock`, bloquée par `PUBEKA_META_PUBLISH` (la pause, jamais) ; écrans : bouton « tout mettre en pause » et bandeau de reprise ; budget converti via `exchange_rates` (taux de moins de 48 h) avec attribution.
+- **Réserves** :
+  1. **Captures 390 px et 1280 px non jointes** : le parcours `lock-pause.spec.ts` les produit (`test-results/captures/s19b-*`, hors dépôt) mais elles n'ont pas été conservées. À régénérer, ou à accepter comme réserve.
+  2. **Jamais prouvé contre le vrai Meta** : `getStatus` lit l'état de la première pub ; faux positifs et négatifs possibles. À valider sur un compte de test réel, et à rouvrir quand S23 créera plusieurs pubs par campagne.
+  3. **Variables d'environnement Trigger.dev non posées (👤)** : `SUPABASE_URL` (ou `NEXT_PUBLIC_SUPABASE_URL`), `SUPABASE_SECRET_KEY`, `TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_ACTIVE_KEY_ID`, `META_APP_ID`, `META_APP_SECRET` ; facultatives `META_LOGIN_CONFIG_ID`, `META_GRAPH_API_VERSION` ; `PUBEKA_FAKE_PROVIDERS` ne doit contenir ni `meta` ni `all` en production (ENV_SETUP §1.9). **Tant qu'elles manquent, aucune tâche planifiée ne tourne : S36 est bloqué.** La ligne « tâche prouvée sur staging » du « Fait quand » reste donc ouverte.
+  4. Une passe de la tâche reste verte si au moins une pause réussit malgré des échecs partiels (documenté ; chaque échec est journalisé). Elle échoue bruyamment si aucune pause ne réussit.
+- **Décision de la personne (06/11/2026)** : la suspension par l'administration (`read_only` / `suspended`) met aussi les pubs en pause, avec la même logique (pause automatique, reprise manuelle). Notée dans la fiche S30 ; rien n'est implémenté.
+- **Méthode** : l'exécutant a touché la limite hebdomadaire de session ; chaque étape verte avait été poussée, rien n'a été perdu.
+- **Remarqué hors périmètre** : rien de nouveau.
 
 ### S19 · Lecture seule et accès selon l'état de l'espace — ✅ 2026-10-26 (avec réserve : **ne pas livrer en production sans S19b**)
 - **PR** : #119 (fusionnée en squash, `4125120`), journal #120. CI « terminée » verte sur la tête fusionnée (`05c7910`).
