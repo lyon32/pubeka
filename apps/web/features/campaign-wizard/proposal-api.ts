@@ -373,8 +373,19 @@ export function useGenerateProposal(workspaceId: string) {
       if (done === undefined) throw new StreamEndedError();
       return done;
     },
-    onSuccess: async (_proposal, vars) => {
-      await client.invalidateQueries({ queryKey: proposalsKey(workspaceId, vars.campaignId) });
+    onSuccess: async (proposal, vars) => {
+      const key = proposalsKey(workspaceId, vars.campaignId);
+      // La liste est lue dès que la campagne a une adresse, donc APRÈS le départ du flux mais AVANT l'enregistrement : cette
+      // lecture (vide) peut encore être en vol quand le flux se termine, et `invalidateQueries` la fusionnerait avec la
+      // relecture (TanStack ne relance pas une première lecture en vol) : la liste vide deviendrait définitive. On annule donc
+      // d'abord toute lecture en vol, on pose la proposition reçue (déjà validée par le serveur), puis on relit.
+      await client.cancelQueries({ queryKey: key });
+      client.setQueryData<Proposal[]>(key, (old) =>
+        [...(old ?? []).filter((p) => p.version !== proposal.version), proposal].sort(
+          (a, b) => a.version - b.version,
+        ),
+      );
+      await client.invalidateQueries({ queryKey: key });
     },
   });
 }
