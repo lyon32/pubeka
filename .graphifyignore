@@ -1,0 +1,9 @@
+node_modules/
+.next/
+supabase/.temp/
+docs/rapports/
+pnpm-lock.yaml
+*.lock
+dist/
+.turbo/
+coverage/
