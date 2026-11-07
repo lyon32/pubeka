@@ -1057,7 +1057,10 @@ paths:
         - { name: use_case, in: query, required: false, schema: { type: string, enum: [ product, text, edit, video ] } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/MediaModel' } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /workspaces/{workspaceId}/generations:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
     post:
@@ -2712,7 +2715,14 @@ components:
         endpoint: { type: string }
         capabilities: { type: array, items: { $ref: '#/components/schemas/Capability' } }
         display_name: { type: string }
-        card: { type: object }
+        card:
+          type: object
+          description: Fiche utilisateur, une seule forme (catalogue-modeles §5)
+          required: [ fr, en ]
+          additionalProperties: false
+          properties:
+            fr: { type: object, required: [ for, pros, cons ], additionalProperties: false, properties: { for: { type: string, maxLength: 200 }, pros: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } }, cons: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } } } }
+            en: { type: object, required: [ for, pros, cons ], additionalProperties: false, properties: { for: { type: string, maxLength: 200 }, pros: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } }, cons: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } } } }
         max_references: { type: integer, minimum: 0, maximum: 50 }
         status: { type: string, enum: [ testing, active, disabled ] }
         recommended_for: { type: array, items: { type: string } }

@@ -2966,7 +2966,19 @@ export interface components {
             endpoint: string;
             capabilities: components["schemas"]["Capability"][];
             display_name: string;
-            card?: Record<string, never>;
+            /** @description Fiche utilisateur, une seule forme (catalogue-modeles §5) */
+            card?: {
+                fr: {
+                    for: string;
+                    pros: string[];
+                    cons: string[];
+                };
+                en: {
+                    for: string;
+                    pros: string[];
+                    cons: string[];
+                };
+            };
             max_references?: number;
             /** @enum {string} */
             status: "testing" | "active" | "disabled";
@@ -4794,7 +4806,10 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     createGeneration: {

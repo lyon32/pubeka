@@ -13,6 +13,7 @@ export * from './workspaces/workspace-view';
 export * from './workspaces/workspaces';
 export * from './workspaces/invitations';
 export * from './account/notification-preferences';
+export * from './media/list-media-models';
 export * from './meta/connections';
 export * from './meta/connector-factory';
 export * from './meta/deps';
