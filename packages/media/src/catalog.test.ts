@@ -30,7 +30,7 @@ const seedream: ModelRow = {
   provider_code: 'fal',
   capabilities: ['c1_text_to_image'],
   display_name: 'Seedream 5.0 Flash',
-  card: { for: 'Images rapides', pros: ['Économique'], cons: [] },
+  card: { fr: { for: 'Images rapides', pros: ['Économique'], cons: [] } },
   max_references: 0,
   status: 'active',
   recommended_for: [],
@@ -182,13 +182,20 @@ describe('listModelViews (TR-MED-05, TR-MED-06)', () => {
       est_seconds: 120,
     });
   });
-  it("fiche dans la langue de l'utilisateur, avec repli sur le français puis sur la forme plate", () => {
+  it("fiche dans la langue de l'utilisateur, sans repli sur une autre langue", () => {
     const fr = list().find((x) => x.id === marketing.id)?.card;
     expect(fr).toEqual({ for: 'Images de campagne', pros: ['16 références'], cons: ['Plus lent'] });
     const en = listModelViews({ catalog, providerState: providers(), query: {}, locale: 'en' });
     expect(en.find((x) => x.id === marketing.id)?.card?.for).toBe('Campaign images');
-    expect(en.find((x) => x.id === seedream.id)?.card?.for).toBe('Images rapides');
+    expect(en.find((x) => x.id === seedream.id)?.card).toBeUndefined();
     expect(en.find((x) => x.id === wan.id)?.card).toBeUndefined();
+  });
+  it("la forme plate { for, pros, cons } n'est plus acceptée", () => {
+    const flat = buildCatalog(
+      [{ ...seedream, card: { for: 'Images rapides', pros: [], cons: [] } }],
+      levels,
+    );
+    expect(flat.get(seedream.id)?.card).toEqual({ fr: null, en: null });
   });
   it('fournisseur en pause ou budget de 15 $ atteint : modèle listé mais indisponible', () => {
     const paused = list({}, providers({ higgsfield: { healthy: false } }));

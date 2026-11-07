@@ -109,15 +109,12 @@ function toLevel(row: LevelRow): CatalogLevel | null {
 }
 
 /**
- * La colonne `card` porte une fiche par langue (`{ fr: {…}, en: {…} }`, catalogue-modeles §5)
- * ou une fiche unique `{ for, pros, cons }`. Chaque langue prend sa fiche, puis le français,
- * puis la fiche unique.
+ * La colonne `card` a une seule forme : `{ fr: { for, pros, cons }, en: { for, pros, cons } }`
+ * (catalogue-modeles §5). Une langue sans fiche valide n'a pas de fiche : aucun repli.
  */
 function cardsFrom(raw: unknown): Record<CardLocale, ModelCard | null> {
   if (!isRecord(raw)) return { fr: null, en: null };
-  const flat = parseCard(raw);
-  const fr = parseCard(raw.fr) ?? flat;
-  return { fr, en: parseCard(raw.en) ?? fr };
+  return { fr: parseCard(raw.fr), en: parseCard(raw.en) };
 }
 
 /**
