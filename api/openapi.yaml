@@ -1057,7 +1057,10 @@ paths:
         - { name: use_case, in: query, required: false, schema: { type: string, enum: [ product, text, edit, video ] } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/MediaModel' } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /workspaces/{workspaceId}/generations:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
     post:

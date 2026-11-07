@@ -33,14 +33,11 @@ export interface ModelRow {
   sort_order: number;
 }
 
-/** Ligne de `model_quality_levels`. `numeric` peut arriver en texte selon le pilote. */
+/** Ligne de `model_quality_levels` (colonnes lisibles par un utilisateur connecté). */
 export interface LevelRow {
   model_id: string;
   level: string;
   unit: string;
-  cost_usd: number | string;
-  min_margin: number | string;
-  min_credits: number;
   credits: number;
   durations_allowed: readonly number[] | null;
   credits_by_duration: unknown;
@@ -104,11 +101,9 @@ function toLevel(row: LevelRow): CatalogLevel | null {
   return {
     level: row.level,
     unit: row.unit,
-    costUsd: Number(row.cost_usd),
-    minMargin: Number(row.min_margin),
-    minCredits: row.min_credits,
     credits: row.credits,
     creditsByDuration: parseCreditsByDuration(row.credits_by_duration),
+    durationsAllowed: row.durations_allowed,
     estSeconds: row.est_seconds,
   };
 }

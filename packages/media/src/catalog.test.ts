@@ -53,9 +53,6 @@ const level = (model_id: string, over: Partial<LevelRow> = {}): LevelRow => ({
   model_id,
   level: 'standard',
   unit: 'image',
-  cost_usd: 0.0222,
-  min_margin: 0.75,
-  min_credits: 1,
   credits: 1,
   durations_allowed: null,
   credits_by_duration: null,
@@ -65,12 +62,10 @@ const level = (model_id: string, over: Partial<LevelRow> = {}): LevelRow => ({
 
 const levels: LevelRow[] = [
   level(marketing.id),
-  level(marketing.id, { level: 'high', cost_usd: 0.44, credits: 3, est_seconds: 70 }),
+  level(marketing.id, { level: 'high', credits: 3, est_seconds: 70 }),
   level(seedream.id),
   level(wan.id, {
     unit: 'second',
-    cost_usd: 0.1,
-    min_credits: 2,
     credits: 3,
     durations_allowed: [5, 10, 15, 30],
     credits_by_duration: { '5': 3, '10': 5, '15': 8, '30': 15 },
@@ -100,11 +95,7 @@ describe('buildCatalog', () => {
       ['standard', 1],
       ['high', 3],
     ]);
-    expect(m?.levels[1]?.costUsd).toBe(0.44);
-  });
-  it('convertit les nombres reçus en texte par la base (numeric)', () => {
-    const c = buildCatalog([seedream], [level(seedream.id, { cost_usd: '0.027' })]);
-    expect(c.get(seedream.id)?.levels[0]?.costUsd).toBe(0.027);
+    expect(m?.levels[1]?.estSeconds).toBe(70);
   });
   it('ignore les capacités et les fournisseurs inconnus, sans planter', () => {
     const c = buildCatalog(

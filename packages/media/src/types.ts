@@ -30,16 +30,18 @@ export function isProviderCode(value: string): value is ProviderCode {
   return (PROVIDER_CODES as readonly string[]).includes(value);
 }
 
+/**
+ * Niveau de qualité tel qu'un utilisateur le voit. Le coût fournisseur, la marge et le minimum
+ * de crédits ne sont lisibles que par le client service (RLS, colonnes réservées) : ils ne
+ * sont pas dans le catalogue.
+ */
 export interface CatalogLevel {
   level: QualityLevel;
   unit: 'image' | 'second';
-  /** Coût fournisseur d'une unité, en dollars (décimal : 0,0032 $ l'image). */
-  costUsd: number;
-  minMargin: number;
-  minCredits: number;
   /** Crédits calculés et enregistrés (par image, ou pour la durée minimale en vidéo). */
   credits: number;
   creditsByDuration: Readonly<Record<string, number>> | null;
+  durationsAllowed: readonly number[] | null;
   estSeconds: number | null;
 }
 
