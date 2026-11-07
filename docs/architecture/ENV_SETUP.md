@@ -154,6 +154,8 @@ En local, les e-mails de **connexion** (lien magique, confirmation) ne passent p
 | `NEXT_PUBLIC_POSTHOG_KEY` | Clé publique du projet PostHog | N | ○ | `phc_…` |
 | `NEXT_PUBLIC_POSTHOG_HOST` | Serveur PostHog. 🔶 Région **Europe**, cohérente avec l'hébergement des données en Irlande. | N | ○ | `https://eu.i.posthog.com` |
 
+Sentry est branché dans `apps/web` (`instrumentation.ts`, `instrumentation-client.ts`, `sentry.*.config.ts`, `withSentryConfig`). **Sans `NEXT_PUBLIC_SENTRY_DSN`, Sentry est inactif** et le site se construit normalement. `SENTRY_AUTH_TOKEN` se définit **uniquement** dans Vercel et GitHub (variables du build), jamais dans un fichier ni un commit ; sans lui, le build n'envoie simplement pas les *source maps*. `SENTRY_ORG` et `SENTRY_PROJECT` valent par défaut `lyxo` et `pubeka`. Aucune donnée personnelle n'est envoyée (`dataCollection` coupé dans `apps/web/lib/sentry-options.ts`).
+
 ### 1.11 Banc de test des modèles (`bench/.env`, existant)
 
 Hors application. Déjà en place et ignoré par Git : `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `MOONSHOT_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `CEREBRAS_API_KEY`, `GITHUB_MODELS_TOKEN`. Pour les tests d'images et de vidéos : `FAL_KEY`, `HF_KEY`, `ARK_API_KEY`.
@@ -414,7 +416,7 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `gsap` | **3.15.0** | Animations du site public uniquement |
 | `lenis` | **1.3.26** | Défilement doux du site public uniquement |
 | `@trigger.dev/sdk` | **4.6.4** | Déclencher des tâches depuis l'API |
-| `@sentry/nextjs` | **11.0.0** | Erreurs |
+| `@sentry/nextjs` | **11.9.0** | Erreurs |
 | `posthog-js` | **1.434.14** | Mesure produit |
 | `server-only` | **0.0.1** | Bloque l'import d'un module serveur côté navigateur |
 | `tailwindcss`, `@tailwindcss/postcss` | **4.3.3** | Styles |
