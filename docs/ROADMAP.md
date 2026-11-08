@@ -46,7 +46,7 @@
 | 3. Meta | S10-S12 | ✅ ✅ ✅ |
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
 | 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
-| 6. Images | S20-S23 | ⬜ ⬜ ⬜ ⬜ |
+| 6. Images | S20-S23 | ✅ ⬜ ⬜ ⬜ |
 | 7. Argent | S24-S26 | ⬜ ⬜ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
 | 9. Administration, site public, lancement | S30-S36 | ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ |
@@ -232,6 +232,7 @@
 - **Livrables** : `packages/media` (catalogue, `creditsFor`, `thresholdFromMargin`, `chooseModel`, `shouldOfferFallback`, état des fournisseurs et budget de 15 $) ; route `/media-models`.
 - **Fait quand** : tests à valeurs fixes de TESTING §5.5 ; couverture ≥ 95 % sur `pricing` et `router`.
 - **Hors périmètre** : appels aux fournisseurs (S21).
+- **État (S20, 08/11/2026)** : ✅ avec réserves (PR #126) : `balanceLow` reste faux jusqu'à S21, catalogue vide en production, licence Aceternity non vérifiée. Détail : JOURNAL S20.
 
 #### S21 · Générations · L · après : S13, S20 · 🧪 signature des webhooks Higgsfield
 - **But** : générer des images de bout en bout, sans jamais facturer deux fois.
