@@ -33,6 +33,26 @@ function midHourIso(): string {
   d.setUTCMinutes(30, 0, 0);
   return d.toISOString();
 }
+
+/**
+ * Amorce le compteur de la limite « ai » de l'espace avec `hits` appels à l'instant `at`, par la
+ * même fonction SQL que la route (clé et fenêtre identiques) : évite 20 requêtes complètes qui
+ * rendaient le test sensible à la lenteur de la machine.
+ */
+async function primeAiLimit(workspaceId: string, hits: number, at: string): Promise<void> {
+  const results = await Promise.all(
+    Array.from({ length: hits }, () =>
+      testServiceClient().rpc('hit_rate_limit', {
+        p_key: `api:ai:ws:${workspaceId}`,
+        p_limit: 20,
+        p_window_s: 3600,
+        p_now: at,
+      }),
+    ),
+  );
+  for (const r of results) expect(r.error).toBeNull();
+}
+
 beforeAll(async () => {
   seeded = await seedWorkspace();
 });
@@ -203,17 +223,10 @@ describeRoute('startAnalysis', {
       },
     'TR-SEC-09 : la 21ᵉ analyse de l’heure est refusée (429, limite « ai » par espace)':
       async () => {
-        freezeClock(midHourIso());
+        const at = midHourIso();
+        freezeClock(at);
         const s = await seedWorkspace();
-        for (let i = 0; i < 20; i += 1) {
-          expect(
-            (
-              await start(s, s.owner, {
-                sources: [{ type: 'text', text: `Boutique ${String(i)}` }],
-              })
-            ).status,
-          ).toBe(202);
-        }
+        await primeAiLimit(s.workspace.id, 20, at);
         const res = await start(s, s.owner, { sources: [TEXT_SOURCE] });
         expect(res.status).toBe(429);
         expect(res.headers.get('retry-after')).not.toBeNull();
@@ -222,12 +235,7 @@ describeRoute('startAnalysis', {
       async () => {
         freezeClock('2026-11-08T05:59:58.000Z');
         const s = await seedWorkspace();
-        for (let i = 0; i < 20; i += 1) {
-          expect(
-            (await start(s, s.owner, { sources: [{ type: 'text', text: `Boutique ${String(i)}` }] }))
-              .status,
-          ).toBe(202);
-        }
+        await primeAiLimit(s.workspace.id, 20, '2026-11-08T05:59:58.000Z');
         vi.setSystemTime(new Date('2026-11-08T05:59:59.900Z'));
         expect((await start(s, s.owner, { sources: [TEXT_SOURCE] })).status).toBe(429);
         vi.setSystemTime(new Date('2026-11-08T06:00:00.000Z'));
