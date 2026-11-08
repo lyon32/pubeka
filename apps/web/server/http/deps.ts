@@ -114,7 +114,7 @@ export function realApiDeps(): ApiDeps {
     },
     // L'administration (aal2, admin_users, verrouillage) arrive en S30 : 404 pour tous d'ici là.
     isAdmin: () => Promise.resolve(false),
-    rateLimiter: (key, limit, windowS) => hitRateLimit(service, key, limit, windowS),
+    rateLimiter: (key, limit, windowS) => hitRateLimit(service, key, limit, windowS, now()),
     idempotency: dbIdempotencyStore(service, now),
     reportError: (err, fields) => {
       logger.error('Erreur inattendue', { ...fields, err });

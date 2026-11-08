@@ -2654,7 +2654,7 @@ export type Database = {
         }[];
       };
       hit_rate_limit: {
-        Args: { p_key: string; p_limit: number; p_window_s: number };
+        Args: { p_key: string; p_limit: number; p_now?: string; p_window_s: number };
         Returns: {
           allowed: boolean;
           hits: number;
