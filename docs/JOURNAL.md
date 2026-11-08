@@ -19,6 +19,21 @@
 
 ## Sessions terminées
 
+### S20 · Catalogue, aiguilleur, prix en crédits — ✅ 2026-11-08 (avec réserves : voir ci-dessous)
+- **PR** : #126 (fusionnée en squash, `19bff78`). CI « terminée » verte sur la tête `43129a3`.
+- **Fait** : `packages/media` (catalogue, `creditsFor`, `thresholdFromMargin`, `chooseModel`, `shouldOfferFallback`, état des fournisseurs, budget de 15 $) ; route `/media-models`. Fiche `card` en jsonb `{fr:{for,pros,cons},en:{…}}`. Usage vers capacités : product = C2, text = C1, edit = C3, video = C5 à C7.
+- **Preuves** : 82 tests dans `packages/media` ; couverture 100 % sur `pricing` et `router` (seuil de la fiche : 95 %) ; seuil de la fiche S20 = 125 (et non 250).
+- **Réserves** :
+  1. `balanceLow = false` jusqu'à S21 : TR-MED-08 n'est pas couvert par la route.
+  2. Catalogue vide en production.
+  3. Réponses 404 et 403 déclarées `na()` : route sans espace ni rôle, comme `/me`.
+  4. Coûts USD décimaux malgré « argent en entiers » (permis par le LLD).
+  5. `project-ref.test.ts` dépasse 5 s sous Windows (connu, hors périmètre).
+  6. `pnpm test` pas entièrement vert en un seul passage en local.
+  7. Aucun écran, donc aucune capture.
+  8. Le contrôleur n'a relancé ni `routes-coverage` ni les tests d'intégration.
+  9. Licence Aceternity non vérifiée.
+
 ### S19b · Pause automatique en fin de grâce — ✅ 2026-11-06 (avec réserves : voir ci-dessous)
 - **PR** : #121 (fusionnée en squash, `3e24745`), tête `64991dc`. CI « terminée » verte sur la tête fusionnée ; contrôle final indépendant sans bloquant.
 - **Fait** : migration `0022_billing_lock_pause.sql` (`campaigns.pause_reason = 'billing_lock'`, fonction `workspaces_to_lock_pause(now, limit)`, colonnes de recul `lock_pause_failures` / `lock_pause_retry_at`, déclencheur qui efface le motif quand la campagne quitte `paused`) ; routes `pause-all` et `resume-all` (lots de 10, `maxDuration` 120 s, réponse avec `more`) ; tâche Trigger.dev `campaign.lock-pause` (cron */10, file `meta-publish`, `maxAttempts` 1) qui n'appelle que *pause* et *getStatus*, jamais de reprise ; recul 10, 20, 40 min… plafond 6 h ; reprise **manuelle uniquement** (« Reprendre mes pubs »), seulement pour les pauses `billing_lock`, bloquée par `PUBEKA_META_PUBLISH` (la pause, jamais) ; écrans : bouton « tout mettre en pause » et bandeau de reprise ; budget converti via `exchange_rates` (taux de moins de 48 h) avec attribution.
