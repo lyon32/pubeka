@@ -9,7 +9,7 @@ import {
   type SeededWorkspace,
 } from '@pubeka/testing';
 import sharp from 'sharp';
-import { beforeAll, expect } from 'vitest';
+import { afterEach, beforeAll, expect, vi } from 'vitest';
 import { GET as getAnalysis } from '../workspaces/[workspaceId]/analyses/[analysisId]/route';
 import { POST as answers } from '../workspaces/[workspaceId]/analyses/[analysisId]/answers/route';
 import { createAnalysisRunDeps, runAnalysis } from '@pubeka/core';
@@ -17,6 +17,22 @@ import { getEnv } from '@pubeka/shared';
 import { call, json, pdf, png, queueAnalysis, start, taskCtx, uploadFile } from './int-support';
 
 let seeded: SeededWorkspace;
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** Fige seulement `Date` (le reste du temps continue) : la limite lit ctx.now(), jamais l'heure de la base. */
+function freezeClock(iso: string): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(iso));
+}
+
+/** Milieu de l'heure en cours (hh:30), à au moins 29 min de toute frontière de fenêtre. */
+function midHourIso(): string {
+  const d = new Date();
+  d.setUTCMinutes(30, 0, 0);
+  return d.toISOString();
+}
 beforeAll(async () => {
   seeded = await seedWorkspace();
 });
@@ -187,6 +203,7 @@ describeRoute('startAnalysis', {
       },
     'TR-SEC-09 : la 21ᵉ analyse de l’heure est refusée (429, limite « ai » par espace)':
       async () => {
+        freezeClock(midHourIso());
         const s = await seedWorkspace();
         for (let i = 0; i < 20; i += 1) {
           expect(
@@ -200,6 +217,21 @@ describeRoute('startAnalysis', {
         const res = await start(s, s.owner, { sources: [TEXT_SOURCE] });
         expect(res.status).toBe(429);
         expect(res.headers.get('retry-after')).not.toBeNull();
+      },
+    'TR-SEC-09 : la fenêtre de la limite « ai » suit ctx.now() (20 avant minuit pile de l’heure, 21ᵉ refusée, nouvelle fenêtre à l’heure suivante)':
+      async () => {
+        freezeClock('2026-11-08T05:59:58.000Z');
+        const s = await seedWorkspace();
+        for (let i = 0; i < 20; i += 1) {
+          expect(
+            (await start(s, s.owner, { sources: [{ type: 'text', text: `Boutique ${String(i)}` }] }))
+              .status,
+          ).toBe(202);
+        }
+        vi.setSystemTime(new Date('2026-11-08T05:59:59.900Z'));
+        expect((await start(s, s.owner, { sources: [TEXT_SOURCE] })).status).toBe(429);
+        vi.setSystemTime(new Date('2026-11-08T06:00:00.000Z'));
+        expect((await start(s, s.owner, { sources: [TEXT_SOURCE] })).status).toBe(202);
       },
     'TR-SEC-08 : une image est ré-encodée (EXIF supprimé) et remplace l’original dans le stockage':
       async () => {

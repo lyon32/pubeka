@@ -189,6 +189,17 @@ await check('E7 : 3 appels autorisés puis refus avec délai', () => as('service
   for (let i = 0; i < 4; i++) r.push((await rows(tx, `select * from private.hit_rate_limit('ip:1.2.3.4:write', 3, 60)`))[0]);
   return r.slice(0, 3).every((x) => x.allowed) && !r[3].allowed && r[3].hits === 4 && r[3].retry_after_s >= 1 && r[3].retry_after_s <= 60;
 }));
+await check('TR-SEC-09 : la fenêtre suit p_now, pas now() (3 appels avant la frontière d’heure, le 4e après repart à 1)', () => as('service_role', null, async (tx) => {
+  const hit = async (t) => (await rows(tx, `select * from private.hit_rate_limit('ai:ws', 2, 3600, '${t}')`))[0];
+  const a = await hit('2026-11-08T05:59:58Z'); const b = await hit('2026-11-08T05:59:59Z'); const c = await hit('2026-11-08T05:59:59.9Z');
+  const d = await hit('2026-11-08T06:00:00Z');
+  return a.allowed && b.allowed && !c.allowed && c.retry_after_s === 1 && d.allowed && d.hits === 1 && d.retry_after_s === 3600;
+}));
+await check('TR-SEC-09 : au milieu de l’heure, 21 appels fixés à 05:30 donnent le 21e refusé', () => as('service_role', null, async (tx) => {
+  let last;
+  for (let i = 0; i < 21; i++) last = (await rows(tx, `select * from public.hit_rate_limit('ai:mid', 20, 3600, '2026-11-08T05:30:00Z')`))[0];
+  return !last.allowed && last.hits === 21;
+}));
 await check('E7 : clés indépendantes', () => as('service_role', null, async (tx) =>
   (await rows(tx, `select * from private.hit_rate_limit('ip:5.6.7.8:write', 3, 60)`))[0].allowed === true));
 await check('E7 : paramètres invalides refusés', () => fails(() => as('service_role', null, (tx) =>

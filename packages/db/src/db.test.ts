@@ -158,14 +158,14 @@ describe('crédits (LLD §6.5)', () => {
 describe('limites, webhooks, dépôts', () => {
   it('E7 : résultat de la limite de débit', async () => {
     const f = fake(ok([{ allowed: false, hits: 4, retry_after_s: 12 }]));
-    expect(await hitRateLimit(f.svc, 'k', 3, 60)).toEqual({
+    expect(await hitRateLimit(f.svc, 'k', 3, 60, new Date('2026-11-08T05:59:59Z'))).toEqual({
       allowed: false,
       hits: 4,
       retryAfterS: 12,
     });
   });
   it('E7 : réponse vide → internal_error', async () => {
-    await expect(hitRateLimit(fake(ok([])).svc, 'k', 3, 60)).rejects.toMatchObject({
+    await expect(hitRateLimit(fake(ok([])).svc, 'k', 3, 60, new Date())).rejects.toMatchObject({
       code: 'internal_error',
     });
   });
