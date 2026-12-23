@@ -14,9 +14,15 @@ export async function hitRateLimit(
   key: string,
   limit: number,
   windowS: number,
+  now: Date,
 ): Promise<RateLimitResult> {
   const rows = unwrap(
-    await svc.rpc('hit_rate_limit', { p_key: key, p_limit: limit, p_window_s: windowS }),
+    await svc.rpc('hit_rate_limit', {
+      p_key: key,
+      p_limit: limit,
+      p_window_s: windowS,
+      p_now: now.toISOString(),
+    }),
   );
   const row = rows[0];
   if (!row) throw new AppError('internal_error');

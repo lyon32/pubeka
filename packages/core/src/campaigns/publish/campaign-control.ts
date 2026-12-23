@@ -19,6 +19,7 @@ import {
   isAmbiguousMetaFailure,
   toAppError,
   type PlatformConnector,
+  type PlatformStatus,
   type PlatformToken,
 } from '@pubeka/platforms';
 import { calendarDateIn } from '@pubeka/shared';
@@ -101,6 +102,24 @@ async function prepareRemote(
   return { token, refs };
 }
 
+/**
+ * Statut EFFECTIF de la campagne chez Meta (lecture seule : aucune dépense, aucune écriture). Sert à la correction d'un refus :
+ * on n'agit sur la campagne refusée que si Meta la montre toujours refusée (le client a pu gagner son appel entre-temps).
+ */
+export async function readMetaStatus(
+  ctx: MemberCtx,
+  campaignId: string,
+  deps: CampaignControlDeps,
+): Promise<PlatformStatus> {
+  const row = await loadPublishRow(ctx.db, ctx.workspace.id, campaignId);
+  const remote = await prepareRemote(ctx, row, deps);
+  try {
+    return await deps.connector.getStatus(remote.token, remote.refs);
+  } catch (error) {
+    throw toAppError(error);
+  }
+}
+
 async function view(ctx: MemberCtx, row: CampaignRow): Promise<CampaignView> {
   return toCampaignView(row, await loadCostContext(ctx));
 }
@@ -170,8 +189,10 @@ export async function pauseCampaign(
     // Meta n'a pas répondu : la campagne n'est PAS affichée en pause (EC-META-07). Mettre en pause est idempotent chez Meta.
     throw toAppError(error);
   }
+  // Espace VERROUILLÉ : la pause garde le motif du verrouillage, comme `pause-all` (S19b), pour que « Reprendre mes pubs » la retrouve.
   const paused = await applyTransition(ctx.svc, row, 'pause', {
     paused_at: ctx.now().toISOString(),
+    ...(ctx.workspace.access === 'locked' ? { pause_reason: 'billing_lock' } : {}),
   });
   if (paused === null) return lost(ctx, campaignId, 'paused');
   await recordStatusEvent(ctx.svc, paused, 'paused', 'user');
@@ -198,7 +219,11 @@ export async function resumeCampaign(
   await assertPageInPlan({ svc: ctx.svc, workspaceId: ctx.workspace.id }, inputs.page, row.page_id);
   const remote = await prepareRemote(ctx, row, deps);
   await resumeOnMeta(deps, remote);
-  const resumed = await applyTransition(ctx.svc, row, 'resume', { paused_at: null });
+  // `pause_reason: null` : la reprise efface le motif du verrouillage (le déclencheur de la base le ferait aussi : migration 0022).
+  const resumed = await applyTransition(ctx.svc, row, 'resume', {
+    paused_at: null,
+    pause_reason: null,
+  });
   if (resumed === null) return lost(ctx, campaignId, 'active');
   await recordStatusEvent(ctx.svc, resumed, 'active', 'user');
   return view(ctx, resumed);

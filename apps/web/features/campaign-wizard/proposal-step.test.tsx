@@ -324,6 +324,48 @@ describe('étape Proposition', () => {
     expect(generate?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('lecture de la liste partie AVANT l’enregistrement et encore en vol à la fin du flux : la proposition s’affiche quand même (parcours instable en CI)', async () => {
+    // Cause prouvée sur trace (parcours « proposition », CPU limitée) : la liste est lue dès que la campagne a une adresse, donc
+    // APRÈS le départ du flux mais AVANT l'enregistrement de la proposition. Si cette première lecture (vide) est encore en vol
+    // quand le flux se termine, TanStack Query fusionne la relecture demandée par `invalidateQueries` avec elle : la liste vide
+    // devenait définitive et l'écran restait sur « Générer la proposition ».
+    const live = controlledStream();
+    const inner = stubApi({
+      'POST /campaigns': json(campaign(), 201),
+      [CAMPAIGN_GET]: json(campaign()),
+      [PROPOSALS]: [json({ data: [] }), json({ data: [proposal(1)] })],
+      [GENERATE]: () => live.response(),
+    });
+    expect(inner).toHaveLength(0);
+    const network = globalThis.fetch;
+    let releaseFirstList!: () => void;
+    const firstListHeld = new Promise<void>((resolve) => {
+      releaseFirstList = resolve;
+    });
+    let lists = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const isList =
+          (init?.method ?? 'GET') === 'GET' && url.endsWith(`/campaigns/${CAMPAIGN}/proposals`);
+        const response = await network(url, init); // l'état du serveur est lu MAINTENANT (liste vide)…
+        if (isList && (lists += 1) === 1) await firstListHeld; // …mais la réponse arrive tard (réseau ou CPU lents)
+        return response;
+      }),
+    );
+    mount({ campaignId: null });
+    await clickGenerate();
+    await screen.findByText('J’écris ta proposition…');
+    await act(async () => {
+      live.send('done', proposal(1));
+      live.close();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      releaseFirstList();
+    });
+    await screen.findByText('Coût estimé');
+    expect(screen.queryByRole('button', { name: 'Générer la proposition' })).toBeNull();
+  });
+
   it('erreur AU MILIEU du flux : message clair, rien de retenu, [Réessayer] avec une NOUVELLE clé', async () => {
     const first = controlledStream();
     const second = controlledStream();

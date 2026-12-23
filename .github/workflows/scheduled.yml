@@ -32,7 +32,7 @@ jobs:
     name: Parcours complets (${{ matrix.browser }})
     if: vars.PUBEKA_PIPELINE_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -50,14 +50,15 @@ jobs:
       - run: pnpm --filter @pubeka/web exec playwright install --with-deps "$BROWSER"
         env:
           BROWSER: ${{ matrix.browser }}
-      - run: pnpm e2e:full --project="$BROWSER"
+      - run: pnpm e2e:full
         env:
-          BROWSER: ${{ matrix.browser }}
+          E2E_BROWSER: ${{ matrix.browser }}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
-          name: rapport-playwright-${{ matrix.browser }}
-          path: apps/web/playwright-report
+          name: traces-parcours-${{ matrix.browser }}
+          path: apps/web/test-results/journeys
+          if-no-files-found: ignore
           retention-days: 14
 
   audit:

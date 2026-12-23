@@ -7,10 +7,10 @@
 
 ```
 coût réel en XAF   = prix fournisseur en $ × 600
-crédits demandés   = arrondi au-dessus de (coût réel en XAF ÷ 250), minimum 1
+crédits demandés   = arrondi au-dessus de (coût réel en XAF ÷ 125), minimum 1 (minimum 2 pour une vidéo)
 ```
 
-**Pourquoi 250 :** c'est 25 % du prix d'un crédit (1 000 XAF). Le coût réel d'une génération ne dépasse donc **jamais 25 % de ce que paie le client** : la marge brute est toujours d'au moins 75 %. Ce seuil se change dans l'administration.
+**Pourquoi 125 :** c'est 25 % du prix du crédit le moins cher (Starter, 500 XAF). Le coût réel d'une génération ne dépasse donc **jamais 25 % de ce que paie le client**, dans toutes les formules : la marge brute est toujours d'au moins 75 %. Les colonnes « Le client paie » des §2 et §3 sont calculées au prix d'une recharge (1 000 XAF le crédit), le plus favorable ; au prix Starter, voir §5. Seuil retenu par ARCHITECTURE §9, TR-PAY-04, plans-et-credits et TESTING §5.5. Ce seuil se change dans l'administration.
 
 Conséquence simple pour le client : **1 crédit = 1 image standard.** Seules les générations chères (haute qualité, vidéo) demandent plus.
 
@@ -26,20 +26,20 @@ Ce qui ne coûte pas de crédit (inclus dans l'image) : le détourage du produit
 | Bria Product Shot (fal) | 0,04 $ | 24 | **1** | 1 000 XAF | 97,6 % |
 | Nano Banana 2.1, 1K / 2K / 4K (fal) | 0,040 / 0,059 / 0,134 $ | 24 / 35 / 80 | **1** | 1 000 XAF | 97,6 % / 96,5 % / 92 % |
 | FLUX 3, 1K (fal) | 0,048 $ | 29 | **1** | 1 000 XAF | 97,1 % |
-| GPT Image 2.5, 1024², haute / max (fal) | 0,053 / 0,211 $ | 32 / 126 | **1** | 1 000 XAF | 96,8 % / 87,4 % |
-| **Marketing Studio, 2K haute** (Higgsfield) | 0,44 $ | 264 | **2** | 2 000 XAF | 86,8 % |
-| Marketing Studio, 4K haute (Higgsfield) | 0,7219 $ | 433 | **2** | 2 000 XAF | 78,3 % |
+| GPT Image 2.5, 1024², haute / max (fal) | 0,053 / 0,211 $ | 32 / 126 | **1 / 2** | 1 000 / 2 000 XAF | 96,8 % / 93,7 % |
+| **Marketing Studio, 2K haute** (Higgsfield) | 0,44 $ | 264 | **3** | 3 000 XAF | 91,2 % |
+| Marketing Studio, 4K haute (Higgsfield) | 0,7219 $ | 433 | **4** | 4 000 XAF | 89,2 % |
 
 ## 3. Vidéos (clip de 5 secondes)
 
 | Modèle et réglage | Prix fournisseur | Coût XAF | Crédits | Le client paie | Marge brute |
 |---|---|---|---|---|---|
-| Veo 3.1 Lite, 720p sans son (fal) | 0,15 $ | 90 | **1** | 1 000 XAF | 91 % |
-| Kling 3.0 Standard, sans son (Higgsfield) | 0,42 $ | 252 | **2** | 2 000 XAF | 87,4 % |
-| Kling 3.0 Standard, avec son (fal) | 0,63 $ | 378 | **2** | 2 000 XAF | 81,1 % |
-| Wan 3.0, 720p (fal) | 0,50 $ | 300 | **2** | 2 000 XAF | 85 % |
-| Seedance 2.5, 720p (Higgsfield) | 2,31 $ | 1 387 | **6** | 6 000 XAF | 76,9 % |
-| Seedance 2.5, 1080p (Higgsfield) | 5,69 $ | 3 412 | **14** | 14 000 XAF | 75,6 % |
+| Veo 3.1 Lite, 720p sans son (fal) | 0,15 $ | 90 | **2** | 2 000 XAF | 95,5 % |
+| Kling 3.0 Standard, sans son (Higgsfield) | 0,42 $ | 252 | **3** | 3 000 XAF | 91,6 % |
+| Kling 3.0 Standard, avec son (fal) | 0,63 $ | 378 | **4** | 4 000 XAF | 90,6 % |
+| Wan 3.0, 720p (fal) | 0,50 $ | 300 | **3** | 3 000 XAF | 90 % |
+| Seedance 2.5, 720p (Higgsfield) | 2,31 $ | 1 387 | **12** | 12 000 XAF | 88,4 % |
+| Seedance 2.5, 1080p (Higgsfield) | 5,69 $ | 3 412 | **28** | 28 000 XAF | 87,8 % |
 
 ## 4. Exemple : un client avec 20 crédits (20 000 XAF)
 
@@ -47,13 +47,13 @@ Ce qui ne coûte pas de crédit (inclus dans l'image) : le détourage du produit
 |---|---|---|
 | 3 visuels standard Marketing Studio (2K basse) | 3 | 40 XAF |
 | 3 visuels standard avec Bria Product Shot | 3 | 72 XAF |
-| 2 visuels en haute qualité Marketing Studio (2K haute) | 4 | 528 XAF |
-| 1 vidéo Kling 3.0 de 5 s avec son | 2 | 378 XAF |
+| 1 visuel en haute qualité Marketing Studio (2K haute) | 3 | 264 XAF |
+| 1 vidéo Kling 3.0 de 5 s avec son | 4 | 378 XAF |
 | 3 visuels FLUX 3 | 3 | 87 XAF |
-| 5 visuels Seedream 5.0 Flash | 5 | 80 XAF |
-| **Total** | **20 crédits = 20 000 XAF** | **≈ 1 185 XAF** |
+| 4 visuels Seedream 5.0 Flash | 4 | 64 XAF |
+| **Total** | **20 crédits = 20 000 XAF** | **≈ 905 XAF** |
 
-Marge brute sur ces 20 crédits : **≈ 94 %**. Elle ne paie pas encore : l'IA texte (agents), l'hébergement (Vercel, Supabase, Trigger.dev), PostHog, les e-mails.
+Marge brute sur ces 20 crédits : **≈ 95,5 %**. Elle ne paie pas encore : l'IA texte (agents), l'hébergement (Vercel, Supabase, Trigger.dev), PostHog, les e-mails.
 
 ## 5. Scénario Starter : 10 crédits pour 5 000 XAF
 

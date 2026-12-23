@@ -351,7 +351,7 @@ Seules les fonctions **non triviales** sont listées. Les signatures sont en Typ
 type Access =
   | { auth: 'none' }                                    // /public/*
   | { auth: 'user' }                                    // /me, /notifications
-  | { auth: 'member'; roles?: MemberRole[]; writable?: boolean } // /workspaces/{ws}/…
+  | { auth: 'member'; roles?: MemberRole[]; writable?: boolean | 'not_suspended'; allowLocked?: boolean } // /workspaces/{ws}/… ; allowLocked : route permise quand l'espace est VERROUILLÉ (pause, lecture de l'espace) ; toute autre route refuse `workspace_locked`, lecture comprise
   | { auth: 'admin' }                                   // /admin/* (aal2, sinon 404)
   | { auth: 'webhook'; provider: WebhookProvider };
 
@@ -378,7 +378,7 @@ type ApiResult =
 
 Ordre fixe des contrôles (ne pas le changer) : `request_id` → maintenance → `Origin` (si écriture avec cookie) → session → appartenance → rôle → espace modifiable → limite de débit → idempotence → validation du corps → *handler*. Toute exception non `AppError` devient `500 internal_error`, envoyée à Sentry avec le `request_id`.
 
-`writable: true` est **obligatoire** sur toute écriture, sauf les trois exceptions de la lecture seule (API_SPEC §2.3) : pause d'une campagne, paiement, tickets.
+`writable: true` (seul l'état `active` écrit : grâce → `workspace_read_only`, verrouillé → `workspace_locked`) est **obligatoire** sur toute écriture, sauf les exceptions ✱ de la lecture seule (API_SPEC §2.3, SECURITY_NOTES §2.1) : pause d'une campagne, tickets et assistant, profil. Le paiement, la preuve de paiement et l'annulation d'une génération en file (✱ en lecture seule, mais refusés en suspension, décision 4) déclarent `writable: 'not_suspended'` : seule la suspension les refuse (`workspace_suspended`). Le test `write-routes.test.ts` classe chaque route d'écriture.
 
 ### 6.2 Erreurs — `packages/contracts/src/errors.ts` et `apps/web/server/http/problem.ts`
 
@@ -508,17 +508,17 @@ export async function onPlatformStatus(svc: ServiceCtx, evt: PlatformStatusEvent
 const CAMPAIGN_TRANSITIONS = {
   draft:      ['publishing'],
   publishing: ['in_review', 'error'],
-  in_review:  ['active', 'rejected', 'paused'],
+  in_review:  ['active', 'rejected', 'paused', 'stopped'],   // `stopped` : supprimée chez Meta ou paiement refusé pendant la vérification (S17, EC-META-08)
   active:     ['paused', 'ended', 'stopped', 'in_review'],   // une modification peut relancer la vérification
   paused:     ['active', 'ended', 'stopped'],
   rejected:   ['publishing', 'stopped'],                     // republication après correction
-  error:      ['publishing', 'draft'],
+  error:      ['publishing', 'draft', 'in_review', 'active', 'paused'],   // 0020 : Meta a reçu la campagne malgré l'erreur de republication : son vrai statut remonte
   ended:      [],
   stopped:    ['active'],                                    // `recover` : le client relance après avoir payé chez Meta
 } as const satisfies Record<CampaignStatus, readonly CampaignStatus[]>;
 ```
 
-Table finale : **18 transitions** sur 9 états × 12 événements (108 paires, 90 interdites), répétées dans le déclencheur SQL `private.guard_campaign_status`. Décisions du 16/10/2026 : `stopped → active` existe (événement `recover`), déclenché par la **relance du client** (route `relaunch`, S16) après qu'il a réglé sa facture ou alimenté ses fonds chez Meta ; ce n'est pas une détection automatique, S17 se borne à afficher l'état arrêté et à guider le client. `rejected → publishing` : une campagne refusée repart vers « Publication ».
+Table finale : **22 transitions** sur 9 états × 12 événements (108 paires, 86 interdites ; la migration 0020 ajoute `error → in_review | active | paused`, S18 : une republication refusée laisse la campagne en erreur alors qu'elle peut vivre chez Meta, le vrai statut doit remonter et le client doit pouvoir la mettre en pause), répétées dans le déclencheur SQL `private.guard_campaign_status` (migration 0010, remplacée par la migration 0016 qui ajoute `in_review → stopped`, décision de S17 : une pub supprimée chez Meta pendant la vérification passe à `stopped`, historique conservé). Décisions du 16/10/2026 : `stopped → active` existe (événement `recover`), déclenché par la **relance du client** (route `relaunch`, S16) après qu'il a réglé sa facture ou alimenté ses fonds chez Meta ; ce n'est pas une détection automatique, S17 se borne à afficher l'état arrêté et à guider le client. `rejected → publishing` : une campagne refusée repart vers « Publication ».
 
 `publishCampaign`, dans l'ordre :
 1. Contrôles : rôle, espace modifiable, Page active dans la formule, connexion Meta valide, responsabilité acceptée (première fois).
@@ -529,9 +529,27 @@ Table finale : **18 transitions** sur 9 états × 12 événements (108 paires, 9
 ### 6.9 Abonnement et montants — `packages/billing/src/`
 
 ```ts
-export function workspaceAccess(sub: { status: SubscriptionStatus; period_end: Date; grace_until: Date | null }, now: Date):
-  'active' | 'grace' | 'read_only';
-// grâce = 3 jours après period_end ; ensuite lecture seule.
+export function workspaceAccess(sub: AccessSubscription, now: Date): 'active' | 'grace' | 'locked';
+// Décision de la personne 26/10/2026 : en période : actif ; essai (`trialing`) terminé : VERROUILLÉ tout de suite ; formule payée
+// ou annulée (`canceled`) échue : grâce de 3 jours (`grace_until` prolongé par l'administration prime), puis VERROUILLÉ ;
+// statut d'abonnement `read_only` (hérité) ou date/heure illisible : verrouillé. Frontières à la milliseconde.
+export function effectiveAccess(stored: 'active' | 'read_only' | 'suspended', sub: AccessSubscription | null, now: Date):
+  'active' | 'grace' | 'locked' | 'read_only' | 'suspended';
+// suspension et lecture seule posées par l'administration passent avant l'abonnement ; sans abonnement : 'active' (l'essai démarre en S24).
+export function accessCause(stored, sub, now): 'grace' | 'trial_ended' | 'subscription_ended' | 'admin' | null;
+export function graceEndsAt(sub: AccessSubscription): Date | null;
+export function lockAt(sub: AccessSubscription): Date | null;
+// `lockAt` = l'instant EXACT du verrouillage (fin d'essai, ou fin de grâce).
+// S19b (livrée) : pause automatique des publicités à la fin de la grâce, reprise MANUELLE.
+//   packages/core/src/campaigns/lock/pause-workspace.ts : `pauseWorkspaceCampaigns(ctx, deps, workspaceId, { source, reason, budget })` : moteur unique
+//     (Meta d'abord, statut RELU chez Meta avant de marquer `paused`, un seul écrit local par `applyTransition`, limites de débit EC-META-10).
+//   lock-pause-sweep.ts : `pauseLockedWorkspaces(ctx, deps)` : `rpc workspaces_to_lock_pause(now, limit)` (0022) puis `loadWorkspaceAccess` par espace.
+//   lock-actions.ts : `pauseAllCampaigns(ctx, deps)` (✱, `allowLocked`) et `resumeLockedCampaigns(ctx, deps)` (espace actif, interrupteur, seulement `pause_reason = billing_lock`).
+//   jobs : `campaign.lock-pause` (`handlers/campaign-lock-pause.ts`, planification `schedules/campaign-lock-pause.ts`, cron `*/10 * * * *`, file `meta-publish`, un seul essai).
+//   Routes : `POST /workspaces/{id}/campaigns/pause-all` et `/resume-all` (`Idempotency-Key`, corps `{}`). Colonne `campaigns.pause_reason` (`billing_lock`, migration 0022).
+// `packages/core/src/workspaces/access.ts` : `loadWorkspaceAccess(db, svc, workspaceId, now)` évalue l'accès À CHAQUE requête
+// (api(), callback Meta, acceptation d'invitation) : aucune tâche planifiée n'est nécessaire pour finir la grâce. La base applique la
+// même règle (`private.ws_access`, `ws_writable`, migration 0021), comparée à celle-ci par un test sur une grille.
 
 export function upgradeQuote(current: Plan, target: Plan, sub: { period_end: Date }, now: Date):
   { amount_xaf: number; extra_credits: number; keeps_period_end: Date };

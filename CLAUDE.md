@@ -111,7 +111,9 @@ La session est finie quand **tout** ce qui suit est vrai, avec la preuve dans la
 | S16     | `core/campaigns` (publication), `jobs/src/tasks/campaign-*`, `api/…/campaigns/…/{publish,pause,resume,relaunch}`, `web/features/campaign-wizard` (Aperçu, Publier) |
 | S17     | `core/campaigns` (statuts, statistiques), `jobs/src/schedules`, `api/…/stats`, `web/features/campaigns`, tableau de bord                                             |
 | S18     | `packages/agents/src/moderateur`, `core/campaigns/rejections`, `api/…/rejections`                                                                                    |
+| S18b    | `packages/platforms` (modification d'une publicité), `core/campaigns` (modification, correction d'un refus), `api/…/campaigns/…/{update,apply-fix}`, `web/features/campaigns` (onglet Réglages) |
 | S19     | `packages/billing` (`workspaceAccess`), `web/server/http` (`writable`), bandeaux dans `web/features/shell`                                                            |
+| S19b    | `core/campaigns` (pause de toutes les pubs, reprise), `api/…/campaigns/pause-all` et reprise, `jobs/src/schedules` (fin de grâce), `web/features/shell` (écran verrouillé) |
 | S20     | `packages/media` (catalogue, prix, aiguilleur), `api/media-models`                                                                                                    |
 | S21     | `packages/media/src/providers`, `core/generations`, `jobs/src/tasks/media-*`, `api/…/generations`, `api/webhooks/[provider]`                                         |
 | S22     | `packages/media/src/layers`, `packages/agents/src/designer`, `core/visuals`                                                                                           |
@@ -150,9 +152,10 @@ Compétences du dépôt utiles à Pubeka : `turborepo` (monodépôt, S01), `shad
 | Avant de dire « c'est fait »                | `superpowers:verification-before-completion`                                                                                            |
 | Fin de session, pull request                  | `superpowers:finishing-a-development-branch`, `superpowers:requesting-code-review`, `code-review-excellence`      |
 | **Tout écran ou composant**                  | **`frontend-design`** (obligatoire), puis `typography`, `tailwind-design-system`, `design-system-patterns`, `responsive-design`, `interaction-design` — **sans jamais toucher aux couleurs** (§3) |
+| **Retirer le « look IA »** (après `frontend-design`, avant « fini ») | `impeccable`, `emil-design-eng`, `baseline-ui` (du dépôt : pas de dégradés ni de violet, couleurs et jetons existants), puis `improve-ui` (audit en lecture seule) — **ils améliorent le rendu (espacement, hiérarchie, typographie, états, mouvement), jamais les couleurs ni l'identité** (§3) |
 | Composants shadcn                             | `shadcn` (du dépôt)                                                                                                                     |
 | Monodépôt, Turborepo                          | `turborepo` (du dépôt)                                                                                                                  |
-| Accessibilité                                | `accessibility-compliance`, puis `accesslint-audit`, `wcag-audit-patterns`                                                              |
+| Accessibilité, mouvement                     | `accessibility-compliance`, puis `accesslint-audit`, `wcag-audit-patterns`, `fixing-accessibility`, `fixing-motion-performance` (du dépôt) |
 | Next.js, React, état                         | `nextjs-app-router-patterns`, `react-best-practices`, `react-state-management`, `composition-patterns`, `typescript-advanced-types`     |
 | Base de données                              | `postgresql`, `database-migration`, `sql-optimization-patterns`                                                                         |
 | API, erreurs, connexion                       | `api-design-principles`, `openapi-spec-generation`, `error-handling-patterns`, `auth-implementation-patterns`                           |
@@ -199,6 +202,7 @@ Installé par la personne. **Facultatif**, à utiliser **si le besoin se présen
 | Agents IA                                | [docs/agents/](docs/agents/README.md) · banc : `bench/`                                                                                                                         |
 | Apparence                                | [DESIGN-SYSTEM](docs/design/DESIGN-SYSTEM.md)                                                                                                                                    |
 | Médias, crédits                        | [capacites-medias](docs/architecture/capacites-medias.md) · [catalogue-modeles](docs/architecture/catalogue-modeles.md) · [plans-et-credits](docs/produit/plans-et-credits.md) |
+| Ce qui reste à reprendre d'AdFacile (SasPay S25, intérêts Meta, insights S29, légal S33) | [HERITAGE-ADFACILE](docs/architecture/HERITAGE-ADFACILE.md) |
 
 ## 8. Commandes
 
@@ -214,3 +218,14 @@ Monodépôt créé en S01 (les commandes sans contenu réussissent à vide jusqu
 | `pnpm openapi:lint` · `pnpm api:types` · `pnpm db:types` | contrat · types de l'API · types de la base                                          |
 
 Depuis S01, les tests de la base se lancent avec `pnpm test:db` (script `supabase/tests/security.test.mjs`, PGlite de `packages/db`) ; les migrations sont dans `supabase/migrations/`. Le banc des agents reste `node bench/run.mjs`.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
