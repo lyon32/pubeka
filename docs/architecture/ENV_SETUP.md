@@ -206,7 +206,7 @@ Poste de référence : **Windows 11**, commandes pour **Git Bash** (différences
 | Git | récente | `winget install Git.Git` |
 | fnm (gestionnaire de versions de Node) 🔶 | récente | `winget install Schniz.fnm` |
 | Node.js | **24.21.0** (lu dans `.nvmrc`) | `fnm install` puis `fnm use` dans le dépôt |
-| pnpm | **12.7.0** (lu dans `package.json`) | `corepack enable` (fourni avec Node) |
+| pnpm | **12.28.0** (lu dans `package.json`) | `corepack enable` (fourni avec Node) |
 | Docker Desktop | récente, **démarré** | `winget install Docker.DockerDesktop` — nécessaire pour Supabase en local |
 | cloudflared 🔶 | récente | `winget install Cloudflare.cloudflared` — seulement pour recevoir des webhooks (§3.8) |
 
@@ -222,7 +222,7 @@ Le résultat attendu est `v24.21.0`. Ensuite :
 pnpm --version
 ```
 
-Le résultat attendu est `12.7.0`.
+Le résultat attendu est `12.28.0`.
 
 ### 3.2 Récupérer le code et installer
 
