@@ -135,13 +135,7 @@ En local, les e-mails de **connexion** (lien magique, confirmation) ne passent p
 | `TRIGGER_ACCESS_TOKEN` | Déploiement des tâches depuis la CI (environnements GitHub, CI_CD §9.3) | CI | — | `tr_pat_…` |
 | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `VERCEL_AUTOMATION_BYPASS_SECRET` | Déploiement Vercel et tests de fumée de la préproduction depuis la CI | CI | — | texte |
 
-**Tâches planifiées (déclarées dans le code, créées au déploiement)** : `campaign.sync-status` (15 min), `campaign.sync-stats` (1 h), `campaign.reconcile` (10 min), `campaign.explain-rejections` (5 min), `fx.refresh` (6 h) et, depuis S19b, `campaign.lock-pause` (10 min : pause automatique des publicités des espaces verrouillés ; dossier `jobs/src/schedules`, dans `dirs` de `trigger.config.ts`). La planification existe dès le déploiement des tâches ; **sans les variables ci-dessous, elle tourne mais ÉCHOUE bruyamment** (erreur de configuration ou `provider_unavailable`, visible dans Trigger.dev), jamais en silence. Variables à poser sur Trigger.dev (staging puis production ; démarche 👤 de la personne), liste exacte, sans valeur :
-- `SUPABASE_URL` (ou à défaut `NEXT_PUBLIC_SUPABASE_URL`) et `SUPABASE_SECRET_KEY` : accès de service à la base ;
-- `TOKEN_ENCRYPTION_KEYS` et `TOKEN_ENCRYPTION_ACTIVE_KEY_ID` : déchiffrement des jetons Meta ;
-- `META_APP_ID` et `META_APP_SECRET` : **obligatoires** avec le vrai Meta, sinon `provider_unavailable` ; facultatives : `META_LOGIN_CONFIG_ID`, `META_GRAPH_API_VERSION` ;
-- `PUBEKA_FAKE_PROVIDERS` ne doit **pas** contenir `meta` (ni `all`) en production : sinon la tâche parle à la FAUSSE Meta et ne met rien en pause chez le vrai ;
-- toute autre variable obligatoire marquée « J » dans les tableaux ci-dessus (validée par `getEnv()` au démarrage de la tâche).
-`campaign.lock-pause` n'exige jamais `PUBEKA_META_PUBLISH` (la pause arrête la dépense).
+**Tâches planifiées (déclarées dans le code, créées au déploiement)** : `campaign.sync-status` (15 min), `campaign.sync-stats` (1 h), `campaign.reconcile` (10 min), `campaign.explain-rejections` (5 min), `fx.refresh` (6 h) et, depuis S19b, `campaign.lock-pause` (10 min : pause automatique des publicités des espaces verrouillés ; dossier `jobs/src/schedules`, dans `dirs` de `trigger.config.ts`). La planification existe dès le déploiement des tâches ; **sans les variables ci-dessous, elle tourne mais ÉCHOUE bruyamment** (erreur de configuration ou `provider_unavailable`, visible dans Trigger.dev), jamais en silence. Variables à poser sur Trigger.dev (staging puis production ; démarche 👤 de la personne) : **liste exacte par tâche au §1.13**.
 
 ### 1.10 Suivi
 
@@ -170,7 +164,13 @@ Depuis S16b, chaque tâche ne valide que le sous-ensemble qu'elle lit (`packages
 |---|---|
 | `fx.refresh` (toutes les 6 heures) | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY` (et `SUPABASE_URL` si elle est réglée sur Vercel). Rien d'autre (aucune clé de taux : ExchangeRate-API en accès ouvert). |
 | `campaign.reconcile` (toutes les 10 minutes) et `campaign.publish` (quand `PUBEKA_JOB_DISPATCH=trigger`) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `TOKEN_ENCRYPTION_KEYS` (IDENTIQUE à Vercel : sinon les jetons Meta ne se déchiffrent pas), `TOKEN_ENCRYPTION_ACTIVE_KEY_ID`, `META_APP_ID`, `META_APP_SECRET` ; facultatives : `META_LOGIN_CONFIG_ID`, `META_GRAPH_API_VERSION`, `PUBEKA_FAKE_PROVIDERS` (préproduction), `PUBEKA_META_PUBLISH` (voir ci-dessous). |
+| `campaign.lock-pause` (toutes les 10 minutes), `campaign.sync-status` (toutes les 15 minutes) et `campaign.sync-stats` (toutes les heures) | Les mêmes que `campaign.reconcile`, **sauf `PUBEKA_META_PUBLISH`**, qu'elles ne lisent jamais : lire et mettre en pause ne dépense rien. |
+| `campaign.explain-rejections` (toutes les 5 minutes) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `OPENROUTER_API_KEY` ; facultatives : `SUPABASE_URL`, `OPENROUTER_DATA_COLLECTION`, `AGENT_MODELS`, `PUBEKA_FAKE_PROVIDERS` (préproduction). Aucun secret de Meta. |
 | `analysis.run` | Inchangée : lit toute l'application (`getEnv()`) ; en préproduction elle s'exécute dans le serveur Vercel (`PUBEKA_JOB_DISPATCH=inline`). |
+
+`META_APP_ID` et `META_APP_SECRET` sont obligatoires avec le vrai Meta (sinon `provider_unavailable`). `PUBEKA_FAKE_PROVIDERS` est refusée en production ; ailleurs, si elle contient `meta` ou `all`, la tâche parle à la FAUSSE Meta et ne met rien en pause chez le vrai.
+
+Sans `OPENROUTER_API_KEY`, `campaign.explain-rejections` échoue à chaque passage, mais `campaign.sync-status` réussit : le refus est enregistré et reste à expliquer.
 
 `PUBEKA_META_PUBLISH` : la tâche lit SA copie. Absente sur Trigger.dev, la reprise `campaign.reconcile` ne peut jamais ACTIVER une campagne chez Meta (elle ne fait que lire et conclure) ; ne la régler à `enabled` que le jour où la publication réelle est décidée, comme sur Vercel.
 

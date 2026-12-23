@@ -9,7 +9,12 @@ import {
   type StatusSyncReport,
 } from '@pubeka/core';
 import { createServiceClient } from '@pubeka/db';
-import { createRequestId, getEnv } from '@pubeka/shared';
+import {
+  createLogger,
+  createRequestId,
+  parseCampaignExplainEnv,
+  parseCampaignMetaEnv,
+} from '@pubeka/shared';
 import { z } from 'zod';
 import type { JobHandlerDefinition } from '../dispatcher';
 
@@ -37,8 +42,10 @@ export const campaignSyncStatsPayloadSchema = z
   });
 export type CampaignSyncStatsPayload = z.infer<typeof campaignSyncStatsPayloadSchema>;
 
+const logger = createLogger({ base: { module: 'campaign-sync' } });
+
 function serviceClient() {
-  const env = getEnv();
+  const env = parseCampaignMetaEnv();
   return {
     env,
     svc: createServiceClient({
@@ -61,9 +68,16 @@ export const campaignSyncStatusHandler: JobHandlerDefinition<
       scope: payload.scope ?? 'all',
     });
     // S18 : un refus vient d'être enregistré, le Modérateur l'explique tout de suite (sinon `campaign.explain-rejections`, toutes
-    // les 5 minutes). Un échec d'explication n'efface jamais le résultat de la synchronisation.
+    // les 5 minutes). Un échec d'explication, y compris une clé OpenRouter absente, n'efface jamais le résultat de la
+    // synchronisation : le refus reste à expliquer.
     if (report.rejections > 0) {
-      await explainPendingRejections(serviceCtx, createExplainDeps(env)).catch(() => undefined);
+      try {
+        await explainPendingRejections(serviceCtx, createExplainDeps(parseCampaignExplainEnv()));
+      } catch (error) {
+        logger.warn('explication des refus reportée', {
+          reason: error instanceof Error ? error.message : 'inconnue',
+        });
+      }
     }
     return report;
   },

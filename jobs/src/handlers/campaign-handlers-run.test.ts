@@ -23,6 +23,7 @@ vi.mock('@pubeka/shared', async (importOriginal) => {
   return {
     ...original,
     parseCampaignReconcileEnv: () => calls.env,
+    parseCampaignExplainEnv: () => calls.env,
     createRequestId: () => 'req_TEST',
   };
 });

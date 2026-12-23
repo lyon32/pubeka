@@ -18,7 +18,6 @@ import { metaRedirectUri, validateMetaRedirectUri } from './redirect-uri';
 
 let sharedFake: FakeMetaConnector | undefined;
 
-/** Connecteur complet (réel ou faux) : la connexion n'en utilise qu'une partie (`MetaAccountConnector`), la publication le reste. */
 /** Ce que le connecteur Meta lit dans l'environnement : un sous-ensemble suffit (tâches de fond, `shared/job-env.ts`). */
 export type MetaConnectorEnv = Pick<
   Env,
@@ -32,6 +31,7 @@ export type MetaConnectorEnv = Pick<
   | 'NEXT_PUBLIC_SUPABASE_URL'
 >;
 
+/** Connecteur complet (réel ou faux) : la connexion n'en utilise qu'une partie (`MetaAccountConnector`), la publication le reste. */
 export function createFullMetaConnector(env: MetaConnectorEnv, now: () => Date): PlatformConnector {
   if (usesFakeMeta(env)) {
     sharedFake ??= new FakeMetaConnector();

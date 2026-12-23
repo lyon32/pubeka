@@ -4,7 +4,7 @@ import {
   type LockPauseReport,
 } from '@pubeka/core';
 import { createServiceClient } from '@pubeka/db';
-import { createRequestId, getEnv } from '@pubeka/shared';
+import { createRequestId, parseCampaignMetaEnv } from '@pubeka/shared';
 import { z } from 'zod';
 import type { JobHandlerDefinition } from '../dispatcher';
 
@@ -27,7 +27,7 @@ export const campaignLockPauseHandler: JobHandlerDefinition<
   id: CAMPAIGN_LOCK_PAUSE_TASK,
   payloadSchema: campaignLockPausePayloadSchema,
   run: async (_payload, ctx) => {
-    const env = getEnv();
+    const env = parseCampaignMetaEnv();
     const svc = createServiceClient({
       url: env.SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL,
       secretKey: env.SUPABASE_SECRET_KEY,

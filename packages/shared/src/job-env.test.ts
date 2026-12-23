@@ -5,8 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { EnvError } from './env';
 import {
+  CAMPAIGN_EXPLAIN_ENV_NAMES,
+  CAMPAIGN_META_ENV_NAMES,
   CAMPAIGN_RECONCILE_ENV_NAMES,
   FX_REFRESH_ENV_NAMES,
+  parseCampaignExplainEnv,
+  parseCampaignMetaEnv,
   parseCampaignReconcileEnv,
   parseFxRefreshEnv,
 } from './job-env';
@@ -180,5 +184,71 @@ describe('campaign.reconcile : Supabase, chiffrement des jetons, Meta et interru
         (p) => p.name,
       ),
     ).toEqual(['META_APP_SECRET']);
+  });
+});
+
+describe('campaign.lock-pause, campaign.sync-status et campaign.sync-stats : Meta sans l’interrupteur de publication', () => {
+  it('même liste que campaign.reconcile, sauf PUBEKA_META_PUBLISH', () => {
+    expect([...CAMPAIGN_META_ENV_NAMES].sort()).toEqual(
+      CAMPAIGN_RECONCILE_ENV_NAMES.filter((name) => name !== 'PUBEKA_META_PUBLISH').sort(),
+    );
+  });
+
+  it('PUBEKA_META_PUBLISH réglé : jamais transmis (ces tâches ne peuvent ni créer ni activer une campagne)', () => {
+    const env = parseCampaignMetaEnv({ ...reconcile, PUBEKA_META_PUBLISH: 'enabled' });
+    expect(env).not.toHaveProperty('PUBEKA_META_PUBLISH');
+  });
+
+  it('mêmes règles croisées : clé active inconnue et fausse Meta en production refusées', () => {
+    const problems = problemsOf(() =>
+      parseCampaignMetaEnv({
+        ...reconcile,
+        NEXT_PUBLIC_APP_ENV: 'production',
+        PUBEKA_FAKE_PROVIDERS: 'meta',
+        TOKEN_ENCRYPTION_ACTIVE_KEY_ID: 'autre',
+      }),
+    );
+    expect(problems.map((p) => p.name)).toEqual([
+      'TOKEN_ENCRYPTION_ACTIVE_KEY_ID',
+      'PUBEKA_FAKE_PROVIDERS',
+    ]);
+  });
+});
+
+describe('campaign.explain-rejections : Supabase et la passerelle IA', () => {
+  const explain = {
+    ...supabase,
+    NEXT_PUBLIC_APP_ENV: 'preview',
+    OPENROUTER_API_KEY: 'cle-factice',
+  };
+
+  it('liste exacte : aucun secret de Meta, aucune clé de chiffrement', () => {
+    expect([...CAMPAIGN_EXPLAIN_ENV_NAMES].sort()).toEqual([
+      'AGENT_MODELS',
+      'NEXT_PUBLIC_APP_ENV',
+      'NEXT_PUBLIC_SUPABASE_URL',
+      'OPENROUTER_API_KEY',
+      'OPENROUTER_DATA_COLLECTION',
+      'PUBEKA_FAKE_PROVIDERS',
+      'SUPABASE_SECRET_KEY',
+      'SUPABASE_URL',
+    ]);
+  });
+
+  it('ne transmet jamais un secret de Meta présent dans le processus', () => {
+    const env = parseCampaignExplainEnv({ ...reconcile, ...explain });
+    expect(env).not.toHaveProperty('META_APP_SECRET');
+    expect(env).not.toHaveProperty('TOKEN_ENCRYPTION_KEYS');
+  });
+
+  it('fausse IA refusée en production', () => {
+    const problems = problemsOf(() =>
+      parseCampaignExplainEnv({
+        ...explain,
+        NEXT_PUBLIC_APP_ENV: 'production',
+        PUBEKA_FAKE_PROVIDERS: 'ai',
+      }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['PUBEKA_FAKE_PROVIDERS']);
   });
 });
