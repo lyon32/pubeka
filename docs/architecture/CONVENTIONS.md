@@ -35,7 +35,7 @@
 | Outil | Version | Où elle est fixée |
 |---|---|---|
 | Node.js | **24.21.0** (LTS « Krypton ») | `.nvmrc`, `"engines": { "node": "24.x" }`, réglage Vercel, Trigger.dev |
-| pnpm | **12.7.0** | `"packageManager": "pnpm@12.7.0"` (activé par Corepack) |
+| pnpm | **12.28.0** | `"packageManager": "pnpm@12.28.0"` (activé par Corepack) |
 | Supabase CLI | **2.118.0** | `devDependencies` du dépôt racine |
 
 Node 26 deviendra LTS plus tard. On ne change de version majeure de Node qu'après sa sortie en LTS et sa prise en charge par Vercel **et** par Trigger.dev.

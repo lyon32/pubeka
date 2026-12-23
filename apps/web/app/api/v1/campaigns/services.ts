@@ -8,9 +8,12 @@ import {
   type CampaignControlDeps,
   type JobEnqueuer,
   type ProposalDeps,
+  type RejectionFixDeps,
   type PublishCampaignDeps,
 } from '@pubeka/core';
 import { getEnv } from '@pubeka/shared';
+import type { ListCursorCodec } from '@pubeka/core';
+import { createCursorCodec } from '../../../../server/http/cursor-codec';
 import { createJobDispatcher, type JobDispatcher } from '@pubeka/jobs';
 
 let deps: ProposalDeps | undefined;
@@ -31,6 +34,30 @@ function createJobEnqueuer(): JobEnqueuer {
   };
 }
 
+/** Codec des curseurs de liste : signé avec `APP_SIGNING_SECRET` (le même secret que le `state` de connexion Meta, ENV_SETUP). */
+export function cursorCodec(): ListCursorCodec {
+  return createCursorCodec(getEnv().APP_SIGNING_SECRET);
+}
+
+/** Lanceur de tâches des routes de lecture (« Actualiser », signal d'un webhook) : celui de `publishDeps`, remplaçable par les tests. */
+export function syncJobs(): JobEnqueuer {
+  return syncJobsOverride ?? publishDeps().jobs;
+}
+
+let syncJobsOverride: JobEnqueuer | undefined;
+
+/**
+ * Tests d'intégration seulement : remplace UNIQUEMENT le lanceur de « Actualiser » et du webhook. La publication, elle, garde ses
+ * dépendances normales (la tâche tourne en mode `inline` avec la fausse Meta) : un test qui a besoin d'une campagne déjà envoyée à
+ * Meta ne doit pas remplacer le lanceur de la publication. Refusé en production.
+ */
+export function overrideSyncJobs(jobs: JobEnqueuer | undefined): void {
+  if (getEnv().NEXT_PUBLIC_APP_ENV === 'production') {
+    throw new Error('overrideSyncJobs est réservé aux tests');
+  }
+  syncJobsOverride = jobs;
+}
+
 let publishOverride: PublishCampaignDeps | undefined;
 let publishDefault: PublishCampaignDeps | undefined;
 
@@ -46,6 +73,11 @@ export function publishDeps(): PublishCampaignDeps {
     metaPublishEnabled: () => metaPublishAllowed(getEnv()),
   };
   return publishDefault;
+}
+
+/** Dépendances de « Appliquer la correction et republier » : la publication (tâche, interrupteur) et la LECTURE du statut chez Meta. */
+export function rejectionFixDeps(): RejectionFixDeps {
+  return { ...publishDeps(), meta: controlDeps() };
 }
 
 /** Tests d'intégration seulement : remplace les dépendances (fausse file de tâches, quota simulé). Refusé en production. */

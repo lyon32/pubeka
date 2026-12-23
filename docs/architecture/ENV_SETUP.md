@@ -135,6 +135,14 @@ En local, les e-mails de **connexion** (lien magique, confirmation) ne passent p
 | `TRIGGER_ACCESS_TOKEN` | Déploiement des tâches depuis la CI (environnements GitHub, CI_CD §9.3) | CI | — | `tr_pat_…` |
 | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `VERCEL_AUTOMATION_BYPASS_SECRET` | Déploiement Vercel et tests de fumée de la préproduction depuis la CI | CI | — | texte |
 
+**Tâches planifiées (déclarées dans le code, créées au déploiement)** : `campaign.sync-status` (15 min), `campaign.sync-stats` (1 h), `campaign.reconcile` (10 min), `campaign.explain-rejections` (5 min), `fx.refresh` (6 h) et, depuis S19b, `campaign.lock-pause` (10 min : pause automatique des publicités des espaces verrouillés ; dossier `jobs/src/schedules`, dans `dirs` de `trigger.config.ts`). La planification existe dès le déploiement des tâches ; **sans les variables ci-dessous, elle tourne mais ÉCHOUE bruyamment** (erreur de configuration ou `provider_unavailable`, visible dans Trigger.dev), jamais en silence. Variables à poser sur Trigger.dev (staging puis production ; démarche 👤 de la personne), liste exacte, sans valeur :
+- `SUPABASE_URL` (ou à défaut `NEXT_PUBLIC_SUPABASE_URL`) et `SUPABASE_SECRET_KEY` : accès de service à la base ;
+- `TOKEN_ENCRYPTION_KEYS` et `TOKEN_ENCRYPTION_ACTIVE_KEY_ID` : déchiffrement des jetons Meta ;
+- `META_APP_ID` et `META_APP_SECRET` : **obligatoires** avec le vrai Meta, sinon `provider_unavailable` ; facultatives : `META_LOGIN_CONFIG_ID`, `META_GRAPH_API_VERSION` ;
+- `PUBEKA_FAKE_PROVIDERS` ne doit **pas** contenir `meta` (ni `all`) en production : sinon la tâche parle à la FAUSSE Meta et ne met rien en pause chez le vrai ;
+- toute autre variable obligatoire marquée « J » dans les tableaux ci-dessus (validée par `getEnv()` au démarrage de la tâche).
+`campaign.lock-pause` n'exige jamais `PUBEKA_META_PUBLISH` (la pause arrête la dépense).
+
 ### 1.10 Suivi
 
 | Variable | Rôle | Lue par | Local | Forme |
@@ -145,6 +153,8 @@ En local, les e-mails de **connexion** (lien magique, confirmation) ne passent p
 | `SENTRY_ORG`, `SENTRY_PROJECT` | Organisation et projet Sentry visés au build | B CI | — | texte |
 | `NEXT_PUBLIC_POSTHOG_KEY` | Clé publique du projet PostHog | N | ○ | `phc_…` |
 | `NEXT_PUBLIC_POSTHOG_HOST` | Serveur PostHog. 🔶 Région **Europe**, cohérente avec l'hébergement des données en Irlande. | N | ○ | `https://eu.i.posthog.com` |
+
+Sentry est branché dans `apps/web` (`instrumentation.ts`, `instrumentation-client.ts`, `sentry.*.config.ts`, `withSentryConfig`). **Sans `NEXT_PUBLIC_SENTRY_DSN`, Sentry est inactif** et le site se construit normalement. `SENTRY_AUTH_TOKEN` se définit **uniquement** dans Vercel et GitHub (variables du build), jamais dans un fichier ni un commit ; sans lui, le build n'envoie simplement pas les *source maps*. `SENTRY_ORG` et `SENTRY_PROJECT` valent par défaut `lyxo` et `pubeka`. Aucune donnée personnelle n'est envoyée (`dataCollection` coupé dans `apps/web/lib/sentry-options.ts`).
 
 ### 1.11 Banc de test des modèles (`bench/.env`, existant)
 
@@ -196,7 +206,7 @@ Poste de référence : **Windows 11**, commandes pour **Git Bash** (différences
 | Git | récente | `winget install Git.Git` |
 | fnm (gestionnaire de versions de Node) 🔶 | récente | `winget install Schniz.fnm` |
 | Node.js | **24.21.0** (lu dans `.nvmrc`) | `fnm install` puis `fnm use` dans le dépôt |
-| pnpm | **12.7.0** (lu dans `package.json`) | `corepack enable` (fourni avec Node) |
+| pnpm | **12.28.0** (lu dans `package.json`) | `corepack enable` (fourni avec Node) |
 | Docker Desktop | récente, **démarré** | `winget install Docker.DockerDesktop` — nécessaire pour Supabase en local |
 | cloudflared 🔶 | récente | `winget install Cloudflare.cloudflared` — seulement pour recevoir des webhooks (§3.8) |
 
@@ -212,7 +222,7 @@ Le résultat attendu est `v24.21.0`. Ensuite :
 pnpm --version
 ```
 
-Le résultat attendu est `12.7.0`.
+Le résultat attendu est `12.28.0`.
 
 ### 3.2 Récupérer le code et installer
 
@@ -391,7 +401,7 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 
 | Paquet | Version | Rôle |
 |---|---|---|
-| `next` | **16.3.6** | Cadre. Depuis Next 16, `proxy.ts` remplace `middleware.ts` |
+| `next` | **16.4.1** | Cadre. Depuis Next 16, `proxy.ts` remplace `middleware.ts` |
 | `react`, `react-dom` | **19.3.0** | Interface |
 | `@supabase/supabase-js` | **2.117.2** | Client Supabase (Realtime côté navigateur) |
 | `@supabase/ssr` | **0.12.7** | Session Supabase en cookies (serveur) |
@@ -406,12 +416,12 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `gsap` | **3.15.0** | Animations du site public uniquement |
 | `lenis` | **1.3.26** | Défilement doux du site public uniquement |
 | `@trigger.dev/sdk` | **4.6.4** | Déclencher des tâches depuis l'API |
-| `@sentry/nextjs` | **11.0.0** | Erreurs |
+| `@sentry/nextjs` | **11.9.0** | Erreurs |
 | `posthog-js` | **1.434.14** | Mesure produit |
 | `server-only` | **0.0.1** | Bloque l'import d'un module serveur côté navigateur |
 | `tailwindcss`, `@tailwindcss/postcss` | **4.3.3** | Styles |
 | `@types/react` *(dev)* | **19.3.0** | Types |
-| `eslint-config-next` *(dev)* | **16.3.6** | Toujours la même version que `next` |
+| `eslint-config-next` *(dev)* | **16.4.1** | Toujours la même version que `next` |
 | `@playwright/test` *(dev)* | **1.63.0** | Tests de parcours |
 | `@axe-core/playwright` *(dev)* | **4.13.0** | Accessibilité automatique dans les parcours |
 | `@testing-library/react` *(dev)* | **16.3.3** | Tests de composants |

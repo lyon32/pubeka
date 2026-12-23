@@ -106,14 +106,17 @@ describeRoute('listPages', {
   extra: {
     'APPFLOW §6.2 : une Page verrouillée pour la période est signalée': async () => {
       const { s, first } = await connectedWith(0);
+      // Période relative à l'horloge réelle : des dates fixes finissent par sortir de la
+      // grâce et l'espace devient verrouillé (workspace_locked), ce qui casse le test.
+      const day = 24 * 60 * 60 * 1000;
       const { data: sub } = await testServiceClient()
         .from('subscriptions')
         .insert({
           workspace_id: s.workspace.id,
           plan_code: 'starter',
           status: 'active',
-          period_start: '2026-10-01T00:00:00Z',
-          period_end: '2026-10-31T00:00:00Z',
+          period_start: new Date(Date.now() - 5 * day).toISOString(),
+          period_end: new Date(Date.now() + 25 * day).toISOString(),
         })
         .select('period_start')
         .single();
@@ -123,7 +126,7 @@ describeRoute('listPages', {
           workspace_id: s.workspace.id,
           page_id: first.id,
           period_start: sub?.period_start ?? '',
-          first_campaign_at: '2026-10-05T10:00:00Z',
+          first_campaign_at: new Date(Date.now() - 4 * day).toISOString(),
         });
       const res = await listPages(
         call('GET', `/workspaces/${s.workspace.id}/pages`, s.owner.headers),

@@ -46,13 +46,23 @@ type TransitionTable = Readonly<
 export const CAMPAIGN_TRANSITIONS = {
   draft: { publish: 'publishing' },
   publishing: { sent: 'in_review', send_failed: 'error' },
-  in_review: { approve: 'active', refuse: 'rejected', pause: 'paused' },
+  // `stop` pendant la vérification (décision S17, EC-META-08) : la pub est supprimée chez Meta, ou son paiement est refusé, avant
+  // même d'être validée.
+  in_review: { approve: 'active', refuse: 'rejected', pause: 'paused', stop: 'stopped' },
   active: { pause: 'paused', modify: 'in_review', finish: 'ended', stop: 'stopped' },
   paused: { resume: 'active', finish: 'ended', stop: 'stopped' },
   rejected: { publish: 'publishing', stop: 'stopped' },
   ended: {},
   stopped: { recover: 'active' },
-  error: { publish: 'publishing', reset: 'draft' },
+  // Contrôle S18 (migration 0020) : Meta a reçu la campagne alors que Pubeka l'a marquée en erreur (republication refusée parce que
+  // l'ancienne campagne vivait encore, activation incertaine…) : son vrai statut remonte, le client peut la mettre en pause.
+  error: {
+    publish: 'publishing',
+    reset: 'draft',
+    sent: 'in_review',
+    approve: 'active',
+    pause: 'paused',
+  },
 } as const satisfies TransitionTable;
 
 export interface InvalidTransition {

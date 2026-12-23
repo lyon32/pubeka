@@ -221,6 +221,7 @@ VisualSpec (Designer) ──►│──► génération de la scène (modèle c
 | `media-byteplus-video` (plus tard) | 3 (compte individuel) / 10 (entreprise) | BytePlus |
 | `agents` | selon la passerelle IA | — |
 | `meta-publish` | 5 (à mesurer ; limites de débit de Meta par compte publicitaire) | Meta (S16 : `campaign.publish`) |
+| `meta-sync` | 3 (lectures seulement ; séparée des publications) | Meta (S17 : `campaign.sync-status`, `campaign.sync-stats`) |
 Interrupteur de sécurité (S16) : tant que `PUBEKA_META_PUBLISH` n'est pas `enabled`, `campaign.publish` refuse quand Meta est réel (SECURITY_NOTES, « Interrupteur de la publication réelle »).
 
 
@@ -281,7 +282,7 @@ Détail chiffré : [plans-et-credits.md](../produit/plans-et-credits.md).
 - Page de paiement hébergée (*checkout session*) → **webhook signé** SasPay → activation.
 - **Clé d'idempotence obligatoire** sur tout paiement (sinon une relance réseau débite deux fois).
 - **Frais SasPay payés par le client** (Q46). **Pas de remboursement** (Q47).
-- **Délai de grâce : 3 jours** après l'échéance (Q48), puis **lecture seule** : statistiques visibles, aucune nouvelle campagne, génération ni modification ; les campagnes en cours continuent chez Meta.
+- **Délai de grâce : 3 jours** après l'échéance (Q48 ; décision de la personne 26/10/2026) : lecture, achat de crédits et mise en pause ; aucune nouvelle campagne, publication, reprise, génération ni modification. Puis l'espace est **verrouillé** : plus rien sauf renouveler, mettre en pause, écrire au support et gérer son compte ; un essai terminé sans abonnement est verrouillé tout de suite. À la fin de la grâce, **toutes les publicités du compte sont mises en pause automatiquement** (session S19b, prérequis bloquant de mise en production) ; la **reprise est manuelle** après renouvellement.
 - Mois de quota à partir de la **date de souscription** (Q12).
 - **Preuve de paiement** (capture + numéro de transaction) envoyée par l'utilisateur → visible dans l'administration → activation manuelle possible (Q38).
 
@@ -319,6 +320,8 @@ Détail chiffré : [plans-et-credits.md](../produit/plans-et-credits.md).
 | Suppression des fichiers de plus de 7 jours (sauf campagnes) | Chaque jour |
 | Taux de change (`fx.refresh`; appelle le fournisseur une fois par jour au plus) | Toutes les 6 heures |
 | Reprise des publications restées « en publication » (`campaign.reconcile`, S16) : rapprochement en lecture seule chez Meta, 20 campagnes au plus par passage | Toutes les 10 minutes |
+| Pause automatique des publicités des espaces verrouillés (`campaign.lock-pause`, S19b) : fin de grâce ou d'essai sans abonnement ; Meta d'abord et relu, 100 campagnes et 50 espaces au plus par passage, jamais de reprise | Toutes les 10 minutes |
+| Explication des refus de Meta par le Modérateur (`campaign.explain-rejections`, S18) : une fois par refus, jamais relancée d'office, 10 refus au plus par passage | Toutes les 5 minutes |
 | Résumé du lundi (e-mail) | Chaque lundi |
 | Séquence de bienvenue (J1 connecter Meta, J3 première pub, J6 fin d'essai) | Chaque heure |
 | Soldes et budgets fournisseurs (alerte solde bas, budget 15 $) | Toutes les heures |

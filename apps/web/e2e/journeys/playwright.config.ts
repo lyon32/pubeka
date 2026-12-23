@@ -10,8 +10,19 @@ try {
 }
 
 const APP = 'http://app.localhost:5173';
+
+// Navigateur des parcours : Chromium à chaque PR, les trois chaque lundi (`pnpm e2e:full`, TR-PLT-02).
+const BROWSERS = {
+  chromium: devices['Desktop Chrome'],
+  firefox: devices['Desktop Firefox'],
+  webkit: devices['Desktop Safari'],
+};
+const isBrowser = (value: string): value is keyof typeof BROWSERS => value in BROWSERS;
+const browser = process.env.E2E_BROWSER ?? 'chromium';
+if (!isBrowser(browser)) throw new Error(`E2E_BROWSER inconnu : ${browser}`);
+
 const viewport = (width: number, height: number) => ({
-  ...devices['Desktop Chrome'],
+  ...BROWSERS[browser],
   viewport: { width, height },
 });
 
@@ -29,7 +40,7 @@ export default defineConfig({
     baseURL: APP,
     locale: 'fr-FR',
     timezoneId: 'Africa/Douala',
-    trace: 'off',
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   webServer: {
