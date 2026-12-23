@@ -1,6 +1,6 @@
 import { createExplainDeps, explainPendingRejections } from '@pubeka/core';
 import { createServiceClient } from '@pubeka/db';
-import { createRequestId, getEnv } from '@pubeka/shared';
+import { createRequestId, parseCampaignExplainEnv } from '@pubeka/shared';
 import { z } from 'zod';
 import type { JobHandlerDefinition } from '../dispatcher';
 
@@ -27,7 +27,7 @@ export const campaignExplainHandler: JobHandlerDefinition<
   id: CAMPAIGN_EXPLAIN_TASK,
   payloadSchema: campaignExplainPayloadSchema,
   run: async (_payload, ctx) => {
-    const env = getEnv();
+    const env = parseCampaignExplainEnv();
     const svc = createServiceClient({
       url: env.SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL,
       secretKey: env.SUPABASE_SECRET_KEY,

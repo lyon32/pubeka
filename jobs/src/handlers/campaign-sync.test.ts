@@ -23,7 +23,12 @@ const calls = vi.hoisted(() => {
 
 vi.mock('@pubeka/shared', async (importOriginal) => {
   const original = await importOriginal<typeof SharedModule>();
-  return { ...original, getEnv: () => calls.env, createRequestId: () => 'req_TEST' };
+  return {
+    ...original,
+    parseCampaignMetaEnv: () => calls.env,
+    parseCampaignExplainEnv: () => calls.env,
+    createRequestId: () => 'req_TEST',
+  };
 });
 vi.mock('@pubeka/db', async (importOriginal) => {
   const original = await importOriginal<typeof DbModule>();
