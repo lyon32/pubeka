@@ -12,6 +12,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@pubeka/billing": "workspace:*",
     "@pubeka/contracts": "workspace:*",
     "@pubeka/db": "workspace:*",
     "@pubeka/platforms": "workspace:*",
@@ -19,7 +20,8 @@
     "zod": "4.6.5",
     "@pubeka/agents": "workspace:*",
     "unpdf": "1.8.1",
-    "fflate": "0.8.3"
+    "fflate": "0.8.3",
+    "@pubeka/media": "workspace:*"
   },
   "devDependencies": {
     "@pubeka/config": "workspace:*",

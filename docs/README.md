@@ -5,6 +5,7 @@ Toute la documentation du projet est ici. Les consignes pour les agents IA sont 
 | Dossier | Contenu |
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | **Plan de construction du MVP** : 36 sessions de travail avec un agent IA, dans l'ordre, avec ce qui prouve que chacune est finie |
+| [equipe-agents.md](equipe-agents.md) | L'équipe des sous-agents qui construit Pubeka : rôles, relais, autocontrôle, pièges connus |
 | [produit/PROJECT_BRIEF.md](produit/PROJECT_BRIEF.md) | **À lire en premier** : vision, problème, pour qui, critères de réussite, non-objectifs |
 | [produit/PRD.md](produit/PRD.md) | Ce que fait Pubeka : mission, parcours, plans, paiement, feuille de route |
 | [produit/APPFLOW.md](produit/APPFLOW.md) | Parcours et écrans : chaque écran, chaque étape, chaque état (vide, chargement, erreur, limites) |

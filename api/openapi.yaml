@@ -530,13 +530,20 @@ paths:
       tags: [ Campagnes ]
       operationId: listCampaigns
       summary: Liste des campagnes
+      description: |
+        Tout tri du plus récent au plus ancien, sur la clé (`created_at`, `id`) : deux campagnes créées au même instant ne sont jamais
+        sautées d'une page à l'autre. `next_cursor` est un curseur OPAQUE ET SIGNÉ (HMAC-SHA256 avec `APP_SIGNING_SECRET`) : un curseur
+        falsifié, modifié ou illisible est refusé par `400 validation_failed` (champ `cursor`, code `invalid_cursor`) ; le client ne
+        le construit jamais.
       parameters:
         - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/CampaignStatus' } }
         - { name: page_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: pause_reason, in: query, required: false, schema: { type: string, enum: [ billing_lock ] }, description: "Seulement les campagnes mises en pause par le verrouillage de l'espace (S19b) : sert au bouton « Reprendre mes pubs »." }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Cursor' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CampaignList' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [ Campagnes ]
@@ -555,6 +562,67 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /workspaces/{workspaceId}/campaigns/pause-all:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceId' }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+    post:
+      tags: [ Campagnes ]
+      operationId: pauseAllCampaigns
+      summary: Mettre toutes les publicités de l'espace en pause (permis en grâce et verrouillé)
+      description: |
+        Bouton « Mettre toutes mes publicités en pause » de l'écran verrouillé (S19b, TR-PAY-07, EC-PAY-11). Propriétaire ou éditeur.
+        Action ✱ comme la pause d'une campagne : permise en grâce, verrouillé, lecture seule et suspension (le client doit toujours pouvoir
+        arrêter de dépenser) ; jamais bloquée par l'interrupteur `PUBEKA_META_PUBLISH`. `Idempotency-Key` obligatoire (UUID v4) ; la même clé
+        rejoue la même réponse. Corps : objet vide `{}` (tout autre champ : `400 validation_failed`).
+        Lot plafonné : 10 campagnes au plus par requête (`maxDuration` 120 s) ; `more: true` dit qu'il en reste, le client clique encore (rejouable).
+
+        Pour CHAQUE campagne de l'espace en vérification, en diffusion ou en erreur (connue de Meta), Meta est appelé d'abord puis son statut
+        est RELU : la campagne n'est marquée `paused` dans Pubeka que si Meta confirme (EC-META-07). Une campagne dont la pause échoue (jeton
+        expiré, réseau) reste inchangée et figure dans `failed` avec le code de la liste fermée ; elle sera reprise au prochain clic ou à la
+        passe de la tâche `campaign.lock-pause`. Une campagne en cours de publication est signalée (`conflict`) sans être touchée. Les
+        campagnes des AUTRES espaces ne sont jamais lues. Rejouable sans double effet : une campagne déjà en pause n'est pas recomptée.
+        Quand l'espace est VERROUILLÉ, les campagnes mises en pause reçoivent le motif `billing_lock` (`Campaign.pause_reason`) : la reprise
+        manuelle `resume-all` pourra les retrouver ; en grâce ou actif, c'est une pause du client, sans motif.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: Bilan, content: { application/json: { schema: { $ref: '#/components/schemas/PauseAllResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /workspaces/{workspaceId}/campaigns/resume-all:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceId' }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+    post:
+      tags: [ Campagnes ]
+      operationId: resumeAllCampaigns
+      summary: Reprendre les publicités mises en pause par le verrouillage
+      description: |
+        Bouton « Reprendre mes pubs » (S19b), après le renouvellement. Propriétaire ou éditeur, espace ACTIF seulement (`403
+        workspace_locked`, `workspace_read_only`… sinon), `Idempotency-Key` obligatoire (UUID v4), corps `{}`. La reprise est TOUJOURS
+        manuelle : aucune tâche ne reprend une publicité d'office. Lot plafonné : 10 campagnes au plus par requête (`maxDuration` 120 s) ; `more: true` dit qu'il en reste, le client clique encore (rejouable : ce qui est repris n'est jamais repris deux fois).
+
+        Ne reprend QUE les campagnes en pause avec le motif `billing_lock` : jamais une campagne que le client avait mise en pause lui-même.
+        Reprendre ACTIVE la campagne chez Meta et dépense de l'argent : même interrupteur de sécurité que la reprise d'une campagne
+        (`503 provider_unavailable`, `meta.reason: publish_disabled`, AVANT tout appel à Meta). Chaque campagne passe par la même logique que
+        `resume` (Meta d'abord, Page dans la formule, statut relu) : un échec sur l'une (`402 page_limit_reached`, `424 meta_token_expired`…)
+        figure dans `failed` sans empêcher les autres. `remaining` : campagnes encore en pause à cause du verrouillage après l'appel.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: Bilan, content: { application/json: { schema: { $ref: '#/components/schemas/ResumeAllResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /workspaces/{workspaceId}/campaigns/{campaignId}:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -836,12 +904,25 @@ paths:
       tags: [ Campagnes ]
       operationId: getCampaignStats
       summary: Statistiques (copiées toutes les heures)
+      description: |
+        Onglet « Résultats » (APPFLOW §11.3). Lecture seule, tout membre. Les chiffres viennent de NOTRE base (copiés de Meta
+        toutes les heures, ou à la demande avec `stats/refresh`), jamais lus chez Meta à la volée. Montants : dollars toujours,
+        monnaie locale seulement avec un taux de change de moins de 48 h (sinon `local_minor` et `currency` valent `null` et
+        `fx.status` vaut `fx_not_available`) ; aucune TVA. Le taux lui-même n'est jamais publié (licence du fournisseur) : seul
+        le montant converti sort, avec `fx.source` pour le lien d'attribution obligatoire.
+        `summary.result_kind` dit QUEL résultat c'est (l'écran écrit la phrase : « 42 conversations WhatsApp, soit 357 FCFA par client
+        potentiel ») ; seul le résultat principal est compté. `summary.reach` est la somme des portées quotidiennes.
+        Limite de débit de Meta (EC-META-10) : les dernières valeurs restent, `synced_at` donne l'heure de la dernière copie
+        réussie et `sync_error` la raison du dernier échec.
       parameters:
-        - { name: from, in: query, required: false, schema: { type: string, format: date } }
-        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date }, description: "Début (AAAA-MM-JJ). Défaut : 29 jours avant `to`." }
+        - { name: to, in: query, required: false, schema: { type: string, format: date }, description: "Fin (AAAA-MM-JJ), incluse. Défaut : aujourd'hui (UTC). Période de 366 jours au plus." }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CampaignStats' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/campaigns/{campaignId}/stats/refresh:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -850,10 +931,80 @@ paths:
       tags: [ Campagnes ]
       operationId: refreshCampaignStats
       summary: Actualiser maintenant (limité à 1 fois toutes les 5 minutes)
+      description: |
+        Bouton « Actualiser » (TR-PLA-06). Tout membre (lecture seule chez Meta : aucune dépense). La limite de 5 minutes par
+        campagne est appliquée par la base (deux clics simultanés : un seul passe) ; au-delà, `429 rate_limited` avec
+        `Retry-After` (secondes restantes). Une campagne jamais publiée chez Meta renvoie `409 conflict`
+        (`meta.reason: not_published_on_meta`). La copie se fait en arrière-plan : l'écran se met à jour tout seul (Realtime).
       responses:
-        '202': { description: Synchronisation lancée ; l'écran se met à jour en temps réel }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '202': { description: "Synchronisation lancée ; l'écran se met à jour en temps réel", content: { application/json: { schema: { $ref: '#/components/schemas/StatsRefresh' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceId}/campaigns/{campaignId}/events:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceId' }
+      - { $ref: '#/components/parameters/CampaignId' }
+    get:
+      tags: [ Campagnes ]
+      operationId: listCampaignEvents
+      summary: Historique de la campagne (publication, vérification, pauses, refus, signaux de Meta)
+      description: |
+        Onglet « Historique ». Les 50 derniers événements, du plus récent au plus ancien. Tout membre. Seuls quelques champs courts
+        de détail sortent (liste blanche) ; jamais de jeton ni de charge brute.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CampaignEventList' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /workspaces/{workspaceId}/campaigns/{campaignId}/ads:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceId' }
+      - { $ref: '#/components/parameters/CampaignId' }
+    get:
+      tags: [ Campagnes ]
+      operationId: listCampaignAds
+      summary: Publicités de la campagne et leur visuel
+      description: |
+        Onglet « Pubs ». Tout membre. `photo_url` est une adresse signée valable 15 minutes (900 s) vers la photo utilisée comme visuel
+        tant que l'étape Visuel (S23) n'existe pas. La publicité gagnante d'un test A/B arrivera avec les statistiques par publicité.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CampaignAdList' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /workspaces/{workspaceId}/overview:
+    parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
+    get:
+      tags: [ Campagnes ]
+      operationId: getWorkspaceOverview
+      summary: Tableau de bord et bandeau du haut
+      description: |
+        APPFLOW §7 et PRD §10.1. Tout membre, lecture seule. Compteurs par statut, dépensé ce mois (monnaie locale avec les dollars
+        dessous), graphique des résultats (semaine : 7 derniers jours ; mois : du 1er du mois à aujourd'hui, fuseau de la personne) et
+        tableau des campagnes (100 plus récentes) avec résultat, dépensé et coût par résultat. Mêmes règles de montants que `stats`
+        (taux de moins de 48 h, aucune TVA). Les crédits restants arrivent avec la facturation (S24).
+      parameters:
+        - { name: range, in: query, required: false, schema: { type: string, enum: [ week, month ], default: week } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/WorkspaceOverview' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /workspaces/{workspaceId}/campaigns/{campaignId}/rejections:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceId' }
+      - { $ref: '#/components/parameters/CampaignId' }
+    get:
+      tags: [ Campagnes ]
+      operationId: listRejections
+      summary: Refus de Meta de la campagne (le plus récent d'abord)
+      description: |
+        Tout membre. Un refus naît quand Meta refuse la publicité (ou l'une des deux d'un test A/B) ; son rapport est rédigé par le
+        Modérateur, une seule fois. `status` dit où en est cette explication.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RejectionList' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /workspaces/{workspaceId}/campaigns/{campaignId}/rejections/{rejectionId}:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -863,9 +1014,11 @@ paths:
       tags: [ Campagnes ]
       operationId: getRejection
       summary: Rapport du Modérateur sur un refus
+      description: Tout membre. Un refus d'un autre espace ou d'une autre campagne est introuvable (404).
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Rejection' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /workspaces/{workspaceId}/campaigns/{campaignId}/rejections/{rejectionId}/apply-fix:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -876,10 +1029,22 @@ paths:
       tags: [ Campagnes ]
       operationId: applyRejectionFix
       summary: Appliquer la correction et republier (sans quota)
+      description: |
+        Propriétaire ou éditeur, espace modifiable, `Idempotency-Key` obligatoire. Remplace le texte refusé par la correction du
+        Modérateur puis republie la MÊME campagne : aucun quota de campagnes n'est décompté (EC-CAMP-07). Comme toute publication, la
+        route ne parle pas à Meta : elle passe la campagne en « publication » et lance la tâche `campaign.publish` ; elle est bloquée
+        (503 `provider_unavailable`, `meta.reason = publish_disabled`) tant que la publication réelle n'est pas activée.
+        409 : refus déjà corrigé, rapport pas encore prêt (`rejection_not_explained`), produit interdit ou correction non applicable en un
+        clic (visuel, page de destination : `fix_not_applicable`), refus partiel d'un test A/B dont l'autre publicité continue
+        (`partial_rejection`), campagne qui n'est pas refusée (`invalid_transition`), campagne que Meta ne montre plus refusée (`no_longer_rejected` : le statut est relu chez Meta avant toute écriture ; 502 `meta_error` si la lecture échoue), clé d'idempotence déjà utilisée par une autre publication (`idempotency_key_reused`). Si l'ancienne campagne est encore chez Meta au moment de la tâche, rien n'est créé : la campagne passe en `error` avec `publication_error.reason` = `previous_campaign_still_live`, `previous_campaign_unreadable` ou `previous_campaign_not_removed`, le refus reste ouvert et peut être corrigé de nouveau.
       responses:
         '202': { description: Republiée, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   # ------------------------------------------------------------------ Médias
   /media-models:
@@ -892,7 +1057,10 @@ paths:
         - { name: use_case, in: query, required: false, schema: { type: string, enum: [ product, text, edit, video ] } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/MediaModel' } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /workspaces/{workspaceId}/generations:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
     post:
@@ -1528,6 +1696,7 @@ components:
         - role_insufficient
         - workspace_read_only
         - workspace_suspended
+        - workspace_locked
         - not_found
         - conflict
         - idempotency_key_reused
@@ -1625,11 +1794,12 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        status: { type: string, enum: [ active, read_only, suspended ] }
+        status: { type: string, enum: [ active, grace, locked, read_only, suspended ], description: "Accès réel de l'espace (SECURITY_NOTES §2.1, décision de la personne du 26/10/2026) : `grace` = formule payée échue depuis moins de 3 jours (lecture, achat de crédits et pause seulement) ; `locked` = essai terminé sans abonnement ou grâce écoulée (tout est refusé sauf s'abonner, payer, pause, support, compte : `403 workspace_locked`) ; toutes les publicités du compte sont alors mises en pause automatiquement (session S19b, `pause-all`) et la reprise est manuelle ; `read_only` et `suspended` = décisions de l'administration" }
+        status_cause: { type: [ string, 'null' ], enum: [ grace, trial_ended, subscription_ended, admin, null ], description: "Pourquoi l'espace n'est pas simplement actif : `grace`, `trial_ended` (essai terminé), `subscription_ended` (formule payée ou résiliée échue), `admin` (décision de l'administration) ; `null` quand l'espace est actif" }
         role: { type: string, enum: [ owner, editor, viewer ] }
         plan: { type: string, enum: [ trial, starter, pro, business ], description: "Formule de l'abonnement le plus récent ; `trial` pendant l'essai et tant qu'aucune formule n'a été choisie (limites de Starter)" }
         period_end: { type: [ string, 'null' ], format: date-time }
-        grace_until: { type: [ string, 'null' ], format: date-time }
+        grace_until: { type: [ string, 'null' ], format: date-time, description: "Fin de la grâce (3 jours après `period_end`, ou date prolongée par l'administration)" }
         quotas: { $ref: '#/components/schemas/Quotas' }
     Quotas:
       type: object
@@ -1806,6 +1976,30 @@ components:
     CampaignStatus:
       type: string
       enum: [ draft, publishing, in_review, active, paused, rejected, ended, stopped, error ]
+    PauseFailure:
+      type: object
+      required: [ campaign_id, name, code ]
+      properties:
+        campaign_id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string, description: "Code de la liste fermée d'API_SPEC §4 : `meta_token_expired`, `meta_not_connected`, `meta_error`, `rate_limited`, `conflict`…" }
+    PauseAllResult:
+      type: object
+      required: [ paused, failed, rate_limited, more ]
+      properties:
+        paused: { type: integer, minimum: 0, description: "Campagnes mises en pause chez Meta (confirmé) ET dans Pubeka par cet appel." }
+        failed: { type: array, items: { $ref: '#/components/schemas/PauseFailure' } }
+        rate_limited: { type: boolean, description: "Meta a limité le débit : réessayer plus tard." }
+        more: { type: boolean, description: "Le lot de la requête (10 campagnes au plus) est plein et des campagnes restent à mettre en pause : cliquer encore." }
+    ResumeAllResult:
+      type: object
+      required: [ resumed, failed, remaining, rate_limited, more ]
+      properties:
+        resumed: { type: integer, minimum: 0 }
+        failed: { type: array, items: { $ref: '#/components/schemas/PauseFailure' } }
+        remaining: { type: integer, minimum: 0, description: "Campagnes encore en pause à cause du verrouillage après cet appel." }
+        rate_limited: { type: boolean }
+        more: { type: boolean, description: "Le lot de la requête (10 campagnes au plus) est plein et des campagnes restent à reprendre : cliquer encore." }
     Campaign:
       type: object
       required: [ id, name, platform, status, version, editable, cost ]
@@ -1834,6 +2028,7 @@ components:
         status_message: { type: string, description: "Texte affiché (ex. « Meta vérifie ta pub, en général sous 24 heures »)" }
         published_at: { type: [ string, 'null' ], format: date-time }
         paused_at: { type: [ string, 'null' ], format: date-time, description: "Mise en pause par le client (« Mise en pause par toi le JJ/MM »)" }
+        pause_reason: { type: [ string, 'null' ], enum: [ billing_lock, null ], description: "`billing_lock` : la campagne a été mise en pause à cause du verrouillage de l'espace (fin de grâce ou d'essai) ; seule la reprise manuelle `resume-all` la retrouve. `null` : aucune raison (pause du client)." }
         publication_error: { oneOf: [ { $ref: '#/components/schemas/PublicationError' }, { type: 'null' } ] }
         version: { type: integer, minimum: 1, description: Augmente à chaque modification ; à renvoyer dans PATCH (SECURITY_NOTES EC-TEAM-08) }
     PublicationReadiness:
@@ -2070,33 +2265,197 @@ components:
         warnings: { type: array, items: { type: string } }
         visual_brief: { type: string }
         flags: { type: array, items: { type: string } }
+    StatsMoney:
+      type: object
+      description: |
+        Montant d'une statistique : TOUJOURS les centimes de dollar ; la monnaie locale (unités mineures ISO 4217) seulement avec un
+        taux de change de moins de 48 h, sinon `local_minor` et `currency` valent `null`. Aucune TVA.
+      required: [ usd_cents, local_minor, currency ]
+      properties:
+        usd_cents: { type: integer }
+        local_minor: { type: [ integer, 'null' ] }
+        currency: { type: [ string, 'null' ], pattern: '^[A-Z]{3}$' }
+    StatsFx:
+      type: object
+      description: |
+        État du change pour l'affichage. Le taux n'est jamais publié (ExchangeRate-API interdit la redistribution) : seulement la
+        monnaie, la source (pour l'attribution « Taux fournis par Exchange Rate API », obligatoire sous tout montant converti) et la
+        date de lecture.
+      required: [ status, currency, source, fetched_at ]
+      properties:
+        status: { type: string, enum: [ ok, fx_not_available ] }
+        currency: { type: [ string, 'null' ] }
+        source: { type: [ string, 'null' ] }
+        fetched_at: { type: [ string, 'null' ], format: date-time }
+    ResultKind:
+      type: string
+      description: Le résultat principal de la campagne (F7). L'écran écrit la phrase dans la langue de la personne.
+      enum: [ whatsapp_conversation, messenger_conversation, instagram_conversation, conversation, purchase, lead, link_click, post_engagement ]
+    StatsSyncError:
+      type: string
+      description: Raison du dernier échec de synchronisation ; les valeurs affichées sont celles de la dernière copie réussie (`synced_at`).
+      enum: [ rate_limited, fx_not_available, meta_error, token_expired ]
     CampaignStats:
       type: object
-      required: [ summary, daily ]
+      required: [ range, summary, daily, fx, synced_at, sync_error ]
       properties:
+        range:
+          type: object
+          required: [ from, to ]
+          properties: { from: { type: string, format: date }, to: { type: string, format: date } }
         summary:
           type: object
+          required: [ spend, results, result_kind, cost_per_result, reach, impressions, clicks, ctr, cpm, frequency ]
           properties:
-            spend: { $ref: '#/components/schemas/Money' }
-            results: { type: integer }
-            result_type: { type: string }
-            cost_per_result: { $ref: '#/components/schemas/Money' }
-            reach: { type: integer }
+            spend: { $ref: '#/components/schemas/StatsMoney' }
+            results: { type: integer, description: "Résultat principal seulement (les autres types ne sont pas additionnés)" }
+            result_kind: { oneOf: [ { $ref: '#/components/schemas/ResultKind' }, { type: 'null' } ] }
+            cost_per_result: { oneOf: [ { $ref: '#/components/schemas/StatsMoney' }, { type: 'null' } ] }
+            reach: { type: integer, description: "Somme des portées quotidiennes (une personne vue deux jours est comptée deux fois)" }
             impressions: { type: integer }
             clicks: { type: integer }
-            ctr: { type: number }
-            plain_text: { type: string, description: "« 42 messages WhatsApp, soit 357 FCFA par client potentiel »" }
-        daily: { type: array, items: { type: object, additionalProperties: true } }
-        synced_at: { type: string, format: date-time }
-    Rejection:
+            ctr: { type: [ number, 'null' ], description: "En pourcentage, deux décimales" }
+            cpm: { oneOf: [ { $ref: '#/components/schemas/StatsMoney' }, { type: 'null' } ] }
+            frequency: { type: [ number, 'null' ] }
+        daily:
+          type: array
+          items:
+            type: object
+            required: [ date, spend, results, impressions, reach, clicks ]
+            properties:
+              date: { type: string, format: date }
+              spend: { $ref: '#/components/schemas/StatsMoney' }
+              results: { type: integer }
+              impressions: { type: integer }
+              reach: { type: integer }
+              clicks: { type: integer }
+        fx: { $ref: '#/components/schemas/StatsFx' }
+        synced_at: { type: [ string, 'null' ], format: date-time, description: "Heure de la dernière copie réussie ; null : jamais synchronisée" }
+        sync_error: { oneOf: [ { $ref: '#/components/schemas/StatsSyncError' }, { type: 'null' } ] }
+    StatsRefresh:
       type: object
-      required: [ id, report ]
+      required: [ status, requested_at ]
+      properties:
+        status: { type: string, enum: [ queued ] }
+        requested_at: { type: string, format: date-time }
+    CampaignEvent:
+      type: object
+      required: [ id, created_at, status, source, detail ]
+      properties:
+        id: { type: integer }
+        created_at: { type: string, format: date-time }
+        status: { type: string, description: "Nouveau statut (`active`, `paused`…), ou `meta_status`, `in_process`, `with_issues` pour un signal de Meta" }
+        source: { type: string, enum: [ webhook, poll, user ] }
+        detail:
+          type: object
+          additionalProperties: false
+          properties:
+            raw_status: { type: string, maxLength: 100 }
+            event: { type: string, maxLength: 100 }
+            reason: { type: string, maxLength: 100 }
+            from: { type: string, maxLength: 100 }
+    CampaignEventList:
+      type: object
+      required: [ data ]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/CampaignEvent' } }
+    CampaignAd:
+      type: object
+      required: [ id, format, variant, status, photo_url ]
       properties:
         id: { type: string, format: uuid }
-        meta_reason: { type: string }
-        report: { type: object, description: Sortie du Modérateur (docs/agents/04) }
-        can_fix: { type: boolean }
+        format: { type: [ string, 'null' ] }
+        variant: { type: [ string, 'null' ], enum: [ A, B, null ] }
+        status: { type: [ string, 'null' ] }
+        photo_url: { type: [ string, 'null' ], format: uri }
+    CampaignAdList:
+      type: object
+      required: [ data, ab_test ]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/CampaignAd' } }
+        ab_test: { type: boolean }
+    WorkspaceOverview:
+      type: object
+      required: [ counts, month, spent_month, range, chart, campaigns, fx ]
+      properties:
+        counts:
+          type: object
+          required: [ active, in_review, paused, stopped, other ]
+          properties: { active: { type: integer }, in_review: { type: integer }, paused: { type: integer }, stopped: { type: integer }, other: { type: integer } }
+        month: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
+        spent_month: { $ref: '#/components/schemas/StatsMoney' }
+        range: { type: string, enum: [ week, month ] }
+        chart:
+          type: array
+          items:
+            type: object
+            required: [ date, results, spend_usd_cents ]
+            properties: { date: { type: string, format: date }, results: { type: integer }, spend_usd_cents: { type: integer } }
+        campaigns:
+          type: array
+          items:
+            type: object
+            required: [ id, name, status, paused_at, results, result_kind, spend, cost_per_result, synced_at, sync_error ]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              status: { $ref: '#/components/schemas/CampaignStatus' }
+              paused_at: { type: [ string, 'null' ], format: date-time }
+              results: { type: integer }
+              result_kind: { oneOf: [ { $ref: '#/components/schemas/ResultKind' }, { type: 'null' } ] }
+              spend: { $ref: '#/components/schemas/StatsMoney' }
+              cost_per_result: { oneOf: [ { $ref: '#/components/schemas/StatsMoney' }, { type: 'null' } ] }
+              synced_at: { type: [ string, 'null' ], format: date-time }
+              sync_error: { oneOf: [ { $ref: '#/components/schemas/StatsSyncError' }, { type: 'null' } ] }
+        fx: { $ref: '#/components/schemas/StatsFx' }
+    Rejection:
+      type: object
+      description: Un refus de Meta et le rapport du Modérateur (docs/agents/04).
+      required: [ id, campaign_id, ad_id, variant, status, partial, fixed, meta_reason, report, can_fix, fix_applicable, appeal_recommended, created_at ]
+      properties:
+        id: { type: string, format: uuid }
+        campaign_id: { type: string, format: uuid }
+        ad_id: { type: [ string, 'null' ], format: uuid, description: "Publicité refusée ; null quand la campagne entière est refusée" }
+        variant: { type: [ string, 'null' ], enum: [ A, B, null ] }
+        status: { type: string, enum: [ pending, running, ready, failed ], description: "État de l'explication par le Modérateur" }
+        partial: { type: boolean, description: "Une seule des deux publicités d'un test A/B est refusée : la campagne continue avec l'autre (EC-META-06)" }
+        fixed: { type: boolean, description: "Corrigé et republié" }
+        meta_reason: { type: [ string, 'null' ], description: "Motif officiel de Meta, tel que lu chez Meta" }
+        report: { oneOf: [ { $ref: '#/components/schemas/RejectionReport' }, { type: 'null' } ] }
+        can_fix: { type: boolean, description: "Faux tant que le rapport n'est pas prêt, et pour un produit interdit par Meta" }
+        fix_applicable: { type: boolean, description: "Le bouton « Appliquer la correction et republier » est proposé (correction de texte, campagne refusée en entier, rapport prêt, pas déjà corrigé)" }
         appeal_recommended: { type: boolean }
+        created_at: { type: string, format: date-time }
+    RejectionReport:
+      type: object
+      description: Sortie du Modérateur, validée (docs/agents/04 §6). La mémoire des refus (motif anonymisé) n'est pas exposée.
+      required: [ rejection_category, culprit, cause_certainty, can_fix, fix, appeal_recommended, report ]
+      properties:
+        rejection_category: { type: string, enum: [ personal_attributes, misleading_claims, before_after, prohibited_product, restricted_product, sensational_content, adult_content, landing_page, intellectual_property, text_quality, other ] }
+        culprit:
+          type: object
+          required: [ where, excerpt ]
+          properties:
+            where: { type: string, enum: [ primary_text, headline, description, visual, landing_page, product, unknown ] }
+            excerpt: { type: [ string, 'null' ] }
+        cause_certainty: { type: string, enum: [ high, medium, low ] }
+        can_fix: { type: boolean }
+        fix:
+          oneOf:
+            - type: object
+              required: [ field, original, suggested ]
+              properties:
+                field: { type: string }
+                original: { type: [ string, 'null' ] }
+                suggested: { type: string }
+            - type: 'null'
+        appeal_recommended: { type: boolean }
+        report: { type: string, description: "3 à 5 phrases, langue de l'utilisateur" }
+    RejectionList:
+      type: object
+      required: [ data ]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Rejection' } }
 
     # ---------- Médias
     Capability:
@@ -2371,7 +2730,14 @@ components:
         endpoint: { type: string }
         capabilities: { type: array, items: { $ref: '#/components/schemas/Capability' } }
         display_name: { type: string }
-        card: { type: object }
+        card:
+          type: object
+          description: Fiche utilisateur, une seule forme (catalogue-modeles §5)
+          required: [ fr, en ]
+          additionalProperties: false
+          properties:
+            fr: { type: object, required: [ for, pros, cons ], additionalProperties: false, properties: { for: { type: string, maxLength: 200 }, pros: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } }, cons: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } } } }
+            en: { type: object, required: [ for, pros, cons ], additionalProperties: false, properties: { for: { type: string, maxLength: 200 }, pros: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } }, cons: { type: array, maxItems: 5, items: { type: string, maxLength: 120 } } } }
         max_references: { type: integer, minimum: 0, maximum: 50 }
         status: { type: string, enum: [ testing, active, disabled ] }
         recommended_for: { type: array, items: { type: string } }

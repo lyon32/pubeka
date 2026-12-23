@@ -45,8 +45,8 @@
 | 2. Interface de base | S08-S09 | ✅ ✅ |
 | 3. Meta | S10-S12 | ✅ ✅ ✅ |
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
-| 5. Vie de la campagne | S17-S19 | ⬜ ⬜ ⬜ |
-| 6. Images | S20-S23 | ⬜ ⬜ ⬜ ⬜ |
+| 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
+| 6. Images | S20-S23 | ✅ ⬜ ⬜ ⬜ |
 | 7. Argent | S24-S26 | ⬜ ⬜ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
 | 9. Administration, site public, lancement | S30-S36 | ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ |
@@ -191,6 +191,7 @@
 - **Livrables** : synchronisation des statuts (webhook + toutes les 15 min) ; statistiques toutes les heures + « Actualiser » ; Realtime vers le cache ; tableau de bord `/` et bandeau ; page de campagne (Résultats, Pubs, Réglages, Historique) ; résultat traduit en argent (F7).
 - **Fait quand** : TR-PLA-05, TR-PLA-06 ; EC-META-08 à 10 ; mise à jour à l'écran sans rechargement (capture avant / après).
 - **Hors périmètre** : Optimiseur (S29).
+- **État (S17)** : Realtime non livré (cookies HttpOnly) ; interrogation à la place (30 s, 3 s après « Actualiser »), secours d'API_SPEC §9. Le livrable « Realtime vers le cache » n'est donc PAS coché ; la migration 0015 publie déjà les tables. Décision de la personne : on garde l'interrogation.
 
 #### S18 · Refus et Modérateur · M · après : S17
 - **But** : un refus expliqué et corrigé en un clic (F4).
@@ -199,12 +200,29 @@
 - **Fait quand** : republication sans quota (EC-CAMP-07) ; banc des agents vert sur `rejections.json`.
 - **Hors périmètre** : —
 
+#### S18b · Modifier une publicité lancée · M · après : S18
+- **But** : le client modifie une publicité déjà lancée, comme sur Meta (décision de la personne, 26/10/2026), et la correction d'un refus s'en sert au lieu de recréer la campagne.
+- **Lire** : documentation officielle de Meta sur ce qui est modifiable après le lancement et sur ses effets (nouvel examen, phase d'apprentissage) AVANT tout code ; APPFLOW §11 (onglet Réglages, aujourd'hui en lecture seule) ; JOURNAL S17 et S18.
+- **Livrables** : modification d'une publicité chez Meta dans le connecteur (`packages/platforms`) : budget, dates, textes, image et le reste de ce que Meta permet ; cas d'usage et routes avec `Idempotency-Key` ; onglet Réglages modifiable avec confirmation avant toute modification qui dépense ou relance un examen ; correction d'un refus par modification (plus de suppression ni de recréation, fin du risque de double dépense).
+- **Fait quand** : chaque champ modifiable prouvé sur la fausse Meta ET sur le vrai compte de test (avec le « oui » de la personne avant toute dépense) ; EC-META-05 respecté ; aucune modification qui dépense sans confirmation.
+- **Hors périmètre** : republier une seule pub d'un test A/B (S23).
+- **Décisions ❓** : liste exacte des champs modifiables (selon la doc de Meta) ; ce qui reste figé après lancement.
+
 #### S19 · Lecture seule et accès selon l'état de l'espace · S · après : S16
 - **But** : grâce, lecture seule, suspension, fin d'essai, appliquées partout.
 - **Lire** : SECURITY_NOTES §2.1 et décisions §6 · APPFLOW §19 · TRD TR-PAY-07.
 - **Livrables** : `workspaceAccess()` ; `writable` vérifié sur toutes les routes existantes ; bandeaux ; pause toujours permise.
 - **Fait quand** : parcours P5 au vert ; test qui liste les routes d'écriture et vérifie que seules les actions ✱ échappent à la lecture seule.
 - **Hors périmètre** : paiement (S25).
+- **État (S19, 26/10/2026)** : états `active` / `grace` (3 jours) / `locked` (code `workspace_locked`), barrière base de données (migration 0021), bandeaux et écran verrouillé. Décisions de la personne : essai terminé sans abonnement = verrouillé tout de suite ; abonnement terminé ou annulé = grâce de 3 jours (statistiques, crédits, pause) puis verrouillé ; **pas de livraison en production sans S19b**.
+
+#### S19b · Pause automatique en fin de grâce · M · après : S19, S17 · 🚫 bloque S36
+- **But** : à la fin de la grâce de 3 jours (ou à la fin d'un essai sans abonnement), toutes les publicités du compte sont mises en pause chez Meta, sans toucher aux autres comptes (décision de la personne, 26/10/2026) ; la reprise est **manuelle** après le renouvellement.
+- **Lire** : SECURITY_NOTES §2.1 bis (prérequis `pause-all`) · APPFLOW §19 · TRD TR-PAY-07 · EC-PAY-11 · JOURNAL S17 et S19 · packages/billing (`lockAt`, `graceEndsAt`).
+- **Livrables** : route `POST /workspaces/{id}/campaigns/pause-all` (propriétaire et éditeur, `allowLocked`, idempotente, `Idempotency-Key`) ; tâche planifiée Trigger.dev (qui repère les espaces dont la grâce est finie et met leurs pubs en pause, rejouable sans double effet, jamais de reprise automatique) ; bouton « Mettre toutes mes publicités en pause » sur l'écran verrouillé ; bouton « Reprendre mes pubs » après renouvellement (confirmation avant dépense) ; la pause n'est jamais bloquée par `PUBEKA_META_PUBLISH`.
+- **Fait quand** : espace en grâce puis verrouillé avec des pubs actives : toutes en pause chez la fausse Meta, aucun autre compte touché ; renouvellement : pubs toujours en pause jusqu'au clic ; relance de la tâche sans double effet ; test d'horloge fixée aux frontières (J+3 exact) ; variables d'environnement Trigger.dev posées et tâche prouvée sur staging.
+- **Hors périmètre** : paiement (S25), rappels par e-mail (S26).
+- **État (S19b, 06/11/2026)** : ✅ avec réserves (PR #121) : captures 390/1280 px non jointes ; jamais prouvé contre le vrai Meta ; **variables Trigger.dev non posées (👤), donc « tâche prouvée sur staging » reste ouvert et S36 bloqué**. Détail : JOURNAL S19b.
 
 ### Phase 6 — Images
 
@@ -214,6 +232,7 @@
 - **Livrables** : `packages/media` (catalogue, `creditsFor`, `thresholdFromMargin`, `chooseModel`, `shouldOfferFallback`, état des fournisseurs et budget de 15 $) ; route `/media-models`.
 - **Fait quand** : tests à valeurs fixes de TESTING §5.5 ; couverture ≥ 95 % sur `pricing` et `router`.
 - **Hors périmètre** : appels aux fournisseurs (S21).
+- **État (S20, 08/11/2026)** : ✅ avec réserves (PR #126) : `balanceLow` reste faux jusqu'à S21, catalogue vide en production, licence Aceternity non vérifiée. Détail : JOURNAL S20.
 
 #### S21 · Générations · L · après : S13, S20 · 🧪 signature des webhooks Higgsfield
 - **But** : générer des images de bout en bout, sans jamais facturer deux fois.
@@ -258,6 +277,7 @@
 - **Livrables** : route `payment-proofs` (+ ticket « Paiement ») ; parrainage (2 + 2 crédits au premier paiement du filleul) ; rappels J-3, J-1, J0 et fin de grâce ; écrans `/abonnement/preuve`, `/parrainage`.
 - **Fait quand** : TR-PAY-11 ; EC-PAY-08, 12 ; tâches de rappel lancées avec une horloge fixée.
 - **Hors périmètre** : traitement des preuves par l'administration (S31).
+- **Dépendance (S19)** : la route `uploads` et la politique de stockage `storage_upload_own_workspace` exigent `ws_writable()` (état `active` seulement depuis la migration 0021) : un client en grâce ou verrouillé ne peut pas envoyer une preuve de paiement. Prévoir une route et une politique de dépôt dédiées aux actions ✱ (non suspendu), en nouvelle migration.
 
 ### Phase 8 — Notifications, support, Optimiseur
 
@@ -274,6 +294,7 @@
 - **Livrables** : routes `tickets` et messages, pièces jointes ; agent Assistant avec l'état du compte (SSE) ; bulle d'aide sur tous les écrans ; écrans `/support`.
 - **Fait quand** : TR-SUP-01 ; l'Assistant propose un ticket quand il ne sait pas (test) ; banc vert.
 - **Hors périmètre** : réponse depuis l'administration (S31).
+- **Dépendance (S19)** : les pièces jointes passent par `uploads` et la politique de stockage `ws_writable()` (état `active` seulement depuis la migration 0021) : le support doit rester utilisable en grâce et verrouillé (action ✱). Même route et politique de dépôt dédiées que S26.
 
 #### S29 · Optimiseur et statistiques premium · M · après : S17
 - **But** : des suggestions chiffrées, appliquées seulement si le client le veut.
@@ -289,6 +310,7 @@
 - **Lire** : ARCHITECTURE §13 · APPFLOW §20 · SECURITY_NOTES §2.6 · TRD TR-SEC-06, TR-ADM-01, TR-ADM-02.
 - **Livrables** : chemin secret, `requireAdmin` (aal2, verrouillage), enrôlement TOTP, journal ; utilisateurs, fiche client, « voir comme le client » en lecture seule, suspendre, changer de formule, prolonger, offrir ou retirer des crédits.
 - **Fait quand** : parcours P7 au vert ; EC-ADM-01, EC-ADM-03 ; chaque action écrit une ligne dans `audit.admin_log`.
+- **Suspension → pause des pubs (décision du 06/11/2026)** : suspendre un espace (`read_only` / `suspended`) met aussi toutes ses publicités en pause chez Meta, avec la logique de S19b : pause automatique (réutiliser `pause-all` et le motif `billing_lock` ou un motif dédié à trancher), jamais de reprise automatique ; la reprise est manuelle, par le client, une fois la suspension levée. Preuve : espace avec pubs actives suspendu, pubs en pause chez la fausse Meta, levée de la suspension sans reprise.
 - **Hors périmètre** : réglages (S31).
 
 #### S31 · Administration : réglages et traitements · M · après : S30, S26, S28, S21
@@ -330,6 +352,7 @@
 - **But** : le MVP chez les clients.
 - **Lire** : CI_CD §5, §9 · TRD §17 · TESTING §8.
 - **Livrables** : variables de production (ENV_SETUP §2), Supabase Pro, première exécution de `release.yml`, vérification post-lancement.
+- **Prérequis bloquants (ne pas lancer sans eux)** : **S19b livrée** (le bandeau de grâce et l'écran verrouillé promettent la pause automatique des publicités et le bouton « Reprendre mes pubs ») ; variables d'environnement Trigger.dev posées (sinon aucune tâche planifiée ne tourne : synchronisation, taux de change, pause automatique) ; **S14, S15, S16 et S18 cochées ✅** (tests réels).
 - **Fait quand** : **les 8 critères de TRD §17 sont vrais**, chacun avec sa preuve.
 - **Hors périmètre** : —
 

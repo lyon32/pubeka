@@ -45,6 +45,19 @@ Détail complet : [../rapports/higgsfield-catalogue.md](../rapports/higgsfield-c
 
 Pour chaque test : coût réel (endpoint d'estimation), temps de génération, taux d'échec. **Le meilleur devient « principal », le deuxième « secours »** (s'il atteint les mêmes seuils), et la table ci-dessous est remplie.
 
+## 3 bis. Usage de l'écran → capacités
+
+Correspondance fixée (validée le 07/11/2026), utilisée par `GET /media-models?use_case=` et à reprendre par l'administration (S31) :
+
+| Usage (`use_case`) | Ce que l'utilisateur crée | Capacités |
+|---|---|---|
+| `product` | Photo de mon produit en situation | C2 `c2_reference_to_image` |
+| `text` | Image à partir d'un texte | C1 `c1_text_to_image` |
+| `edit` | Retoucher une image | C3 `c3_edit` |
+| `video` | Vidéo | C5 `c5_image_to_video`, C6 `c6_text_to_video`, C7 `c7_reference_to_video` |
+
+La colonne `media_models.card` a une seule forme : `{ "fr": { "for", "pros", "cons" }, "en": { "for", "pros", "cons" } }`, sans repli d'une langue sur l'autre.
+
 ## 4. Table de routage (à remplir après les tests)
 
 | Capacité | Principal | Secours | Statut |

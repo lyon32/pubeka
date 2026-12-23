@@ -50,3 +50,6 @@ test-results/
 # Générés par `next dev` (option agentRules), jamais versionnés
 apps/web/AGENTS.md
 apps/web/CLAUDE.md
+
+# Graphify (graphe local régénérable, voir docs/outils-memoire.md)
+graphify-out/

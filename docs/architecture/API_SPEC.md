@@ -58,7 +58,9 @@ La connexion elle-même (Google, Apple, e-mail + mot de passe, lien magique) pas
 | Inviter, retirer, changer un rôle | ✅ | ❌ | ❌ |
 | Connecter ou déconnecter Meta | ✅ | ❌ | ❌ |
 
-**Espace en lecture seule** (abonnement expiré après 3 jours de grâce) : toute écriture renvoie `403 workspace_read_only`, **sauf** la mise en pause d'une campagne, le paiement et les tickets de support.
+**Espace en grâce** (3 jours après la fin de période) ou **en lecture seule** décidée par l'administration : toute écriture renvoie `403 workspace_read_only`, **sauf** la mise en pause d'une campagne, le paiement, la preuve de paiement et les tickets de support. **Espace verrouillé** (essai terminé sans abonnement, ou grâce écoulée) : toute route d'espace, lecture comprise, renvoie `403 workspace_locked`, sauf la pause, le paiement, la preuve de paiement, le support et la lecture de l'état de l'espace.
+
+S19 : `Workspace.status` est l'accès réel de l'espace (`active`, `grace`, `locked`, `read_only`, `suspended`), calculé à chaque requête avec l'échéance de l'abonnement ; `grace_until` est la fin de la grâce de 3 jours ; `status_cause` dit pourquoi. L'essai terminé sans abonnement donne `locked` sans grâce (décision de la personne 26/10/2026). `locked` refuse toute route d'espace, lecture comprise (`403 workspace_locked`), sauf celles qui déclarent `allowLocked` ou `writable: 'not_suspended'`. Le test `server/http/write-routes.test.ts` classe chaque route d'écriture du contrat (`writable: true` partout, sauf les actions ✱ de SECURITY_NOTES §2.1) et échoue pour une route non classée.
 
 ---
 
@@ -142,8 +144,9 @@ Liste fermée : tout nouveau code doit être ajouté à l'énumération `ErrorCo
 | `plan_feature_locked` | 402 | Fonction absente de la formule (ex. Optimiseur en Starter) | Propose la formule supérieure |
 | `forbidden` | 403 | Origine refusée, action interdite | Message neutre |
 | `role_insufficient` | 403 | Rôle trop faible (ex. `viewer` qui publie) | « Demande au propriétaire » |
-| `workspace_read_only` | 403 | Abonnement expiré (après la grâce) | Bandeau « Renouvelle pour modifier » |
+| `workspace_read_only` | 403 | Pendant la grâce de 3 jours après la fin de période (lecture, achat de crédits et pause seulement), ou lecture seule décidée par l'administration | Bandeau « Renouvelle avant le JJ/MM » |
 | `workspace_suspended` | 403 | Espace suspendu par l'administration | Lien vers le support |
+| `workspace_locked` | 403 | Espace verrouillé : essai terminé sans abonnement, ou grâce de 3 jours écoulée (décision de la personne du 26/10/2026). Seuls s'abonner ou renouveler, mettre en pause, écrire au support et gérer son compte restent permis | Écran « Choisis une formule » ou « Renouvelle » |
 | `mfa_required` | 403 | Réauthentification récente nécessaire | Demande de se reconnecter |
 | `trial_already_used` | 403 | Essai déjà utilisé sur ce compte | Propose une formule |
 | `not_found` | 404 | Introuvable, autre espace, ou `/admin` sans droits | Page « introuvable » |
@@ -420,11 +423,17 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | POST | `{ws}/campaigns/{id}/proposals/{version}/choose` | Retenir une proposition (corps `{ version }` : version du brouillon lue ; périmée → 409 `conflict`) |
 | POST 🔑 | `{ws}/campaigns/{id}/publish` | Publier (202) |
 | POST | `{ws}/campaigns/{id}/pause` · `/resume` | Pause, reprise |
+| POST | `{ws}/campaigns/pause-all` | Met TOUTES les publicités de l'espace en pause chez Meta (✱ : permis en grâce et verrouillé ; propriétaire et éditeur ; `Idempotency-Key`, corps `{}` ; Meta d'abord et confirmé par relecture ; 10 campagnes au plus par requête, `maxDuration` 120 s ; réponse `{ paused, failed[], rate_limited, more }`) — S19b |
+| POST | `{ws}/campaigns/resume-all` | « Reprendre mes pubs » : reprend SEULEMENT les campagnes mises en pause par le verrouillage (`pause_reason: billing_lock`) ; espace actif, `Idempotency-Key`, interrupteur `PUBEKA_META_PUBLISH` (503 `publish_disabled`) ; 10 campagnes au plus par requête ; réponse `{ resumed, failed[], remaining, rate_limited, more }` — S19b |
 | POST | `{ws}/campaigns/{id}/relaunch` | Relancer en nouveau brouillon |
-| GET | `{ws}/campaigns/{id}/stats` | Statistiques |
-| POST | `{ws}/campaigns/{id}/stats/refresh` | Actualiser maintenant |
+| GET | `{ws}/campaigns/{id}/stats` | Statistiques (onglet Résultats ; montants en dollars, en monnaie locale avec un taux de moins de 48 h) |
+| POST | `{ws}/campaigns/{id}/stats/refresh` | Actualiser maintenant (202 ; 429 `rate_limited` avec `Retry-After` si moins de 5 minutes) |
+| GET | `{ws}/campaigns/{id}/events` | Historique (onglet Historique) |
+| GET | `{ws}/campaigns/{id}/ads` | Publicités et visuel (onglet Pubs) |
+| GET | `{ws}/overview` | Tableau de bord et bandeau du haut |
+| GET | `{ws}/campaigns/{id}/rejections` | Refus de la campagne et leur rapport (le plus récent d'abord) |
 | GET | `{ws}/campaigns/{id}/rejections/{rid}` | Rapport du Modérateur |
-| POST 🔑 | `{ws}/campaigns/{id}/rejections/{rid}/apply-fix` | Corriger et republier |
+| POST 🔑 | `{ws}/campaigns/{id}/rejections/{rid}/apply-fix` | Corriger et republier sans quota (202 ; 409 `rejection_not_explained`, `fix_not_applicable`, `partial_rejection`, `already_fixed`) |
 
 ### Médias
 
