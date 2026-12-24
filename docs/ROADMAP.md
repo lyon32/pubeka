@@ -25,7 +25,7 @@
 ## 1. Règles d'une session
 
 1. **Une session ne commence que si la précédente dont elle dépend est fusionnée** (colonne « Après »).
-2. **Taille** : S ≈ 10 fichiers, M ≈ 20, L ≈ 35. Au-delà de **40 fichiers ou 2 000 lignes** modifiés (hors fichiers générés), la session est coupée en deux.
+2. **Taille** : S ≈ 10 fichiers, M ≈ 20, L ≈ 35. **3 PR au plus par session** (S16 en avait demandé une dizaine, fusionnées une par une). Au-delà de **40 fichiers ou 2 000 lignes** modifiés (hors fichiers générés), la session est coupée en deux.
 3. **Toujours lire avant de coder** : [`CLAUDE.md`](../CLAUDE.md) (règles et périmètre de chaque session), [CONVENTIONS](architecture/CONVENTIONS.md), [LLD §2-3](architecture/LLD.md), puis les documents listés dans « Lire ».
 4. **Le contrat d'abord** : une nouvelle route entre dans `api/openapi.yaml` avant le code ; une nouvelle table entre dans une nouvelle migration avant le code.
 5. **« Fait quand » est vérifié, pas supposé** : commandes lancées, tests au vert, capture d'écran à 390 px et à 1280 px pour tout écran (règle du projet : rien n'est annoncé fonctionnel sans preuve à l'écran).
@@ -408,25 +408,25 @@ Certaines prennent **des semaines** : à lancer tôt, pendant que le code avance
 À copier au début de chaque séance avec un agent IA, en remplaçant `SNN` :
 
 ```
-Session SNN de docs/ROADMAP.md.
-1. Lis CLAUDE.md en entier, puis docs/ROADMAP.md §1 et la fiche de la session SNN, puis chaque document de « Lire ».
-2. Vérifie que les sessions de « Après » sont fusionnées et que les décisions ❓ de la fiche sont prises. Sinon, arrête-toi et dis-moi ce qui manque.
-3. Crée la branche feat/sNN-<sujet>. Contrat (openapi.yaml) et migration d'abord, puis code, puis tests.
-4. Ne modifie que les chemins de SNN dans CLAUDE.md §5. Charge les compétences de CLAUDE.md §6 avant de coder.
-5. Termine quand tout « Fait quand » est prouvé : commandes lancées, tests au vert, captures 390 et 1280 px pour les écrans.
-6. Ouvre la pull request, coche SNN dans ROADMAP §2, et liste ce que tu as remarqué hors périmètre.
+Session SNN de docs/ROADMAP.md, selon docs/dev-agentique.md.
+1. Tu es le chef de projet. Lis CLAUDE.md, la fiche SNN et docs/suivi/SNN.md s'il existe. Ne relis pas les anciennes conversations.
+2. Vérifie que les sessions de « Après » sont fusionnées (⏳ compte) et que les décisions ❓ sont prises. Sinon, dis-moi ce qui manque.
+3. Crée la branche feat/sNN-<sujet> et docs/suivi/SNN.md depuis le modèle.
+4. Fais avancer la boucle : planificateur, puis les agents du plan, puis controleur. 3 PR au plus, 3 essais au plus par cause.
+5. Fusionne quand « CI terminée » est verte et que le contrôleur est d'accord. Argent réel, vrai Meta et production : jamais sans mon oui.
+6. Termine par chef-de-projet-journal (ROADMAP, JOURNAL, Linear, Obsidian), un bilan court, puis ouvre la conversation de la session suivante.
 ```
 
 ---
 
 ## 8. Mode continu : enchaîner les sessions jusqu'à la fin
 
-Pour ne pas relancer l'agent à chaque session. Un agent **chef de projet** fait les sessions **une par une, dans l'ordre**, confie chacune à un **sous-agent neuf** (contexte vierge, comme une nouvelle conversation), vérifie le travail, fusionne, coche, écrit le journal, puis passe à la suivante. Il ne te sollicite que pour les cas du §8.4.
+Pour ne pas relancer l'agent à chaque session. Un agent **chef de projet** fait les sessions **une par une, dans l'ordre**, chacune dans une **conversation neuve** où il dirige l'équipe ([dev-agentique](dev-agentique.md)), vérifie le travail, fusionne, coche, écrit le journal, puis passe à la suivante. Il ne te sollicite que pour les cas du §8.4.
 
 ### 8.1 Règles strictes (aucune exception)
 
 1. **Ordre strict : S01, S02, S03… S35.** Jamais de session sautée, jamais de phase sautée, jamais deux sessions en même temps. L'ordre des numéros respecte toutes les dépendances « Après » (vérifié le 12/10/2026).
-2. **Une session commence seulement quand la précédente est ✅** (fusionnée, CI verte, journal écrit).
+2. **Une session commence seulement quand la précédente est ✅ ou ⏳** (fusionnée, CI verte, journal écrit). ⏳ = tout est prouvé sauf ce qui exige des crédits ou un vrai compte ; elle ne bloque pas la suite, et n'est jamais cochée sans cette preuve (décision de la personne, 24/12/2026).
 3. **Une session bloquée bloque la suite** : on ne passe pas à la suivante « en attendant ». Le chef de projet résout le blocage (§8.3) ou te pose la question (§8.4), puis reprend **la même** session.
 4. **Coche ✅ = preuve complète** : chaque « Fait quand » prouvé dans la PR et « CI terminée » au vert. Jamais de coche partielle, jamais « presque fini ».
 5. **Interdit pour faire passer la CI** : désactiver, ignorer ou supprimer un test ; baisser un seuil de couverture ; ajouter `--no-verify`, `skip`, `only`, `continue-on-error` ou un `// eslint-disable` sans raison ; modifier une migration existante ; sortir du périmètre de la session pour contourner le problème.
@@ -435,7 +435,7 @@ Pour ne pas relancer l'agent à chaque session. Un agent **chef de projet** fait
 ### 8.2 Le cycle d'une session
 
 1. **Prendre** la session suivante dans l'ordre.
-2. **Confier** la session à un sous-agent neuf avec le message du §7. Le sous-agent ne fusionne jamais et ne pose pas de question à la personne : s'il est bloqué, il s'arrête et rend la raison au chef de projet.
+2. **Confier** chaque étape au poste qui en est chargé ([dev-agentique §1](dev-agentique.md)), dans une conversation neuve par session. Un agent ne fusionne jamais et ne pose pas de question à la personne : bloqué, il s'arrête et rend la raison au chef de projet.
 3. **Vérifier** avant toute fusion :
    - « CI terminée » est au vert sur le dernier commit de la PR ;
    - les fichiers modifiés sont tous dans le périmètre de la session : comparer `gh pr diff --name-only` au tableau de CLAUDE.md §5 ;
@@ -453,7 +453,7 @@ Face à une erreur (CI rouge, test qui échoue, build cassé, conflit de fusion,
 
 1. **Lire l'erreur en entier** (journal de la CI, trace complète), puis reproduire en local.
 1 bis. **Une erreur qui vient d'un logiciel ou d'un service externe** (Supabase, Vercel, Trigger.dev, GitHub…) : lire d'abord sa **documentation officielle** sur ce point précis, appliquer ce qu'elle dit et citer le lien (CLAUDE.md §2). Jamais d'essais au hasard sur des permissions ou des réglages.
-2. **Trouver la cause racine** avec la compétence `superpowers:systematic-debugging` : une hypothèse à la fois, vérifiée par une commande ou un test, jamais une correction au hasard.
+2. **Trouver la cause racine** (agent `correcteur-bugs`) : une hypothèse à la fois, vérifiée par une commande ou un test, jamais une correction au hasard.
 3. **Écrire d'abord un test qui échoue** quand le problème est un défaut du code, puis corriger.
 4. **Corriger au bon endroit** :
    - dans le périmètre de la session → sur la branche de la session ;
@@ -485,13 +485,4 @@ Il n'a **jamais** le droit de : fusionner une PR ouverte par la personne (ex. #4
 
 ### 8.6 Message à coller pour lancer le mode continu
 
-```
-Mode continu de docs/ROADMAP.md §8.
-1. Lis CLAUDE.md, docs/ROADMAP.md (en entier) et docs/JOURNAL.md.
-2. Tu es le chef de projet. Applique les règles strictes du §8.1 : sessions dans l'ordre S01 → S35, aucune sautée, une à la fois, jamais de coche sans preuve complète et CI verte.
-3. Commence par S01 : sa PR est déjà ouverte (#5) mais sa CI est rouge ; vérifie-la et corrige-la selon les §8.2 et §8.3 avant de la fusionner.
-4. Chaque session suivante est faite par un sous-agent neuf avec le message du §7 ; toi, tu vérifies (§8.2), fusionnes, coches et écris le journal, puis tu passes à la suivante sans attendre que je relance.
-5. Un problème ou un conflit : cherche la cause et corrige selon le §8.3, sans jamais contourner (§8.1 règle 5).
-6. Tu ne m'interroges que pour les cas du §8.4, puis tu reprends la même session après ma réponse.
-7. Arrête-toi avant S36. Réponds-moi en français, court.
-```
+Le message du §7, avec le numéro de la prochaine session. La dernière étape ouvre la suivante. **Arrêt complet avant S36** : la mise en production est lancée par la personne.
