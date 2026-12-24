@@ -6,11 +6,12 @@ import { useState, type SubmitEvent, type ReactNode } from 'react';
 import { LINK_CLASS, OutcomeMessage } from './outcome-message';
 import { postAuth, type Outcome } from './post-auth';
 import { useTurnstile } from './use-turnstile';
+import { useTypedField } from './use-typed-field';
 
 export function ForgotPasswordForm(props: { captchaSiteKey: string | undefined }): ReactNode {
   const t = useTranslations('auth');
   const { mountCaptcha, captchaToken, resetCaptcha } = useTurnstile(props.captchaSiteKey);
-  const [email, setEmail] = useState('');
+  const { value: email, input: emailInput } = useTypedField();
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const isReady = captchaToken !== null || props.captchaSiteKey === undefined;
@@ -42,10 +43,7 @@ export function ForgotPasswordForm(props: { captchaSiteKey: string | undefined }
           type="email"
           autoComplete="email"
           required
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-          }}
+          {...emailInput}
         />
         <div ref={mountCaptcha} className="empty:hidden" />
         {outcome === 'ok' ? (

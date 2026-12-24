@@ -6,7 +6,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { useConnections } from '../meta-connection/api';
+import { useConnections, usePages } from '../meta-connection/api';
 import { useAnalysis } from './api';
 import { BlockedPanel, FailedPanel } from './outcome-panels';
 import { PreviewStep } from './preview-step';
@@ -75,6 +75,39 @@ function MetaBanner({ workspaceId }: { workspaceId: string }): ReactNode {
         </Button>
       </div>
     </Card>
+  );
+}
+
+/**
+ * Le bandeau Meta et le choix de la Page dépendent du serveur et se placent AU-DESSUS des choix : affichés après coup, ils
+ * décalaient l'écran et le geste en cours était perdu. On attend donc leur première réponse ; une panne ne bloque pas l'étape.
+ */
+function SourcesEntry({
+  workspaceId,
+  onStarted,
+}: {
+  workspaceId: string;
+  onStarted: (analysisId: string) => void;
+}): ReactNode {
+  const common = useTranslations('common');
+  const waiting = [useConnections(workspaceId), usePages(workspaceId)].some(
+    (query) => query.isLoading && query.failureCount === 0,
+  );
+  // Une fois l'étape affichée, elle le reste : une nouvelle lecture en arrière-plan ne la fait jamais disparaître.
+  const [shown, setShown] = useState(false);
+  if (!waiting && !shown) setShown(true);
+  if (waiting && !shown) {
+    return (
+      <p role="status" className="text-muted">
+        {common('loading')}
+      </p>
+    );
+  }
+  return (
+    <>
+      <MetaBanner workspaceId={workspaceId} />
+      <SourcesStep workspaceId={workspaceId} onStarted={onStarted} />
+    </>
   );
 }
 
@@ -231,8 +264,7 @@ export function CampaignWizard({ workspace }: CampaignWizardProps): ReactNode {
   }
   return (
     <Shell step="sources">
-      <MetaBanner workspaceId={workspace.id} />
-      <SourcesStep
+      <SourcesEntry
         workspaceId={workspace.id}
         onStarted={(id) => {
           // Le brouillon est gardé en mémoire : « Modifier mes sources » le retrouve (jamais écrit dans le navigateur).
