@@ -1,0 +1,39 @@
+{
+  "_": "Liste fermée (docs/dev-agentique.md §4). Hors liste : un sous-agent est refusé, la conversation principale demande l'accord.",
+  "skills": [
+    "frontend-design",
+    "impeccable",
+    "baseline-ui",
+    "fixing-accessibility",
+    "shadcn",
+    "writing-guidelines",
+    "postgresql",
+    "database-migration",
+    "test-driven-development",
+    "debugging-and-error-recovery",
+    "source-driven-development",
+    "doubt-driven-development",
+    "e2e-testing-patterns",
+    "prompt-engineering-patterns",
+    "spec-kit-methode",
+    "ponytail-sobriete",
+    "graphify",
+    "turborepo",
+    "gsap-core",
+    "seo-technical"
+  ],
+  "maxSkillsParAgent": 3,
+  "mcp": [
+    "ccd_",
+    "Claude_Browser",
+    "plugin_context-mode_",
+    "terminal",
+    "091c95a8-92f4-4d48-9295-996d4ae2fe68",
+    "3cb7f192-b136-427f-ac5c-0581149aec5b"
+  ],
+  "mcpNoms": {
+    "ccd_": "application Claude (sessions, PR, plan)",
+    "091c95a8-92f4-4d48-9295-996d4ae2fe68": "Linear",
+    "3cb7f192-b136-427f-ac5c-0581149aec5b": "Context7"
+  }
+}

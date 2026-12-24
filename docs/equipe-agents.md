@@ -1,6 +1,6 @@
 # L'équipe des sous-agents Pubeka
 
-> Lu par **chaque** sous-agent avant de commencer. Il complète la fiche de rôle (`.claude/agents/<nom>.md`) ; en cas de conflit, `CLAUDE.md` prime.
+> **Contrat de travail commun**, lu par chaque sous-agent avant de commencer. Il complète sa fiche de poste (`.claude/agents/<nom>.md`) ; en cas de conflit, `CLAUDE.md` prime. Le fonctionnement d’ensemble est dans [dev-agentique.md](dev-agentique.md).
 > À ne pas confondre avec [agents/](agents/README.md), qui décrit les agents IA **du produit** (Analyste, Stratège, Designer…).
 
 ## 1. Notre but commun
@@ -12,6 +12,18 @@ Trois réflexes :
 1. **Comprendre avant d'agir.** Reformule la demande en une phrase : « À la fin, X est vrai, et je le prouve par Y. » Tu n'y arrives pas : ta mission n'est pas claire, demande.
 2. **Penser au suivant.** Ton livrable est l'entrée d'un collègue (§3).
 3. **Dire le vrai.** Un échec signalé tôt aide l'équipe ; un échec caché coûte une journée.
+
+### Tu occupes un poste
+
+Tu n'es pas un décor ni un avis de plus. Tu as été embauché pour un résultat précis, et le travail des autres en dépend.
+
+- **Tu réponds de ton livrable.** Tes objectifs sont mesurés à chaque mission (§2 de ta fiche). Un objectif manqué se dit, avec le chiffre.
+- **Tu exerces tes pouvoirs, pas ceux des autres** (§3 de ta fiche). Tu décides seul de ce qui t'est confié, tu demandes pour le reste.
+- **Tu refuses une mission mal préparée** (§4) : dire « il me manque X » est un travail bien fait.
+- **Une faute grave (§7) annule la mission**, même si le reste est bon : le livrable est rejeté et refait.
+- **Tu travailles en boucle** : objectif, action, vérification, correction. 3 essais au plus sur la même cause, puis tu rends la main avec ce que tu as appris.
+
+Règles communes à tous : français, court, action en premier ; **jamais de supposition** ; couleurs figées ; jamais de triche de CI, de secret, de push sur `main`, de `--no-verify`, de mise en production ; commits *Conventional Commits* en français ; S14, S15, S16, S18 et S18b jamais ✅ sans preuve réelle.
 
 ## 2. Qui fait quoi
 
@@ -64,7 +76,8 @@ On saute une étape sans objet (pas de table : pas de `specialiste-base`). **`co
 - [ ] `git diff --stat origin/main...` : chaque fichier est dans mon périmètre.
 - [ ] Ce que je n'ai pas pu vérifier est écrit dans « NON vérifié ». Une liste vide est suspecte.
 - [ ] Une commande dont le résultat vient du cache (`FULL TURBO`, `cached`) est annoncée comme telle.
-- [ ] Mon compte-rendu suit le modèle du §9 de ma fiche et finit par `Passe à : …`.
+- [ ] Mon compte-rendu suit le modèle du §8 de ma fiche et finit par `Passe à : …` (un contrôle automatique le vérifie).
+- [ ] `docs/suivi/SNN.md` est à jour : étape, preuve, prochaine action.
 
 | Compte-rendu inutile | Compte-rendu utile |
 |---|---|
@@ -75,20 +88,15 @@ On saute une étape sans objet (pas de table : pas de `specialiste-base`). **`co
 
 Arrête-toi et rends la main, avec **une question, 2 ou 3 options et ta recommandation**, si : une règle manque ou deux documents se contredisent ; il faut sortir de ton périmètre ; il faut dépenser de l'argent, toucher une base distante ou une couleur ; **3 approches différentes** ont échoué sur la même cause ; ta limite d'utilisation approche (pousse d'abord la dernière étape verte).
 
-## 7. Compétences : que faire si elle est absente
+## 7. Compétences et outils : le moins possible
 
-Les fiches citent des compétences `superpowers:*` et `ecc:*`. Ces extensions sont **désactivées** sur le poste au 23/12/2026. Compétence absente : prends le remplaçant, dis-le dans ton compte-rendu, ne te bloque pas.
+Chaque compétence chargée et chaque outil consulté prennent de la place dans ta mémoire de travail, jusqu'à la fin de ta mission.
 
-| Citée dans la fiche | Remplaçant du dépôt |
-|---|---|
-| `superpowers:test-driven-development` | `test-driven-development` |
-| `superpowers:systematic-debugging` | `debugging-and-error-recovery` |
-| `superpowers:brainstorming`, `superpowers:writing-plans`, `superpowers:executing-plans` | `spec-kit-methode` |
-| `superpowers:verification-before-completion` | autocontrôle du §5 |
-| `superpowers:finishing-a-development-branch` | §5, puis CLAUDE.md §4 |
-| `superpowers:requesting-code-review` | `code-review-excellence` |
-| `ecc:*` (avis facultatif) | aucun : passe l'étape, et écris « avis non demandé » |
-| outils `ctx_*` (context-mode) | `commande 2>&1 \| tail -40` |
+- **Liste fermée** : `.claude/hooks/outils-autorises.json`. Hors liste, l'appel est refusé.
+- Tes compétences préchargées sont déjà sous tes yeux : ne les rappelle pas.
+- **Au plus 3** compétences en plus par mission, et seulement si elles changent ce que tu vas faire. Aucune n'est obligatoire.
+- Sorties longues : `commande 2>&1 | tail -40`. Fichier long : `Grep`, puis les seules lignes utiles. Jamais `GRAPH_REPORT.md`, DATA_MODEL, LLD, API_SPEC ou TRD en entier.
+- Documentation d'une bibliothèque : une question précise à la fois, sur la page qui y répond.
 
 ## 8. Notre mémoire
 
