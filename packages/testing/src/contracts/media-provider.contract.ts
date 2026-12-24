@@ -4,7 +4,7 @@
 // avec `scripted: false` : seuls les cas sans levier y tournent, aucune dépense.
 import type { MediaProviderClient, SubmitArgs } from '@pubeka/media';
 import { describe, expect, it } from 'vitest';
-import type { MediaProviderControl } from '../media/fake-media-provider';
+import type { MediaProviderControl } from '@pubeka/media';
 
 export interface ContractTarget {
   client: MediaProviderClient;

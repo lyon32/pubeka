@@ -2,7 +2,7 @@
 // FakeMediaProvider. Il fait passer les VRAIS clients par leur vrai code, sans réseau.
 // Formes des réponses : fal https://fal.ai/docs/documentation/model-apis/inference/queue,
 // Higgsfield https://docs.higgsfield.ai/docs/concepts/requests.
-import type { SubmitOutcome } from '@pubeka/media';
+import type { SubmitOutcome } from '../providers/types';
 import type { FakeMediaProvider, FakeRequest } from './fake-media-provider';
 
 const FAIL_TEXT = 'message du fournisseur';

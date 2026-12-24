@@ -482,8 +482,11 @@ export function shouldOfferFallback(job: { queued_at: Date; started_at: Date | n
 export async function createGeneration(ctx: MemberCtx, input: GenerationRequest): Promise<Generation>;
 export async function cancelGeneration(ctx: MemberCtx, generationId: string): Promise<Generation>;
 export async function acceptFallback(ctx: MemberCtx, generationId: string): Promise<Generation>;
-export async function onProviderResult(svc: ServiceCtx, evt: ProviderResultEvent): Promise<void>;   // appelé par le webhook
-export async function sweepStuckGenerations(svc: ServiceCtx, now: Date): Promise<number>;           // tâche planifiée
+export async function submitAttempt(svc: ServiceCtx, deps: GenerationDeps, ref: AttemptRef): Promise<SubmitAttemptOutcome>;  // media.submit
+export async function resolveWebhookAttempt(deps, provider, webhook, urlAttemptId): Promise<AttemptRef | null>;             // request_id du corps signé d'abord
+export async function onProviderResult(deps: GenerationDeps, ref: AttemptRef, webhook: WebhookResult): Promise<ProviderResultOutcome>; // enregistre seulement
+export async function collectResult(svc: ServiceCtx, deps: GenerationDeps, ref: AttemptRef): Promise<CollectOutcome>;           // media.collect : copie
+export async function sweepStuck(svc: ServiceCtx, deps: GenerationDeps): Promise<SweepReport>;                               // media.sweep
 
 // Machine d'état (generation-state.ts) — toute autre transition lève.
 const GENERATION_TRANSITIONS = {
@@ -493,7 +496,7 @@ const GENERATION_TRANSITIONS = {
 } as const satisfies Record<JobStatus, readonly JobStatus[]>;
 ```
 
-`onProviderResult`, dans l'ordre : retrouver le job par `provider_requests` (sinon on ignore) → si le job est déjà terminé, ne rien faire → copier le fichier dans le stockage privé → rendre les calques → créer les `visuals` → calculer le statut final → consommer les crédits des visuels réussis et libérer ceux des échecs → notifier. Chaque étape peut être rejouée sans double effet.
+Webhook : signature sur le corps brut → `resolveWebhookAttempt` (le `request_id` du corps signé d'abord, l'adresse `attempt` seulement pour un envoi sans identifiant) → `onProviderResult` **enregistre** le résultat (aucun téléchargement) → `media.collect` est mis en file → réponse. `collectResult`, dans l'ordre : copier les fichiers dans le stockage privé (TR-DON-04) → créer les `visuals` (`finish_attempt`) → statut final (`finalize_generation`) : consommer les crédits des visuels livrés, libérer le reste. Chaque étape peut être rejouée sans double effet. Les calques (S22) s'ajouteront après la copie.
 
 ### 6.8 Cycle d'une campagne — `packages/core/src/campaigns/`
 

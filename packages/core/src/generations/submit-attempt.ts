@@ -41,11 +41,16 @@ export async function submitAttempt(
     ctx.now(),
   );
   const down =
-    model?.status !== 'active' || providerUnavailableReason(states[model.providerCode]) === 'down';
+    !deps.generationEnabled() ||
+    model?.status !== 'active' ||
+    providerUnavailableReason(states[model.providerCode]) === 'down';
   if (down) {
     const rule = await deps.db.routingRule(job.capability);
     const hasFallback =
-      rule?.active === true && rule.fallbackModelId !== null && !job.fallbackAccepted;
+      deps.generationEnabled() &&
+      rule?.active === true &&
+      rule.fallbackModelId !== null &&
+      !job.fallbackAccepted;
     if (hasFallback) {
       await deps.db.offerFallback(ref.jobId);
       return { kind: 'unavailable', fallback: true };

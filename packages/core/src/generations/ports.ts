@@ -139,6 +139,11 @@ export interface GenerationDeps {
   storage: GenerationStorage;
   clients: Partial<Record<ProviderCode, MediaProviderClient>>;
   fetchFile: FileFetcher;
+  /**
+   * Interrupteur de sécurité des générations RÉELLES (PUBEKA_MEDIA_GENERATE=enabled) : chaque envoi coûte de l'argent chez le
+   * fournisseur. Toujours vrai avec les faux fournisseurs. Relu à chaque appel, jamais figé au démarrage.
+   */
+  generationEnabled: () => boolean;
   /** Adresse HTTPS du webhook d'une tentative : elle porte l'identifiant de la tentative (`attempt`), rien d'autre. */
   webhookUrl: (provider: ProviderCode, ref: AttemptRef) => string;
 }

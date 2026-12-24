@@ -21,6 +21,8 @@ export interface JobHandlerDefinition<P, R> {
 export interface DispatchOptions {
   /** Deux lancements avec la même clé ne produisent qu'une exécution. */
   idempotencyKey: string;
+  /** File Trigger.dev du lancement (ex. `media-fal`) : elle remplace la file par défaut de la tâche. Sans effet en mode `inline`. */
+  queue?: string;
 }
 
 export interface DispatchResult {
@@ -104,7 +106,7 @@ export class InlineJobDispatcher implements JobDispatcher {
 export type TriggerFunction = (
   taskId: string,
   payload: unknown,
-  options: { idempotencyKey: string },
+  options: { idempotencyKey: string; queue?: string },
 ) => Promise<{ id: string; isCached?: boolean }>;
 
 export class TriggerJobDispatcher implements JobDispatcher {
@@ -115,7 +117,10 @@ export class TriggerJobDispatcher implements JobDispatcher {
     payload: unknown,
     options: DispatchOptions,
   ): Promise<DispatchResult> {
-    const handle = await this.trigger(taskId, payload, { idempotencyKey: options.idempotencyKey });
+    const handle = await this.trigger(taskId, payload, {
+      idempotencyKey: options.idempotencyKey,
+      ...(options.queue === undefined ? {} : { queue: options.queue }),
+    });
     return { runId: handle.id, deduplicated: handle.isCached === true };
   }
 }

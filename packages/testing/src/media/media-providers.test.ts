@@ -9,8 +9,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { mediaProviderContract } from '../contracts/media-provider.contract';
 import { fixedClock } from '../clock';
-import { FakeMediaProvider } from './fake-media-provider';
-import { fakeFalFetch, fakeHiggsfieldFetch } from './fake-http';
+import { FakeMediaProvider, fakeFalFetch, fakeHiggsfieldFetch } from '@pubeka/media';
 
 const FAL_KEY = 'fake-fal-key-not-real:fake';
 const HF_KEY = 'fake-id:fake-secret';

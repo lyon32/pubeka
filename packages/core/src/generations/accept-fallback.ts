@@ -1,9 +1,10 @@
 // POST /generations/{id}/fallback : accepte le modèle de secours (une libération + une réservation, ou rien).
 import { AppError } from '@pubeka/contracts';
+import type { ProviderCode } from '@pubeka/media';
 import type { MemberCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
 import { assertRole, assertWritable } from '../workspaces/guards';
-import { checkModel } from './create-generation';
+import { assertGenerationEnabled, checkModel } from './create-generation';
 import { creditsFor, planAttempts } from './generation-common';
 import { parseProviderParams } from './generation-config';
 import { offerReason } from './fallback-offer';
@@ -13,6 +14,8 @@ export interface AcceptedFallback {
   generationId: string;
   /** `true` : déjà acceptée avant (rien n'est réservé une seconde fois). */
   alreadyAccepted: boolean;
+  /** Fournisseur du secours (choisit la file de lancement). */
+  provider: ProviderCode;
   /** Tentatives du secours à envoyer (`media.submit`). */
   attempts: AttemptRef[];
 }
@@ -24,6 +27,7 @@ export async function acceptFallback(
 ): Promise<AcceptedFallback> {
   assertRole(ctx, ['owner', 'editor']);
   assertWritable(ctx);
+  assertGenerationEnabled(deps);
   const workspaceId = ctx.workspace.id;
   const job = await deps.db.getJob(jobId, workspaceId);
   if (job === null) throw new AppError('not_found');
@@ -41,6 +45,9 @@ export async function acceptFallback(
   const model = checkModel(await deps.db.getModel(fallbackId, job.level), job.capability, states, {
     ignoreBudget: true,
   });
+  if (deps.clients[model.providerCode] === undefined) {
+    throw new AppError('provider_unavailable', { meta: { reason: 'not_configured' } });
+  }
   const params = parseProviderParams(model.level.providerParams);
   const credits = creditsFor(model.level, job.count, job.durationS);
   if (params === null || credits === null) {
@@ -73,7 +80,12 @@ export async function acceptFallback(
   if (res.outcome === 'unavailable')
     throw new AppError('provider_unavailable', { meta: { reason: 'not_active' } });
   if (res.outcome === 'already_accepted')
-    return { generationId: jobId, alreadyAccepted: true, attempts: [] };
+    return {
+      generationId: jobId,
+      alreadyAccepted: true,
+      provider: model.providerCode,
+      attempts: [],
+    };
 
   // Après la transaction : annulation au mieux de l'origine chez le fournisseur ; jamais pour une tentative non envoyée.
   const originClient = origin === null ? undefined : deps.clients[origin.providerCode];
@@ -88,6 +100,7 @@ export async function acceptFallback(
   return {
     generationId: jobId,
     alreadyAccepted: false,
+    provider: model.providerCode,
     attempts: after
       .filter((a) => a.role === 'fallback' && a.state === 'prepared')
       .map((a) => ({ attemptId: a.id, jobId, workspaceId })),

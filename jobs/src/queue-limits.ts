@@ -7,6 +7,8 @@ export const QUEUE_NAMES = [
   'agents',
   'meta-publish',
   'meta-sync',
+  'media-collect',
+  'media-sweep',
 ] as const;
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
@@ -20,6 +22,9 @@ export type QueueName = (typeof QUEUE_NAMES)[number];
  *   publicitaire (à mesurer ; EC-META-10) ; une publication prend quelques secondes à une minute.
  * - `meta-sync` : lectures chez Meta (S17 : statuts toutes les 15 minutes, statistiques toutes les heures et à la demande). 3 en même
  *   temps : des LECTURES, séparées des publications pour ne jamais les retarder ; l'arrêt sur limite de débit (EC-META-10) est dans `core`.
+ * - `media-collect` : copies des résultats dans notre stockage (S21) : 5 en même temps (téléchargement, pas de limite fournisseur).
+ * - `media-sweep` : 1 seule exécution à la fois, jamais deux passes qui se chevauchent (`media.sweep` toutes les 2 minutes et
+ *   `media.cleanup` toutes les heures).
  * L'offre gratuite de Trigger.dev plafonne de toute façon à 10 tâches en même temps (ARCHITECTURE §2).
  */
 export const QUEUE_CONCURRENCY: Readonly<Record<QueueName, number>> = {
@@ -29,4 +34,6 @@ export const QUEUE_CONCURRENCY: Readonly<Record<QueueName, number>> = {
   agents: 5,
   'meta-publish': 5,
   'meta-sync': 3,
+  'media-collect': 5,
+  'media-sweep': 1,
 };

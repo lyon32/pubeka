@@ -310,7 +310,7 @@ Avec la fausse Meta (`PUBEKA_FAKE_PROVIDERS` contenant `meta`, ou `all`) l'inter
 | EC-CRED-02 | Crédits exactement égaux au coût | Acceptée ; solde à 0 | `202` |
 | EC-CRED-03 | 2 visuels sur 3 réussis | Crédits des 2 consommés, celui du 3ᵉ rendu (LLD §10 E4) | statut `partial` |
 | EC-CRED-04 | Contenu refusé par le fournisseur (NSFW) | Crédits rendus, message neutre sans détail du refus | statut `nsfw` |
-| EC-CRED-05 | Webhook du fournisseur reçu **avant** que notre enregistrement soit visible | La correspondance requête ↔ génération est écrite **avant** l'envoi au fournisseur ; si elle reste introuvable : `404` pour que le fournisseur réessaie, plus une vérification planifiée des générations bloquées | `404` |
+| EC-CRED-05 | Webhook du fournisseur reçu **avant** que notre enregistrement soit visible | La correspondance requête ↔ génération est écrite **avant** l'envoi au fournisseur ; si elle reste introuvable : `404` chez fal (qui réessaie environ une heure) et `503` chez Higgsfield (un 4xx y est définitif, un 5xx est relancé pendant 2 h), plus `media.sweep` toutes les 2 minutes (générations bloquées) ; byteplus et resend : `404` ; corps signé mais illisible : `200` ignoré | `404` / `503` |
 | EC-CRED-06 | Même résultat reçu deux fois | Un seul visuel, une seule consommation (✅ TR-MED-10) | `200` |
 | EC-CRED-07 | Fichier du résultat introuvable au téléchargement | 3 essais espacés, puis visuel en échec et crédit rendu | — |
 | EC-CRED-08 | Annulation demandée alors que le fournisseur a commencé | Refus : annulation possible seulement en file d'attente | `409 conflict` |
