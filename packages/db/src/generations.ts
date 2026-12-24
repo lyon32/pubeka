@@ -30,18 +30,16 @@ function orNull(value: string | null | undefined): string | null {
 
 // --- Création ----------------------------------------------------------------------------------------------------------
 
-/** Un envoi au fournisseur : couvre les visuels `slot` à `slot + expectedCount - 1`. L'estimation sert au budget. */
+/** Un envoi au fournisseur : couvre les visuels `slot` à `slot + expectedCount - 1`. Le coût estimé est calculé par la base. */
 export interface AttemptDraft {
   slot: number;
   expectedCount: number;
-  estCostUsd: number;
 }
 
 function draftsJson(drafts: readonly AttemptDraft[]): Json {
   return drafts.map((d) => ({
     slot: d.slot,
     expected_count: d.expectedCount,
-    est_cost_usd: d.estCostUsd,
   }));
 }
 
@@ -55,7 +53,7 @@ export interface CreateGenerationInput {
   modelId: string;
   level: 'standard' | 'high';
   count: number;
-  /** Crédits à réserver (calculés par le serveur, jamais par le navigateur). */
+  /** Crédits à réserver (calculés par le serveur, jamais par le navigateur) ; au moins un par visuel (`count`). */
   credits: number;
   attempts: readonly AttemptDraft[];
   pageId?: string;
@@ -68,7 +66,8 @@ const CREATE_OUTCOMES = ['created', 'existing', 'insufficient', 'budget', 'unava
 
 /**
  * Budget fournisseur, crédits et tentatives dans une transaction. `created` et `existing` portent `jobId` ;
- * `insufficient` (→ 402), `budget` et `unavailable` (→ 503) ne laissent rien d'écrit.
+ * `insufficient` (→ 402), `budget` et `unavailable` (→ 503) ne laissent rien d'écrit. `unavailable` : fournisseur en pause,
+ * modèle non actif ou sans la capacité demandée. `durationS` est obligatoire pour un modèle facturé à la seconde.
  */
 export async function createGeneration(
   svc: ServiceClient,
@@ -276,7 +275,8 @@ export async function cancelGeneration(
 }
 
 export interface AbandonResult {
-  outcome: 'abandoned' | 'noop';
+  /** `collecting` : un résultat est reçu, la collecte finit d'abord (rien n'a changé). */
+  outcome: 'abandoned' | 'collecting' | 'noop';
   jobStatus: JobStatus;
   creditsReleased: number;
 }
@@ -298,14 +298,20 @@ export async function abandonGeneration(
     ),
   );
   return {
-    outcome: oneOf(row.outcome, ['abandoned', 'noop'] as const),
+    outcome: oneOf(row.outcome, ['abandoned', 'collecting', 'noop'] as const),
     jobStatus: oneOf(row.job_status, JOB_STATUSES),
     creditsReleased: row.credits_released,
   };
 }
 
 export type AcceptFallbackOutcome =
-  'accepted' | 'already_accepted' | 'too_late' | 'insufficient' | 'budget' | 'unavailable';
+  | 'accepted'
+  | 'already_accepted'
+  | 'too_late'
+  | 'not_offered'
+  | 'insufficient'
+  | 'budget'
+  | 'unavailable';
 
 export interface AcceptFallbackInput {
   jobId: string;
@@ -318,7 +324,7 @@ export interface AcceptFallbackInput {
 
 /**
  * Bascule vers le modèle de secours : une libération + une réservation, ou rien (`insufficient` → 402, `budget`/`unavailable`
- * → 503, `too_late` → 409). `ledgerKey` : nouvelle clé du registre quand `accepted` ou `already_accepted`.
+ * → 503, `too_late` et `not_offered` → 409). La bascule doit avoir été proposée (`offerFallback`). `ledgerKey` : nouvelle clé du registre quand `accepted` ou `already_accepted`.
  */
 export async function acceptFallback(
   svc: ServiceClient,
@@ -340,6 +346,7 @@ export async function acceptFallback(
       'accepted',
       'already_accepted',
       'too_late',
+      'not_offered',
       'insufficient',
       'budget',
       'unavailable',
@@ -552,6 +559,8 @@ export interface ProviderBudgetState {
   /** `null` = jamais renseigné (S31) : à traiter comme « pas bas ». */
   balanceUsd: number | null;
   balanceCheckedAt: string | null;
+  /** Estimation des tentatives envoyées puis annulées sans résultat : coût possible NON confirmé (rapprochement S31). */
+  unconfirmedUsd: number;
 }
 
 /** Budget du mois, engagements et solde de chaque fournisseur. */
@@ -570,6 +579,7 @@ export async function providerBudgetState(
     committedUsd: r.committed_usd,
     balanceUsd: r.balance_usd,
     balanceCheckedAt: orNull(r.balance_checked_at),
+    unconfirmedUsd: r.unconfirmed_usd,
   }));
 }
 
@@ -581,18 +591,21 @@ export interface ExpiredVisual {
 }
 
 /**
- * Ménage à 7 jours (TR-DON-02) : marque les visuels expirés comme supprimés et les rend (une seule fois chacun) pour que
- * le code efface leurs fichiers. Jamais un visuel utilisé dans une campagne.
+ * Ménage à 7 jours (TR-DON-02), en deux temps. 1) Réserve les visuels expirés et les rend : le code efface leurs fichiers
+ * (un fichier absent est un succès). 2) `confirmVisualsDeleted` pose la marque définitive. Sans confirmation, la réservation
+ * expire (`leaseS`, 3600 s par défaut) et le visuel est repris. Jamais un visuel utilisé dans une campagne.
  */
 export async function claimExpiredVisuals(
   svc: ServiceClient,
   now: string,
   limit?: number,
+  leaseS?: number,
 ): Promise<ExpiredVisual[]> {
   const rows = unwrap(
     await svc.rpc('claim_expired_visuals', {
       p_now: now,
       ...(limit === undefined ? {} : { p_limit: limit }),
+      ...(leaseS === undefined ? {} : { p_lease_s: leaseS }),
     }),
   );
   return rows.map((r) => ({
@@ -601,4 +614,18 @@ export async function claimExpiredVisuals(
     scenePath: orNull(r.scene_path),
     renderPaths: r.render_paths,
   }));
+}
+
+/** Suppression des fichiers confirmée : marque définitive. Retourne le nombre de visuels marqués (réservés et non utilisés seulement). */
+export async function confirmVisualsDeleted(
+  svc: ServiceClient,
+  visualIds: readonly string[],
+  now?: string,
+): Promise<number> {
+  return unwrap(
+    await svc.rpc('confirm_visuals_deleted', {
+      p_ids: [...visualIds],
+      ...(now === undefined ? {} : { p_now: now }),
+    }),
+  );
 }

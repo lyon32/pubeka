@@ -961,6 +961,7 @@ export type Database = {
           duration_s: number | null;
           error: string | null;
           fallback_accepted: boolean;
+          fallback_accepted_at: string | null;
           fallback_offered: boolean;
           finished_at: string | null;
           id: string;
@@ -985,6 +986,7 @@ export type Database = {
           duration_s?: number | null;
           error?: string | null;
           fallback_accepted?: boolean;
+          fallback_accepted_at?: string | null;
           fallback_offered?: boolean;
           finished_at?: string | null;
           id?: string;
@@ -1009,6 +1011,7 @@ export type Database = {
           duration_s?: number | null;
           error?: string | null;
           fallback_accepted?: boolean;
+          fallback_accepted_at?: string | null;
           fallback_offered?: boolean;
           finished_at?: string | null;
           id?: string;
@@ -2482,6 +2485,7 @@ export type Database = {
           created_at: string;
           files_deleted_at: string | null;
           files_expire_at: string | null;
+          files_purge_claimed_at: string | null;
           generation_job_id: string | null;
           id: string;
           kind: string;
@@ -2499,6 +2503,7 @@ export type Database = {
           created_at?: string;
           files_deleted_at?: string | null;
           files_expire_at?: string | null;
+          files_purge_claimed_at?: string | null;
           generation_job_id?: string | null;
           id?: string;
           kind: string;
@@ -2516,6 +2521,7 @@ export type Database = {
           created_at?: string;
           files_deleted_at?: string | null;
           files_expire_at?: string | null;
+          files_purge_claimed_at?: string | null;
           generation_job_id?: string | null;
           id?: string;
           kind?: string;
@@ -2721,7 +2727,7 @@ export type Database = {
       };
       claim_attempt: { Args: { p_attempt: string }; Returns: boolean };
       claim_expired_visuals: {
-        Args: { p_limit?: number; p_now: string };
+        Args: { p_lease_s?: number; p_limit?: number; p_now: string };
         Returns: {
           render_paths: Json;
           scene_path: string;
@@ -2730,6 +2736,7 @@ export type Database = {
         }[];
       };
       clear_login_failures: { Args: { p_key: string }; Returns: undefined };
+      confirm_visuals_deleted: { Args: { p_ids: string[]; p_now?: string }; Returns: number };
       consume_credits: { Args: { job: string }; Returns: undefined };
       create_generation: {
         Args: {
@@ -2819,6 +2826,7 @@ export type Database = {
           provider_code: string;
           spent_usd: number;
           status: string;
+          unconfirmed_usd: number;
         }[];
       };
       purge_idempotency_keys: { Args: Record<PropertyKey, never>; Returns: number };

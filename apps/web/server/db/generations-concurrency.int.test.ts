@@ -14,6 +14,7 @@ import {
   finalizeGeneration,
   finishAttempt,
   markAttemptSent,
+  offerFallback,
   providerBudgetState,
   storeAttemptResult,
   type AttemptDraft,
@@ -45,14 +46,16 @@ async function freshSpace(credits: number): Promise<Space> {
   return { workspaceId, ownerId: owner.id };
 }
 
-const drafts = (count: number, estCostUsd = 0.01): AttemptDraft[] =>
-  Array.from({ length: count }, (_, slot) => ({ slot, expectedCount: 1, estCostUsd }));
+const drafts = (count: number): AttemptDraft[] =>
+  Array.from({ length: count }, (_, slot) => ({ slot, expectedCount: 1 }));
 
 async function create(
   sp: Space,
   o: { count?: number; credits?: number; est?: number; key?: string } = {},
 ) {
   const count = o.count ?? 1;
+  // L'estimation vient de model_quality_levels : on règle le coût de l'image, la base fait le calcul.
+  if (o.est !== undefined) await setImageCost(MODEL_A, o.est);
   const r = await createGeneration(svc, {
     workspaceId: sp.workspaceId,
     createdBy: sp.ownerId,
@@ -62,7 +65,7 @@ async function create(
     level: 'standard',
     count,
     credits: o.credits ?? count,
-    attempts: drafts(count, o.est ?? 0.01),
+    attempts: drafts(count),
   });
   if (r.jobId !== null) createdJobs.push({ jobId: r.jobId, workspaceId: sp.workspaceId });
   return r;
@@ -89,6 +92,14 @@ const visual = (workspaceId: string, jobId: string, slot: number) => ({
   scenePath: `${workspaceId}/${jobId}/${String(slot)}.png`,
   filesExpireAt: new Date(Date.now() + 7 * 86400000).toISOString(),
 });
+async function setImageCost(modelId: string, usd: number) {
+  const r = await svc
+    .from('model_quality_levels')
+    .update({ cost_usd: usd })
+    .eq('model_id', modelId)
+    .eq('level', 'standard');
+  expect(r.error).toBeNull();
+}
 async function spentUsd(provider: string): Promise<number> {
   const r = await svc.from('provider_usage').select('spent_usd').eq('provider_code', provider);
   expect(r.error).toBeNull();
@@ -101,18 +112,33 @@ beforeAll(async () => {
       id: MODEL_A,
       provider_code: 'fal',
       endpoint: 'fal-ai/s21-int',
-      capabilities: ['image'],
+      capabilities: [CAPABILITY],
       display_name: 'S21 int A',
+      status: 'active',
     },
     {
       id: MODEL_B,
       provider_code: 'higgsfield',
       endpoint: 's21-int',
-      capabilities: ['image'],
+      capabilities: [CAPABILITY],
       display_name: 'S21 int B',
+      status: 'active',
     },
   ]);
   expect(models.error).toBeNull();
+  const levels = await svc.from('model_quality_levels').upsert(
+    [MODEL_A, MODEL_B].map((model_id) => ({
+      model_id,
+      level: 'standard' as const,
+      provider_params: {},
+      unit: 'image',
+      cost_usd: 0.01,
+      min_margin: 0.3,
+      min_credits: 1,
+      credits: 1,
+    })),
+  );
+  expect(levels.error).toBeNull();
 });
 
 // Libère les engagements du budget et nettoie les modèles de test : la base locale est partagée.
@@ -178,6 +204,7 @@ describe('EC-CRED-11 budget fournisseur au même instant (vraie base)', () => {
       expect(await total(refusedSpace)).toBe(5);
     } finally {
       await svc.from('media_providers').update({ monthly_budget_usd: original }).eq('code', 'fal');
+      await setImageCost(MODEL_A, 0.01);
     }
   });
 });
@@ -211,6 +238,7 @@ describe('EC-CRED-09 bascule et arrivée du résultat d’origine au même insta
       const g = await create(sp, { count: 1, credits: 1 });
       const jobId = g.jobId ?? '';
       const [origin] = await sent(jobId, sp.workspaceId);
+      await offerFallback(svc, jobId);
       const before = await total(sp);
       const [fb, stored] = await Promise.all([
         acceptFallback(svc, {

@@ -10,6 +10,7 @@ import {
   cancelGeneration,
   claimAttempt,
   claimExpiredVisuals,
+  confirmVisualsDeleted,
   createGeneration,
   finalizeGeneration,
   finishAttempt,
@@ -49,7 +50,7 @@ const input = {
   level: 'standard' as const,
   count: 2,
   credits: 2,
-  attempts: [{ slot: 0, expectedCount: 2, estCostUsd: 0.02 }],
+  attempts: [{ slot: 0, expectedCount: 2 }],
 };
 
 describe('createGeneration', () => {
@@ -59,7 +60,7 @@ describe('createGeneration', () => {
     expect(r).toEqual({ outcome: 'created', jobId: 'j1' });
     expect(calls[0]?.fn).toBe('create_generation');
     expect(calls[0]?.args).toMatchObject({
-      p_attempts: [{ slot: 0, expected_count: 2, est_cost_usd: 0.02 }],
+      p_attempts: [{ slot: 0, expected_count: 2 }],
       p_credits: 2,
     });
     expect(calls[0]?.args).not.toHaveProperty('p_page');
@@ -247,6 +248,7 @@ describe('lectures', () => {
       committed_usd: 1,
       balance_usd: null,
       balance_checked_at: null,
+      unconfirmed_usd: 0.1,
     };
     const [state] = await providerBudgetState(fake(ok([row])).svc);
     expect(state).toEqual({
@@ -257,6 +259,36 @@ describe('lectures', () => {
       committedUsd: 1,
       balanceUsd: null,
       balanceCheckedAt: null,
+      unconfirmedUsd: 0.1,
     });
+  });
+});
+
+describe('réserves du contrôleur', () => {
+  it('abandonGeneration : « collecting » quand un résultat est reçu', async () => {
+    const r = await abandonGeneration(
+      fake(ok([{ outcome: 'collecting', job_status: 'running', credits_released: 0 }])).svc,
+      'j',
+      'w',
+    );
+    expect(r).toEqual({ outcome: 'collecting', jobStatus: 'running', creditsReleased: 0 });
+  });
+  it('acceptFallback : « not_offered » sans clé', async () => {
+    const r = await acceptFallback(fake(ok([{ outcome: 'not_offered', ledger_key: null }])).svc, {
+      jobId: 'j',
+      workspaceId: 'w',
+      modelId: 'm',
+      credits: 3,
+      attempts: input.attempts,
+    });
+    expect(r).toEqual({ outcome: 'not_offered', ledgerKey: null });
+  });
+  it('ménage : durée de réservation transmise seulement si donnée, puis confirmation', async () => {
+    const a = fake(ok([]));
+    await claimExpiredVisuals(a.svc, 't', 10, 600);
+    expect(a.calls[0]?.args).toEqual({ p_now: 't', p_limit: 10, p_lease_s: 600 });
+    const b = fake(ok(2));
+    expect(await confirmVisualsDeleted(b.svc, ['v1', 'v2'])).toBe(2);
+    expect(b.calls[0]).toEqual({ fn: 'confirm_visuals_deleted', args: { p_ids: ['v1', 'v2'] } });
   });
 });
