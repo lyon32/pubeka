@@ -11,13 +11,24 @@ function pathsOf(renderPaths: unknown): string[] {
 export async function purgeExpiredVisuals(
   ctx: ServiceCtx,
   deps: GenerationDeps,
-): Promise<{ purged: number }> {
-  const expired = await deps.db.claimExpiredVisuals(ctx.now().toISOString());
+): Promise<{ purged: number; failed: number }> {
+  const now = ctx.now().toISOString();
+  const expired = await deps.db.claimExpiredVisuals(now);
+  const done: string[] = [];
+  let failed = 0;
   for (const v of expired) {
-    await deps.storage.removeVisuals([
-      ...(v.scenePath === null ? [] : [v.scenePath]),
-      ...pathsOf(v.renderPaths),
-    ]);
+    try {
+      // Un fichier déjà absent est un succès (reprise après un échec partiel).
+      await deps.storage.removeVisuals([
+        ...(v.scenePath === null ? [] : [v.scenePath]),
+        ...pathsOf(v.renderPaths),
+      ]);
+      done.push(v.visualId);
+    } catch {
+      // Pas de confirmation : la réservation expire et la base rend ce visuel à la prochaine passe.
+      failed += 1;
+    }
   }
-  return { purged: expired.length };
+  if (done.length > 0) await deps.db.confirmVisualsDeleted(done, now);
+  return { purged: done.length, failed };
 }

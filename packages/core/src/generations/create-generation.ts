@@ -6,7 +6,7 @@ import type { MemberCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { isVideoCapability, parseProviderParams } from './generation-config';
-import { creditsFor, estimateUsd, planAttempts } from './generation-common';
+import { creditsFor, planAttempts } from './generation-common';
 import { generationRequestSchema, type GenerationRequest } from './generation-schemas';
 import type { AttemptRef, GenerationDeps, ModelForGeneration } from './ports';
 
@@ -108,10 +108,7 @@ export async function createGeneration(
     level: request.level,
     count: request.count,
     credits,
-    attempts: plan.map((p) => ({
-      ...p,
-      estCostUsd: estimateUsd(model.level, p.expectedCount, durationS),
-    })),
+    attempts: plan,
     ...(request.page_id === undefined ? {} : { pageId: request.page_id }),
     ...(durationS === null ? {} : { durationS }),
   });

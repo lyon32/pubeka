@@ -14,6 +14,8 @@ export interface SweepReport {
   collect: AttemptRef[];
   madeAmbiguous: number;
   abandoned: number;
+  /** Résultat déjà reçu : l'abandon laisse la collecte finir. */
+  collecting: number;
   fallbacksOffered: number;
 }
 
@@ -30,6 +32,7 @@ export async function sweepStuck(ctx: ServiceCtx, deps: GenerationDeps): Promise
     collect: [],
     madeAmbiguous: 0,
     abandoned: 0,
+    collecting: 0,
     fallbacksOffered: 0,
   };
 
@@ -65,6 +68,7 @@ export async function sweepStuck(ctx: ServiceCtx, deps: GenerationDeps): Promise
     const job = await deps.db.getJob(g.jobId, g.workspaceId);
     const attempts = await deps.db.attemptsOfJob(g.jobId, g.workspaceId);
     const res = await deps.db.abandonGeneration(g.jobId, g.workspaceId, 'generation_abandoned');
+    if (res.outcome === 'collecting') report.collecting += 1;
     if (res.outcome !== 'abandoned') continue;
     report.abandoned += 1;
     for (const a of attempts) {

@@ -33,7 +33,13 @@ export class MemoryGenerationDb implements GenerationDb {
     GenerationJob & { key: string; ledgerKey: string; reserved: number; refunded: number }
   >();
   attempts: MemAttempt[] = [];
-  visuals: (VisualRow & { jobId: string; slot: number; ws: string; deleted: boolean })[] = [];
+  visuals: (VisualRow & {
+    jobId: string;
+    slot: number;
+    ws: string;
+    deleted: boolean;
+    leaseUntil: string | null;
+  })[] = [];
   balance = 1000;
   spentUsd: Record<string, number> = { fal: 0, higgsfield: 0 };
   budgetUsd = 15;
@@ -71,10 +77,16 @@ export class MemoryGenerationDb implements GenerationDb {
     ws: string,
     modelId: string,
     role: 'origin' | 'fallback',
-    drafts: readonly { slot: number; expectedCount: number; estCostUsd: number }[],
+    drafts: readonly { slot: number; expectedCount: number }[],
   ): void {
-    const provider = this.models.get(modelId)?.providerCode ?? 'fal';
+    const m = this.models.get(modelId);
+    const provider = m?.providerCode ?? 'fal';
+    const durationS = this.jobs.get(jobId)?.durationS ?? null;
     for (const d of drafts) {
+      // Estimation calculée par la base : coût du niveau × images (ou secondes).
+      const units =
+        m?.level.unit === 'second' ? d.expectedCount * (durationS ?? 0) : d.expectedCount;
+      const estCostUsd = Math.round((m?.level.costUsd ?? 0) * units * 1e6) / 1e6;
       this.attempts.push({
         id: this.id('a'),
         generationJobId: jobId,
@@ -87,7 +99,7 @@ export class MemoryGenerationDb implements GenerationDb {
         role,
         state: 'prepared',
         outcome: null,
-        estCostUsd: d.estCostUsd,
+        estCostUsd,
         costUsd: null,
         result: null,
         collectAttempts: 0,
@@ -96,7 +108,7 @@ export class MemoryGenerationDb implements GenerationDb {
         sentAt: null,
         resultAt: null,
         finishedAt: null,
-        est: d.estCostUsd,
+        est: estCostUsd,
       });
     }
   }
@@ -156,6 +168,7 @@ export class MemoryGenerationDb implements GenerationDb {
         committedUsd: this.committed(code),
         balanceUsd: this.balances[code]?.usd ?? null,
         balanceCheckedAt: this.balances[code]?.at ?? null,
+        unconfirmedUsd: 0,
       })),
     );
   }
@@ -169,7 +182,14 @@ export class MemoryGenerationDb implements GenerationDb {
     const model = this.models.get(input.modelId);
     if (model?.status !== 'active' || !model.capabilities.includes(input.capability))
       return Promise.resolve({ outcome: 'unavailable' as const, jobId: null });
-    const est = input.attempts.reduce((s, a) => s + a.estCostUsd, 0);
+    const est = input.attempts.reduce(
+      (s, a) =>
+        s +
+        a.expectedCount *
+          model.level.costUsd *
+          (model.level.unit === 'second' ? (input.durationS ?? 0) : 1),
+      0,
+    );
     if (!this.budgetOk(model.providerCode, est))
       return Promise.resolve({ outcome: 'budget' as const, jobId: null });
     if (this.balance < input.credits)
@@ -301,6 +321,7 @@ export class MemoryGenerationDb implements GenerationDb {
         filesExpireAt: v.filesExpireAt,
         filesDeleted: false,
         deleted: false,
+        leaseUntil: null,
         jobId: j.id,
         slot: v.slot,
         ws: j.workspaceId,
@@ -379,8 +400,14 @@ export class MemoryGenerationDb implements GenerationDb {
     const hasResult = this.attempts.some(
       (a) => a.generationJobId === jobId && ['result_received', 'done'].includes(a.state),
     );
-    if (!['queued', 'running'].includes(j.status) || hasResult)
+    if (!['queued', 'running'].includes(j.status))
       return Promise.resolve({ outcome: 'noop' as const, jobStatus: j.status, creditsReleased: 0 });
+    if (hasResult)
+      return Promise.resolve({
+        outcome: 'collecting' as const,
+        jobStatus: j.status,
+        creditsReleased: 0,
+      });
     for (const a of this.attempts.filter(
       (x) => x.generationJobId === jobId && OPEN.includes(x.state),
     )) {
@@ -415,7 +442,7 @@ export class MemoryGenerationDb implements GenerationDb {
     if (
       !this.budgetOk(
         model.providerCode,
-        input.attempts.reduce((s, a) => s + a.estCostUsd, 0),
+        input.attempts.reduce((s, a) => s + a.expectedCount * model.level.costUsd, 0),
       )
     )
       return Promise.resolve({ outcome: 'budget' as const, ledgerKey: null });
@@ -466,9 +493,6 @@ export class MemoryGenerationDb implements GenerationDb {
         .filter(
           (j) =>
             ['queued', 'running'].includes(j.status) &&
-            !this.attempts.some(
-              (a) => a.generationJobId === j.id && ['result_received', 'done'].includes(a.state),
-            ) &&
             new Date(now).getTime() - j.queuedAt.getTime() >
               (j.durationS === null ? imageMin : videoMin) * 60_000,
         )
@@ -501,11 +525,25 @@ export class MemoryGenerationDb implements GenerationDb {
         })),
     );
   }
+  confirmVisualsDeleted(ids: readonly string[]) {
+    let n = 0;
+    for (const v of this.visuals)
+      if (ids.includes(v.id) && !v.deleted && v.leaseUntil !== null) {
+        v.deleted = true;
+        n += 1;
+      }
+    return Promise.resolve(n);
+  }
   claimExpiredVisuals(now: string) {
     const out = this.visuals.filter(
-      (v) => !v.deleted && !v.usedInCampaign && v.filesExpireAt !== null && v.filesExpireAt <= now,
+      (v) =>
+        !v.deleted &&
+        !v.usedInCampaign &&
+        v.filesExpireAt !== null &&
+        v.filesExpireAt <= now &&
+        (v.leaseUntil === null || v.leaseUntil <= now),
     );
-    for (const v of out) v.deleted = true;
+    for (const v of out) v.leaseUntil = new Date(new Date(now).getTime() + 3_600_000).toISOString();
     return Promise.resolve(
       out.map((v) => ({
         visualId: v.id,

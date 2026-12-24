@@ -94,6 +94,7 @@ export interface GenerationDb {
   waitingGenerations: Bound<typeof dbCalls.waitingGenerations>;
   providerBudgetState: Bound<typeof dbCalls.providerBudgetState>;
   claimExpiredVisuals: Bound<typeof dbCalls.claimExpiredVisuals>;
+  confirmVisualsDeleted: Bound<typeof dbCalls.confirmVisualsDeleted>;
   /** Génération d'un espace, `null` si elle n'existe pas dans CET espace. */
   getJob(jobId: string, workspaceId: string): Promise<GenerationJob | null>;
   getModel(modelId: string, level: 'standard' | 'high'): Promise<ModelForGeneration | null>;
@@ -166,5 +167,6 @@ export function bindDbCalls(
     waitingGenerations: (...a) => dbCalls.waitingGenerations(svc, ...a),
     providerBudgetState: (...a) => dbCalls.providerBudgetState(svc, ...a),
     claimExpiredVisuals: (...a) => dbCalls.claimExpiredVisuals(svc, ...a),
+    confirmVisualsDeleted: (...a) => dbCalls.confirmVisualsDeleted(svc, ...a),
   };
 }

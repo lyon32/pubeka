@@ -67,13 +67,3 @@ export function planAttempts(
   }
   return out;
 }
-
-/** Estimation du coût fournisseur d'un envoi, en dollars (l'unité est l'image, ou la seconde en vidéo). */
-export function estimateUsd(
-  level: { unit: 'image' | 'second'; costUsd: number },
-  expectedCount: number,
-  durationS: number | null,
-): number {
-  const units = level.unit === 'image' ? expectedCount : expectedCount * (durationS ?? 0);
-  return Math.round(level.costUsd * units * 1_000_000) / 1_000_000;
-}

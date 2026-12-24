@@ -4,7 +4,7 @@ import type { MemberCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { checkModel } from './create-generation';
-import { creditsFor, estimateUsd, planAttempts } from './generation-common';
+import { creditsFor, planAttempts } from './generation-common';
 import { parseProviderParams } from './generation-config';
 import { offerReason } from './fallback-offer';
 import type { AttemptRef, GenerationDeps } from './ports';
@@ -61,13 +61,11 @@ export async function acceptFallback(
     workspaceId,
     modelId: model.id,
     credits,
-    attempts: planAttempts(job.count, params.imagesPerRequest).map((p) => ({
-      ...p,
-      estCostUsd: estimateUsd(model.level, p.expectedCount, job.durationS),
-    })),
+    attempts: planAttempts(job.count, params.imagesPerRequest),
   });
 
-  if (res.outcome === 'too_late') throw new AppError('conflict', { meta: { reason: 'too_late' } });
+  if (res.outcome === 'too_late' || res.outcome === 'not_offered')
+    throw new AppError('conflict', { meta: { reason: res.outcome } });
   if (res.outcome === 'insufficient')
     throw new AppError('insufficient_credits', { meta: { credits_needed: credits } });
   if (res.outcome === 'budget')

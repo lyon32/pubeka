@@ -309,6 +309,7 @@ describe('sweepStuck (reprise sans double effet, abandon)', () => {
     s.clock.advance({ minutes: 90 });
     const report = await sweepStuck(s.service, s.deps);
     expect(report.abandoned).toBe(0);
+    expect(report.collecting).toBe(1);
     expect(s.db.jobs.get(out.generationId)?.status).not.toBe('failed');
     expect(report.collect).toHaveLength(1);
     expect((await collectResult(s.service, s.deps, report.collect[0]!)).kind).toBe('delivered');
@@ -335,12 +336,32 @@ describe('purgeExpiredVisuals (TR-DON-02)', () => {
     if (first === undefined || second === undefined) throw new Error('visuels absents');
     second.usedInCampaign = true;
     s.clock.advance({ days: 6, hours: 23 });
-    expect(await purgeExpiredVisuals(s.service, s.deps)).toEqual({ purged: 0 });
+    expect(await purgeExpiredVisuals(s.service, s.deps)).toMatchObject({ purged: 0 });
     s.clock.advance({ hours: 2 });
-    expect(await purgeExpiredVisuals(s.service, s.deps)).toEqual({ purged: 1 });
+    expect(await purgeExpiredVisuals(s.service, s.deps)).toMatchObject({ purged: 1, failed: 0 });
     expect(s.storage.removed).toEqual([first.scenePath]);
     expect(s.storage.files.has(second.scenePath ?? '')).toBe(true);
-    expect(await purgeExpiredVisuals(s.service, s.deps)).toEqual({ purged: 0 });
+    expect(await purgeExpiredVisuals(s.service, s.deps)).toMatchObject({ purged: 0 });
+  });
+});
+
+describe('purgeExpiredVisuals · reprise après un échec (TR-DON-02)', () => {
+  it('suppression en échec : pas de confirmation, le visuel est repris après la réservation et effacé', async () => {
+    const s = setup();
+    const out = await create(s, { count: 1 });
+    await submitAll(s, out);
+    await deliverAndCollect(s, out.attempts[0]!);
+    s.clock.advance({ days: 8 });
+    s.storage.failRemove = true;
+    expect(await purgeExpiredVisuals(s.service, s.deps)).toEqual({ purged: 0, failed: 1 });
+    expect(s.db.visuals[0]?.deleted).toBe(false);
+    // Réservation encore valable : pas de double traitement.
+    expect(await purgeExpiredVisuals(s.service, s.deps)).toEqual({ purged: 0, failed: 0 });
+    s.storage.failRemove = false;
+    s.clock.advance({ hours: 2 });
+    expect(await purgeExpiredVisuals(s.service, s.deps)).toEqual({ purged: 1, failed: 0 });
+    expect(s.db.visuals[0]?.deleted).toBe(true);
+    expect(s.storage.files.size).toBe(0);
   });
 });
 

@@ -80,6 +80,7 @@ const stateRow = (code: string, over: Record<string, unknown> = {}) => ({
   committed_usd: 0,
   balance_usd: null,
   balance_checked_at: null,
+  unconfirmed_usd: 0,
   ...over,
 });
 const providerRows = [
