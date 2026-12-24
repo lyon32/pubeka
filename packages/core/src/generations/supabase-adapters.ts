@@ -14,7 +14,8 @@ import {
 
 /** Une ligne facultative : absente = `null`, erreur = traduite. */
 function maybe<R extends { data: unknown; error: unknown }>(res: R): R['data'] {
-  if (res.error !== null && res.error !== undefined) throw new AppError('internal_error', { cause: res.error });
+  if (res.error !== null && res.error !== undefined)
+    throw new AppError('internal_error', { cause: res.error });
   return res.data;
 }
 
@@ -30,7 +31,8 @@ const JOB_STATUSES: readonly JobStatus[] = [
 
 function jobStatus(value: string): JobStatus {
   const found = JOB_STATUSES.find((s) => s === value);
-  if (found === undefined) throw new AppError('internal_error', { cause: new Error(`statut ${value}`) });
+  if (found === undefined)
+    throw new AppError('internal_error', { cause: new Error(`statut ${value}`) });
   return found;
 }
 
@@ -38,7 +40,6 @@ function level(value: string): 'standard' | 'high' {
   if (value === 'standard' || value === 'high') return value;
   throw new AppError('internal_error', { cause: new Error(`niveau ${value}`) });
 }
-
 
 export function createGenerationDb(svc: ServiceClient): GenerationDb {
   return {
@@ -85,7 +86,9 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       const lvl = maybe(
         await svc
           .from('model_quality_levels')
-          .select('unit, cost_usd, credits, credits_by_duration, durations_allowed, provider_params')
+          .select(
+            'unit, cost_usd, credits, credits_by_duration, durations_allowed, provider_params',
+          )
           .eq('model_id', modelId)
           .eq('level', wantedLevel)
           .maybeSingle(),
@@ -143,7 +146,9 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       const rows = unwrap(
         await svc
           .from('visuals')
-          .select('id, kind, scene_path, chosen, used_in_campaign, files_expire_at, files_deleted_at, slot')
+          .select(
+            'id, kind, scene_path, chosen, used_in_campaign, files_expire_at, files_deleted_at, slot',
+          )
           .eq('workspace_id', workspaceId)
           .eq('generation_job_id', jobId)
           .order('slot'),
@@ -188,7 +193,9 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
   const requestPath = (ws: string, job: string): string => `generation-requests/${ws}/${job}.json`;
   return {
     async putVisual(path, bytes, contentType) {
-      const { error } = await svc.storage.from('visuals').upload(path, bytes, { contentType, upsert: true });
+      const { error } = await svc.storage
+        .from('visuals')
+        .upload(path, bytes, { contentType, upsert: true });
       if (error !== null) throw new AppError('internal_error', { cause: error });
     },
     async removeVisuals(paths) {

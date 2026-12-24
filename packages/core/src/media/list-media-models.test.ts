@@ -129,10 +129,7 @@ describe('listMediaModels (TR-MED-05, TR-MED-06, TR-MED-08)', () => {
     const svc = new FakeClient().reply(reply(providerRows));
     await listMediaModels(ctx(db, svc), {});
     expect(svc.calls.map((c) => c.target)).toEqual(['rpc:provider_budget_state']);
-    expect(svc.calls[0]?.ops).toContainEqual([
-      'args',
-      { p_now: expect.stringMatching(/^2026-10/) },
-    ]);
+    expect(JSON.stringify(svc.calls[0]?.ops)).toContain('2026-10-31T23:30:00.000Z');
   });
 
   it('TR-MED-08 le budget tient dépensé + engagé : 10 $ dépensés et 5 $ engagés = atteint', async () => {

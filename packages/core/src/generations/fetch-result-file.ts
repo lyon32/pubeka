@@ -21,15 +21,22 @@ function startsWith(bytes: Uint8Array, at: number, signature: readonly number[])
 }
 
 /** Type par les premiers octets : PNG, JPEG, WebP, MP4. Autre chose : `null`. */
-export function sniffFile(bytes: Uint8Array): Pick<DownloadedFile, 'contentType' | 'ext' | 'kind'> | null {
+export function sniffFile(
+  bytes: Uint8Array,
+): Pick<DownloadedFile, 'contentType' | 'ext' | 'kind'> | null {
   if (startsWith(bytes, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
     return { contentType: 'image/png', ext: 'png', kind: 'image' };
   }
-  if (startsWith(bytes, 0, [0xff, 0xd8, 0xff])) return { contentType: 'image/jpeg', ext: 'jpg', kind: 'image' };
-  if (startsWith(bytes, 0, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, 8, [0x57, 0x45, 0x42, 0x50])) {
+  if (startsWith(bytes, 0, [0xff, 0xd8, 0xff]))
+    return { contentType: 'image/jpeg', ext: 'jpg', kind: 'image' };
+  if (
+    startsWith(bytes, 0, [0x52, 0x49, 0x46, 0x46]) &&
+    startsWith(bytes, 8, [0x57, 0x45, 0x42, 0x50])
+  ) {
     return { contentType: 'image/webp', ext: 'webp', kind: 'image' };
   }
-  if (startsWith(bytes, 4, [0x66, 0x74, 0x79, 0x70])) return { contentType: 'video/mp4', ext: 'mp4', kind: 'video' };
+  if (startsWith(bytes, 4, [0x66, 0x74, 0x79, 0x70]))
+    return { contentType: 'video/mp4', ext: 'mp4', kind: 'video' };
   return null;
 }
 
@@ -44,7 +51,8 @@ export function createFileFetcher(
       return { ok: false, reason: 'invalid_url' };
     }
     if (url.protocol !== 'https:') return { ok: false, reason: 'not_https' };
-    if (!hostAllowed(policy.provider, url.hostname)) return { ok: false, reason: 'host_not_allowed' };
+    if (!hostAllowed(policy.provider, url.hostname))
+      return { ok: false, reason: 'host_not_allowed' };
 
     const limit = policy.kind === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
     try {

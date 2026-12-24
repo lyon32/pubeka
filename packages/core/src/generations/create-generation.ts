@@ -58,7 +58,10 @@ export async function createGeneration(
   const request: GenerationRequest = parsed.data;
   const workspaceId = ctx.workspace.id;
 
-  const states = toProviderStates(await deps.db.providerBudgetState(ctx.now().toISOString()), ctx.now());
+  const states = toProviderStates(
+    await deps.db.providerBudgetState(ctx.now().toISOString()),
+    ctx.now(),
+  );
   const model = checkModel(
     await deps.db.getModel(request.model_id, request.level),
     request.capability,
@@ -73,7 +76,7 @@ export async function createGeneration(
   if (video !== (model.level.unit === 'second')) throw unavailable('capability_unit_mismatch');
   if (video) {
     const allowed = model.level.durationsAllowed;
-    if (durationS === null || allowed === null || !allowed.includes(durationS)) {
+    if (durationS === null || !allowed?.includes(durationS)) {
       throw new AppError('validation_failed', { meta: { reason: 'duration_not_allowed' } });
     }
   } else if (durationS !== null) {
@@ -105,7 +108,10 @@ export async function createGeneration(
     level: request.level,
     count: request.count,
     credits,
-    attempts: plan.map((p) => ({ ...p, estCostUsd: estimateUsd(model.level, p.expectedCount, durationS) })),
+    attempts: plan.map((p) => ({
+      ...p,
+      estCostUsd: estimateUsd(model.level, p.expectedCount, durationS),
+    })),
     ...(request.page_id === undefined ? {} : { pageId: request.page_id }),
     ...(durationS === null ? {} : { durationS }),
   });

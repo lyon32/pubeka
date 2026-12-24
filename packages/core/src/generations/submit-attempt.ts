@@ -36,13 +36,16 @@ export async function submitAttempt(
   const model = await deps.db.getModel(attempt.modelId, job.level);
 
   // EC-CRED-10 : avant l'envoi, un modèle retiré ou un fournisseur en panne n'envoie rien.
-  const states = toProviderStates(await deps.db.providerBudgetState(ctx.now().toISOString()), ctx.now());
+  const states = toProviderStates(
+    await deps.db.providerBudgetState(ctx.now().toISOString()),
+    ctx.now(),
+  );
   const down =
-    model?.status !== 'active' ||
-    providerUnavailableReason(states[model.providerCode]) === 'down';
+    model?.status !== 'active' || providerUnavailableReason(states[model.providerCode]) === 'down';
   if (down) {
     const rule = await deps.db.routingRule(job.capability);
-    const hasFallback = rule?.active === true && rule.fallbackModelId !== null && !job.fallbackAccepted;
+    const hasFallback =
+      rule?.active === true && rule.fallbackModelId !== null && !job.fallbackAccepted;
     if (hasFallback) {
       await deps.db.offerFallback(ref.jobId);
       return { kind: 'unavailable', fallback: true };
@@ -76,10 +79,18 @@ export async function submitAttempt(
   } catch {
     return reject();
   }
-  const input: Record<string, unknown> = { ...params.body, [params.promptField]: buildPrompt(request.data) };
-  if (params.referenceField !== undefined && refUrls.length > 0) input[params.referenceField] = refUrls;
+  const input: Record<string, unknown> = {
+    ...params.body,
+    [params.promptField]: buildPrompt(request.data),
+  };
+  if (params.referenceField !== undefined && refUrls.length > 0)
+    input[params.referenceField] = refUrls;
   if (params.imageCountField !== undefined) input[params.imageCountField] = attempt.expectedCount;
-  if (params.durationField !== undefined && isVideoCapability(job.capability) && job.durationS !== null) {
+  if (
+    params.durationField !== undefined &&
+    isVideoCapability(job.capability) &&
+    job.durationS !== null
+  ) {
     input[params.durationField] = job.durationS;
   }
 

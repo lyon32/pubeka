@@ -17,7 +17,11 @@ function started(): AppError {
 }
 
 /** Lève `conflict` si une tentative n'est pas prouvée « pas commencée » chez le fournisseur. */
-async function assertNotStarted(deps: GenerationDeps, job: GenerationJob, attempts: readonly AttemptRow[]): Promise<void> {
+async function assertNotStarted(
+  deps: GenerationDeps,
+  job: GenerationJob,
+  attempts: readonly AttemptRow[],
+): Promise<void> {
   for (const a of attempts) {
     if (['sending', 'ambiguous', 'result_received', 'done'].includes(a.state)) throw started();
     if (a.state !== 'sent' || a.requestId === null) continue;
@@ -59,5 +63,8 @@ export async function cancelGeneration(
     }
   }
   await deps.storage.removeRequest(workspaceId, jobId);
-  return { outcome: res.outcome === 'noop' ? 'noop' : 'canceled', creditsReleased: res.creditsReleased };
+  return {
+    outcome: res.outcome === 'noop' ? 'noop' : 'canceled',
+    creditsReleased: res.creditsReleased,
+  };
 }

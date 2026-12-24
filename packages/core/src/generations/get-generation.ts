@@ -29,17 +29,27 @@ export interface GenerationView {
 
 export const SIGNED_URL_TTL_S = 15 * 60;
 
-export async function getGeneration(ctx: MemberCtx, deps: GenerationDeps, jobId: string): Promise<GenerationView> {
+export async function getGeneration(
+  ctx: MemberCtx,
+  deps: GenerationDeps,
+  jobId: string,
+): Promise<GenerationView> {
   const workspaceId = ctx.workspace.id;
   const job = await deps.db.getJob(jobId, workspaceId);
   if (job === null) throw new AppError('not_found');
 
   const rule = await deps.db.routingRule(job.capability);
-  const states = toProviderStates(await deps.db.providerBudgetState(ctx.now().toISOString()), ctx.now());
+  const states = toProviderStates(
+    await deps.db.providerBudgetState(ctx.now().toISOString()),
+    ctx.now(),
+  );
   const origin = await deps.db.getModel(job.modelId, job.level);
   let fallbackOffer: GenerationView['fallback_offer'] = null;
-  if (offerReason(job, origin, rule, states, ctx.now()) !== null && rule?.fallbackModelId != null) {
-    const fb = await deps.db.getModel(rule.fallbackModelId, job.level);
+  if (
+    offerReason(job, origin, rule, states, ctx.now()) !== null &&
+    (rule?.fallbackModelId ?? null) !== null
+  ) {
+    const fb = await deps.db.getModel(rule?.fallbackModelId ?? '', job.level);
     const credits = fb === null ? null : creditsFor(fb.level, job.count, job.durationS);
     if (fb?.status === 'active' && credits !== null) {
       fallbackOffer = { model_id: fb.id, display_name: fb.displayName, credits };
@@ -54,7 +64,10 @@ export async function getGeneration(ctx: MemberCtx, deps: GenerationDeps, jobId:
       id: v.id,
       kind: v.kind,
       status: ready ? 'ready' : 'expired',
-      formats: ready && v.scenePath !== null ? { scene: await deps.storage.signVisual(v.scenePath, SIGNED_URL_TTL_S) } : {},
+      formats:
+        ready && v.scenePath !== null
+          ? { scene: await deps.storage.signVisual(v.scenePath, SIGNED_URL_TTL_S) }
+          : {},
       chosen: v.chosen,
       used_in_campaign: v.usedInCampaign,
       files_expire_at: v.filesExpireAt,

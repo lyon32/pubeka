@@ -142,10 +142,9 @@ export interface GenerationDeps {
 }
 
 /** Branche les fonctions de `@pubeka/db` sur un client service. Les lectures de tables sont dans `db-reads.ts`. */
-export function bindDbCalls(svc: ServiceClient): Omit<
-  GenerationDb,
-  'getJob' | 'getModel' | 'routingRule' | 'visualsOfJob' | 'creditsRefunded'
-> {
+export function bindDbCalls(
+  svc: ServiceClient,
+): Omit<GenerationDb, 'getJob' | 'getModel' | 'routingRule' | 'visualsOfJob' | 'creditsRefunded'> {
   return {
     createGeneration: (...a) => dbCalls.createGeneration(svc, ...a),
     claimAttempt: (...a) => dbCalls.claimAttempt(svc, ...a),

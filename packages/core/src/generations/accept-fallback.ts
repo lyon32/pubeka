@@ -28,11 +28,17 @@ export async function acceptFallback(
   const job = await deps.db.getJob(jobId, workspaceId);
   if (job === null) throw new AppError('not_found');
   const rule = await deps.db.routingRule(job.capability);
-  if (rule?.fallbackModelId == null) throw new AppError('conflict', { meta: { reason: 'no_fallback' } });
+  const fallbackId = rule?.fallbackModelId ?? null;
+  if (rule === null || fallbackId === null) {
+    throw new AppError('conflict', { meta: { reason: 'no_fallback' } });
+  }
 
-  const states = toProviderStates(await deps.db.providerBudgetState(ctx.now().toISOString()), ctx.now());
+  const states = toProviderStates(
+    await deps.db.providerBudgetState(ctx.now().toISOString()),
+    ctx.now(),
+  );
   const origin = await deps.db.getModel(job.modelId, job.level);
-  const model = checkModel(await deps.db.getModel(rule.fallbackModelId, job.level), job.capability, states, {
+  const model = checkModel(await deps.db.getModel(fallbackId, job.level), job.capability, states, {
     ignoreBudget: true,
   });
   const params = parseProviderParams(model.level.providerParams);
@@ -62,10 +68,14 @@ export async function acceptFallback(
   });
 
   if (res.outcome === 'too_late') throw new AppError('conflict', { meta: { reason: 'too_late' } });
-  if (res.outcome === 'insufficient') throw new AppError('insufficient_credits', { meta: { credits_needed: credits } });
-  if (res.outcome === 'budget') throw new AppError('provider_unavailable', { meta: { reason: 'budget_reached' } });
-  if (res.outcome === 'unavailable') throw new AppError('provider_unavailable', { meta: { reason: 'not_active' } });
-  if (res.outcome === 'already_accepted') return { generationId: jobId, alreadyAccepted: true, attempts: [] };
+  if (res.outcome === 'insufficient')
+    throw new AppError('insufficient_credits', { meta: { credits_needed: credits } });
+  if (res.outcome === 'budget')
+    throw new AppError('provider_unavailable', { meta: { reason: 'budget_reached' } });
+  if (res.outcome === 'unavailable')
+    throw new AppError('provider_unavailable', { meta: { reason: 'not_active' } });
+  if (res.outcome === 'already_accepted')
+    return { generationId: jobId, alreadyAccepted: true, attempts: [] };
 
   // Après la transaction : annulation au mieux de l'origine chez le fournisseur ; jamais pour une tentative non envoyée.
   const originClient = origin === null ? undefined : deps.clients[origin.providerCode];

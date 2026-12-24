@@ -16,7 +16,9 @@ export async function loadAttempt(db: GenerationDb, ref: AttemptRef): Promise<At
 const resultSchema = z.union([
   z.object({
     kind: z.literal('succeeded'),
-    files: z.array(z.object({ url: z.url({ protocol: /^https$/ }), contentType: z.string().nullable() })),
+    files: z.array(
+      z.object({ url: z.url({ protocol: /^https$/ }), contentType: z.string().nullable() }),
+    ),
   }),
   z.object({ kind: z.literal('failed') }),
   z.object({ kind: z.literal('nsfw') }),
@@ -40,7 +42,11 @@ export function resultFromJson(value: unknown): MediaResult | null {
 
 /** Crédits d'une génération : la grille du niveau × le nombre de visuels, jamais un montant reçu du client. */
 export function creditsFor(
-  level: { unit: 'image' | 'second'; credits: number; creditsByDuration: Readonly<Record<string, number>> | null },
+  level: {
+    unit: 'image' | 'second';
+    credits: number;
+    creditsByDuration: Readonly<Record<string, number>> | null;
+  },
   count: number,
   durationS: number | null,
 ): number | null {
@@ -51,7 +57,10 @@ export function creditsFor(
 }
 
 /** Découpe `count` visuels en envois de `perRequest` images au plus : slots 0, k, 2k… (EC-CRED-03). */
-export function planAttempts(count: number, perRequest: number): { slot: number; expectedCount: number }[] {
+export function planAttempts(
+  count: number,
+  perRequest: number,
+): { slot: number; expectedCount: number }[] {
   const out: { slot: number; expectedCount: number }[] = [];
   for (let slot = 0; slot < count; slot += perRequest) {
     out.push({ slot, expectedCount: Math.min(perRequest, count - slot) });

@@ -22,7 +22,11 @@ export const BALANCE_MAX_AGE_MS = 6 * 3_600_000;
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
-export const VIDEO_CAPABILITIES = ['c5_image_to_video', 'c6_text_to_video', 'c7_reference_to_video'];
+export const VIDEO_CAPABILITIES = [
+  'c5_image_to_video',
+  'c6_text_to_video',
+  'c7_reference_to_video',
+];
 
 export function isVideoCapability(capability: string): boolean {
   return VIDEO_CAPABILITIES.includes(capability);
@@ -59,7 +63,8 @@ export const providerParamsSchema = z
       ctx.addIssue({ code: 'custom', message: 'noms de champs en double' });
     }
     for (const field of own) {
-      if (field in p.body) ctx.addIssue({ code: 'custom', message: `champ ${field} aussi dans body` });
+      if (field in p.body)
+        ctx.addIssue({ code: 'custom', message: `champ ${field} aussi dans body` });
     }
     if (p.imagesPerRequest > 1 && p.imageCountField === undefined) {
       ctx.addIssue({ code: 'custom', message: 'imagesPerRequest > 1 demande imageCountField' });

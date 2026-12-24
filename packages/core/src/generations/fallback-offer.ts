@@ -1,5 +1,10 @@
 // Bascule PROPOSÉE (jamais imposée) : attente > max_wait_seconds, panne, solde bas ou budget atteint (TR-MED-08).
-import { providerUnavailableReason, shouldOfferFallback, type ProviderCode, type ProviderState } from '@pubeka/media';
+import {
+  providerUnavailableReason,
+  shouldOfferFallback,
+  type ProviderCode,
+  type ProviderState,
+} from '@pubeka/media';
 import type { GenerationJob, ModelForGeneration, RoutingInfo } from './ports';
 
 export type OfferReason = 'waiting' | 'down' | 'balance_low' | 'budget_reached';

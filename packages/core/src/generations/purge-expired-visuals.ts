@@ -8,10 +8,16 @@ function pathsOf(renderPaths: unknown): string[] {
   return Object.values(renderPaths).filter((v): v is string => typeof v === 'string');
 }
 
-export async function purgeExpiredVisuals(ctx: ServiceCtx, deps: GenerationDeps): Promise<{ purged: number }> {
+export async function purgeExpiredVisuals(
+  ctx: ServiceCtx,
+  deps: GenerationDeps,
+): Promise<{ purged: number }> {
   const expired = await deps.db.claimExpiredVisuals(ctx.now().toISOString());
   for (const v of expired) {
-    await deps.storage.removeVisuals([...(v.scenePath === null ? [] : [v.scenePath]), ...pathsOf(v.renderPaths)]);
+    await deps.storage.removeVisuals([
+      ...(v.scenePath === null ? [] : [v.scenePath]),
+      ...pathsOf(v.renderPaths),
+    ]);
   }
   return { purged: expired.length };
 }

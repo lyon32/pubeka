@@ -1,0 +1,667 @@
+// Base, stockage et fournisseur EN MÉMOIRE pour les tests de `generations`. La base rejoue l'ARITHMÉTIQUE des fonctions SQL de la
+// migration 0025 (réservation, libération, consommation, budget) ; les verrous, la RLS et la vraie concurrence sont prouvés
+// par les tests PGlite (`supabase/tests/generations.test.mjs`), pas ici.
+import { AppError } from '@pubeka/contracts';
+import type { AttemptRow, Json } from '@pubeka/db';
+import { fixedClock, FakeMediaProvider, type FixedClock } from '@pubeka/testing';
+import type { MemberCtx, ServiceCtx } from '../context';
+import type {
+  FileFetcher,
+  GenerationDb,
+  GenerationDeps,
+  GenerationJob,
+  GenerationStorage,
+  ModelForGeneration,
+  RoutingInfo,
+  VisualRow,
+} from './ports';
+import type { GenerationRequest } from './generation-schemas';
+
+export const WS = '11111111-1111-4111-8111-111111111111';
+export const OTHER_WS = '22222222-2222-4222-8222-222222222222';
+export const USER = '33333333-3333-4333-8333-333333333333';
+
+const OPEN = ['prepared', 'sending', 'sent', 'result_received', 'ambiguous'];
+
+interface MemAttempt extends AttemptRow {
+  est: number;
+}
+
+export class MemoryGenerationDb implements GenerationDb {
+  jobs = new Map<
+    string,
+    GenerationJob & { key: string; ledgerKey: string; reserved: number; refunded: number }
+  >();
+  attempts: MemAttempt[] = [];
+  visuals: (VisualRow & { jobId: string; slot: number; ws: string; deleted: boolean })[] = [];
+  balance = 1000;
+  spentUsd: Record<string, number> = { fal: 0, higgsfield: 0 };
+  budgetUsd = 15;
+  balances: Record<string, { usd: number; at: string } | null> = { fal: null, higgsfield: null };
+  providerStatus: Record<string, 'active' | 'paused'> = {
+    fal: 'active',
+    higgsfield: 'active',
+    byteplus: 'paused',
+  };
+  models = new Map<string, ModelForGeneration>();
+  rules = new Map<string, RoutingInfo>();
+  consumed = 0;
+  costByJob = new Map<string, number>();
+  private seq = 0;
+
+  constructor(private readonly now: () => Date) {}
+
+  private id(prefix: string): string {
+    this.seq += 1;
+    return `${prefix}0000000-0000-4000-8000-${String(this.seq).padStart(12, '0')}`;
+  }
+  private ts(): string {
+    return this.now().toISOString();
+  }
+  private committed(provider: string): number {
+    return this.attempts
+      .filter((a) => a.providerCode === provider && a.finishedAt === null)
+      .reduce((s, a) => s + a.est, 0);
+  }
+  private budgetOk(provider: string, extra: number): boolean {
+    return (this.spentUsd[provider] ?? 0) + this.committed(provider) + extra <= this.budgetUsd;
+  }
+  private addAttempts(
+    jobId: string,
+    ws: string,
+    modelId: string,
+    role: 'origin' | 'fallback',
+    drafts: readonly { slot: number; expectedCount: number; estCostUsd: number }[],
+  ): void {
+    const provider = this.models.get(modelId)?.providerCode ?? 'fal';
+    for (const d of drafts) {
+      this.attempts.push({
+        id: this.id('a'),
+        generationJobId: jobId,
+        workspaceId: ws,
+        providerCode: provider,
+        requestId: null,
+        modelId,
+        slot: d.slot,
+        expectedCount: d.expectedCount,
+        role,
+        state: 'prepared',
+        outcome: null,
+        estCostUsd: d.estCostUsd,
+        costUsd: null,
+        result: null,
+        collectAttempts: 0,
+        createdAt: this.ts(),
+        sendingAt: null,
+        sentAt: null,
+        resultAt: null,
+        finishedAt: null,
+        est: d.estCostUsd,
+      });
+    }
+  }
+  private release(job: { reserved: number; refunded: number }, amount: number): void {
+    const give = Math.min(amount, job.reserved - job.refunded);
+    this.balance += give;
+    job.refunded += give;
+  }
+  private att(id: string): MemAttempt {
+    const a = this.attempts.find((x) => x.id === id);
+    if (a === undefined) throw new AppError('not_found');
+    return a;
+  }
+  private job(id: string) {
+    const j = this.jobs.get(id);
+    if (j === undefined) throw new AppError('not_found');
+    return j;
+  }
+
+  // --- lectures ---
+  getJob(jobId: string, ws: string) {
+    const j = this.jobs.get(jobId);
+    return Promise.resolve(j?.workspaceId === ws ? j : null);
+  }
+  getModel(modelId: string) {
+    return Promise.resolve(this.models.get(modelId) ?? null);
+  }
+  routingRule(capability: string) {
+    return Promise.resolve(this.rules.get(capability) ?? null);
+  }
+  visualsOfJob(jobId: string, ws: string) {
+    return Promise.resolve(
+      this.visuals
+        .filter((v) => v.jobId === jobId && v.ws === ws)
+        .map((v) => ({ ...v, filesDeleted: v.deleted })),
+    );
+  }
+  creditsRefunded(jobId: string, ws: string) {
+    const j = this.jobs.get(jobId);
+    return Promise.resolve(j?.workspaceId === ws ? j.refunded : 0);
+  }
+  attemptsOfJob(jobId: string, ws: string) {
+    return Promise.resolve(
+      this.attempts
+        .filter((a) => a.generationJobId === jobId && a.workspaceId === ws)
+        .map((a) => ({ ...a }))
+        .sort((x, y) => x.slot - y.slot),
+    );
+  }
+  providerBudgetState() {
+    return Promise.resolve(
+      Object.keys(this.providerStatus).map((code) => ({
+        providerCode: code,
+        status: this.providerStatus[code] ?? 'active',
+        monthlyBudgetUsd: this.budgetUsd,
+        spentUsd: this.spentUsd[code] ?? 0,
+        committedUsd: this.committed(code),
+        balanceUsd: this.balances[code]?.usd ?? null,
+        balanceCheckedAt: this.balances[code]?.at ?? null,
+      })),
+    );
+  }
+
+  // --- écritures atomiques ---
+  createGeneration(input: Parameters<GenerationDb['createGeneration']>[0]) {
+    const known = [...this.jobs.values()].find(
+      (j) => j.workspaceId === input.workspaceId && j.key === input.idempotencyKey,
+    );
+    if (known) return Promise.resolve({ outcome: 'existing' as const, jobId: known.id });
+    const model = this.models.get(input.modelId);
+    if (model?.status !== 'active' || !model.capabilities.includes(input.capability))
+      return Promise.resolve({ outcome: 'unavailable' as const, jobId: null });
+    const est = input.attempts.reduce((s, a) => s + a.estCostUsd, 0);
+    if (!this.budgetOk(model.providerCode, est))
+      return Promise.resolve({ outcome: 'budget' as const, jobId: null });
+    if (this.balance < input.credits)
+      return Promise.resolve({ outcome: 'insufficient' as const, jobId: null });
+    const id = this.id('j');
+    this.balance -= input.credits;
+    this.jobs.set(id, {
+      id,
+      workspaceId: input.workspaceId,
+      pageId: input.pageId ?? null,
+      capability: input.capability,
+      modelId: input.modelId,
+      level: input.level,
+      durationS: input.durationS ?? null,
+      count: input.count,
+      creditsReserved: input.credits,
+      status: 'queued',
+      queuedAt: this.now(),
+      startedAt: null,
+      fallbackOffered: false,
+      fallbackAccepted: false,
+      error: null,
+      key: input.idempotencyKey,
+      ledgerKey: id,
+      reserved: input.credits,
+      refunded: 0,
+    });
+    this.addAttempts(id, input.workspaceId, input.modelId, 'origin', input.attempts);
+    return Promise.resolve({ outcome: 'created' as const, jobId: id });
+  }
+  claimAttempt(id: string) {
+    const a = this.att(id);
+    const j = this.job(a.generationJobId);
+    if (a.state !== 'prepared' || !['queued', 'running'].includes(j.status))
+      return Promise.resolve(false);
+    a.state = 'sending';
+    a.sendingAt = this.ts();
+    return Promise.resolve(true);
+  }
+  markAttemptSent(id: string, requestId: string) {
+    const a = this.att(id);
+    if (
+      this.attempts.some(
+        (x) => x.id !== id && x.providerCode === a.providerCode && x.requestId === requestId,
+      )
+    )
+      throw new AppError('conflict');
+    if (a.requestId === requestId) return Promise.resolve('noop' as const);
+    const wasAmbiguous = a.state === 'ambiguous';
+    if (!['sending', 'ambiguous'].includes(a.state)) return Promise.resolve('noop' as const);
+    a.requestId = requestId;
+    a.state = 'sent';
+    a.sentAt = this.ts();
+    return Promise.resolve(wasAmbiguous ? ('attached' as const) : ('sent' as const));
+  }
+  markAttemptAmbiguous(id: string) {
+    const a = this.att(id);
+    if (a.state !== 'sending') return Promise.resolve(false);
+    a.state = 'ambiguous';
+    return Promise.resolve(true);
+  }
+  markAttemptRejected(id: string) {
+    const a = this.att(id);
+    if (a.state !== 'sending') return Promise.resolve(false);
+    a.state = 'rejected';
+    a.finishedAt = this.ts();
+    return Promise.resolve(true);
+  }
+  markGenerationRunning(id: string) {
+    const a = this.att(id);
+    const j = this.job(a.generationJobId);
+    if (a.state === 'superseded' || j.status !== 'queued') return Promise.resolve(false);
+    j.status = 'running';
+    j.startedAt = this.now();
+    return Promise.resolve(true);
+  }
+  storeAttemptResult(id: string, result: Json) {
+    const a = this.att(id);
+    if (['superseded', 'canceled'].includes(a.state)) return Promise.resolve('ignored' as const);
+    if (a.state === 'result_received' || a.state === 'done')
+      return Promise.resolve('noop' as const);
+    if (!['sent', 'sending', 'ambiguous'].includes(a.state))
+      return Promise.resolve('ignored' as const);
+    a.state = 'result_received';
+    a.result = result;
+    a.resultAt = this.ts();
+    return Promise.resolve('stored' as const);
+  }
+  finishAttempt(
+    id: string,
+    outcome: 'delivered' | 'failed' | 'nsfw',
+    cost: number,
+    visuals: Parameters<GenerationDb['finishAttempt']>[3] = [],
+  ) {
+    const a = this.att(id);
+    const j = this.job(a.generationJobId);
+    const remaining = () =>
+      this.attempts.filter((x) => x.generationJobId === j.id && OPEN.includes(x.state)).length;
+    const delivered = () => this.visuals.filter((v) => v.jobId === j.id).length;
+    if (a.state === 'done')
+      return Promise.resolve({
+        outcome: 'noop' as const,
+        remaining: remaining(),
+        delivered: delivered(),
+      });
+    const ignored = ['superseded', 'canceled'].includes(a.state);
+    if (a.costUsd === null) {
+      a.costUsd = cost;
+      a.finishedAt = a.finishedAt ?? this.ts();
+      this.spentUsd[a.providerCode] = (this.spentUsd[a.providerCode] ?? 0) + cost;
+      this.costByJob.set(j.id, (this.costByJob.get(j.id) ?? 0) + cost);
+    }
+    if (ignored)
+      return Promise.resolve({
+        outcome: 'ignored' as const,
+        remaining: remaining(),
+        delivered: delivered(),
+      });
+    a.state = 'done';
+    a.outcome = outcome;
+    for (const v of visuals) {
+      if (this.visuals.some((x) => x.jobId === j.id && x.slot === v.slot)) continue;
+      this.visuals.push({
+        id: this.id('v'),
+        kind: v.kind,
+        scenePath: v.scenePath,
+        chosen: false,
+        usedInCampaign: false,
+        filesExpireAt: v.filesExpireAt,
+        filesDeleted: false,
+        deleted: false,
+        jobId: j.id,
+        slot: v.slot,
+        ws: j.workspaceId,
+      });
+    }
+    return Promise.resolve({
+      outcome: 'done' as const,
+      remaining: remaining(),
+      delivered: delivered(),
+    });
+  }
+  recordCollectTry(id: string) {
+    const a = this.att(id);
+    a.collectAttempts += 1;
+    return Promise.resolve(a.collectAttempts);
+  }
+  finalizeGeneration(jobId: string, error?: string) {
+    const j = this.job(jobId);
+    if (!['queued', 'running'].includes(j.status))
+      return Promise.resolve({ outcome: 'noop' as const, jobStatus: j.status, creditsReleased: 0 });
+    if (this.attempts.some((a) => a.generationJobId === jobId && OPEN.includes(a.state)))
+      return Promise.resolve({
+        outcome: 'pending' as const,
+        jobStatus: j.status,
+        creditsReleased: 0,
+      });
+    const delivered = this.visuals.filter((v) => v.jobId === jobId).length;
+    const before = j.refunded;
+    if (delivered === 0) {
+      const nsfw = this.attempts.some((a) => a.generationJobId === jobId && a.outcome === 'nsfw');
+      j.status = nsfw ? 'nsfw' : 'failed';
+      this.release(j, j.reserved);
+    } else if (delivered < j.count) {
+      j.status = 'partial';
+      this.release(j, Math.round((j.reserved / j.count) * (j.count - delivered)));
+      this.consumed += j.reserved - j.refunded;
+    } else {
+      j.status = 'completed';
+      this.consumed += j.reserved;
+    }
+    if (error !== undefined && delivered < j.count) j.error = error;
+    return Promise.resolve({
+      outcome: 'finalized' as const,
+      jobStatus: j.status,
+      creditsReleased: j.refunded - before,
+    });
+  }
+  cancelGeneration(jobId: string, ws: string) {
+    const j = this.jobs.get(jobId);
+    if (j?.workspaceId !== ws) throw new AppError('not_found');
+    if (j.status === 'canceled')
+      return Promise.resolve({ outcome: 'noop' as const, creditsReleased: 0 });
+    if (
+      j.status !== 'queued' ||
+      this.attempts.some(
+        (a) =>
+          a.generationJobId === jobId &&
+          ['sending', 'result_received', 'done', 'ambiguous'].includes(a.state),
+      )
+    )
+      return Promise.resolve({ outcome: 'conflict' as const, creditsReleased: 0 });
+    for (const a of this.attempts.filter(
+      (x) => x.generationJobId === jobId && OPEN.includes(x.state),
+    )) {
+      a.state = 'canceled';
+      a.finishedAt = a.finishedAt ?? this.ts();
+    }
+    j.status = 'canceled';
+    const before = j.refunded;
+    this.release(j, j.reserved);
+    return Promise.resolve({ outcome: 'canceled' as const, creditsReleased: j.refunded - before });
+  }
+  abandonGeneration(jobId: string, ws: string, error?: string) {
+    const j = this.jobs.get(jobId);
+    if (j?.workspaceId !== ws) throw new AppError('not_found');
+    const hasResult = this.attempts.some(
+      (a) => a.generationJobId === jobId && ['result_received', 'done'].includes(a.state),
+    );
+    if (!['queued', 'running'].includes(j.status) || hasResult)
+      return Promise.resolve({ outcome: 'noop' as const, jobStatus: j.status, creditsReleased: 0 });
+    for (const a of this.attempts.filter(
+      (x) => x.generationJobId === jobId && OPEN.includes(x.state),
+    )) {
+      a.state = 'canceled';
+      a.finishedAt = a.finishedAt ?? this.ts();
+    }
+    j.status = 'failed';
+    j.error = error ?? 'generation_abandoned';
+    const before = j.refunded;
+    this.release(j, j.reserved);
+    return Promise.resolve({
+      outcome: 'abandoned' as const,
+      jobStatus: j.status,
+      creditsReleased: j.refunded - before,
+    });
+  }
+  acceptFallback(input: Parameters<GenerationDb['acceptFallback']>[0]) {
+    const j = this.jobs.get(input.jobId);
+    if (j?.workspaceId !== input.workspaceId) throw new AppError('not_found');
+    if (j.fallbackAccepted)
+      return Promise.resolve({ outcome: 'already_accepted' as const, ledgerKey: j.ledgerKey });
+    if (
+      !['queued', 'running'].includes(j.status) ||
+      this.attempts.some(
+        (a) => a.generationJobId === j.id && ['result_received', 'done'].includes(a.state),
+      )
+    )
+      return Promise.resolve({ outcome: 'too_late' as const, ledgerKey: null });
+    const model = this.models.get(input.modelId);
+    if (model?.status !== 'active')
+      return Promise.resolve({ outcome: 'unavailable' as const, ledgerKey: null });
+    if (
+      !this.budgetOk(
+        model.providerCode,
+        input.attempts.reduce((s, a) => s + a.estCostUsd, 0),
+      )
+    )
+      return Promise.resolve({ outcome: 'budget' as const, ledgerKey: null });
+    if (this.balance + (j.reserved - j.refunded) < input.credits)
+      return Promise.resolve({ outcome: 'insufficient' as const, ledgerKey: null });
+    this.release(j, j.reserved);
+    this.balance -= input.credits;
+    j.reserved = input.credits;
+    j.refunded = 0;
+    j.creditsReserved = input.credits;
+    j.modelId = input.modelId;
+    j.fallbackAccepted = true;
+    j.ledgerKey = this.id('k');
+    for (const a of this.attempts.filter(
+      (x) => x.generationJobId === j.id && OPEN.includes(x.state),
+    ))
+      a.state = 'superseded';
+    this.addAttempts(j.id, j.workspaceId, input.modelId, 'fallback', input.attempts);
+    return Promise.resolve({ outcome: 'accepted' as const, ledgerKey: j.ledgerKey });
+  }
+  offerFallback(jobId: string) {
+    const j = this.job(jobId);
+    if (j.fallbackOffered || j.status !== 'queued') return Promise.resolve(false);
+    j.fallbackOffered = true;
+    return Promise.resolve(true);
+  }
+  stuckAttempts(
+    now: string,
+    t: { preparedS?: number; sendingS?: number; sentS?: number; resultS?: number } = {},
+  ) {
+    const age = (iso: string | null) =>
+      iso === null ? 0 : (new Date(now).getTime() - new Date(iso).getTime()) / 1000;
+    return Promise.resolve(
+      this.attempts
+        .filter(
+          (a) =>
+            (a.state === 'prepared' && age(a.createdAt) > (t.preparedS ?? 120)) ||
+            (a.state === 'sending' && age(a.sendingAt) > (t.sendingS ?? 120)) ||
+            (a.state === 'sent' && age(a.sentAt) > (t.sentS ?? 300)) ||
+            (a.state === 'result_received' && age(a.resultAt) > (t.resultS ?? 60)),
+        )
+        .map((a) => ({ ...a })),
+    );
+  }
+  overdueGenerations(now: string, imageMin: number, videoMin: number) {
+    return Promise.resolve(
+      [...this.jobs.values()]
+        .filter(
+          (j) =>
+            ['queued', 'running'].includes(j.status) &&
+            !this.attempts.some(
+              (a) => a.generationJobId === j.id && ['result_received', 'done'].includes(a.state),
+            ) &&
+            new Date(now).getTime() - j.queuedAt.getTime() >
+              (j.durationS === null ? imageMin : videoMin) * 60_000,
+        )
+        .map((j) => ({
+          jobId: j.id,
+          workspaceId: j.workspaceId,
+          modelId: j.modelId,
+          capability: j.capability,
+          queuedAt: j.queuedAt.toISOString(),
+        })),
+    );
+  }
+  waitingGenerations(now: string) {
+    return Promise.resolve(
+      [...this.jobs.values()]
+        .filter(
+          (j) =>
+            j.status === 'queued' &&
+            !j.fallbackOffered &&
+            j.startedAt === null &&
+            new Date(now).getTime() - j.queuedAt.getTime() >
+              (this.rules.get(j.capability)?.maxWaitSeconds ?? 60) * 1000,
+        )
+        .map((j) => ({
+          jobId: j.id,
+          workspaceId: j.workspaceId,
+          modelId: j.modelId,
+          capability: j.capability,
+          queuedAt: j.queuedAt.toISOString(),
+        })),
+    );
+  }
+  claimExpiredVisuals(now: string) {
+    const out = this.visuals.filter(
+      (v) => !v.deleted && !v.usedInCampaign && v.filesExpireAt !== null && v.filesExpireAt <= now,
+    );
+    for (const v of out) v.deleted = true;
+    return Promise.resolve(
+      out.map((v) => ({
+        visualId: v.id,
+        workspaceId: v.ws,
+        scenePath: v.scenePath,
+        renderPaths: {},
+      })),
+    );
+  }
+}
+
+export class MemoryStorage implements GenerationStorage {
+  files = new Map<string, Uint8Array>();
+  requests = new Map<string, GenerationRequest>();
+  failPut = false;
+  failRemove = false;
+  removed: string[] = [];
+  putVisual(path: string, bytes: Uint8Array) {
+    if (this.failPut) throw new Error('stockage en panne');
+    this.files.set(path, bytes);
+    return Promise.resolve();
+  }
+  removeVisuals(paths: readonly string[]) {
+    if (this.failRemove) throw new Error('stockage en panne');
+    for (const p of paths) {
+      this.files.delete(p);
+      this.removed.push(p);
+    }
+    return Promise.resolve();
+  }
+  signVisual(path: string, ttl: number) {
+    return Promise.resolve(`https://signed.test/${path}?ttl=${String(ttl)}`);
+  }
+  signReference(path: string) {
+    return Promise.resolve(`https://signed.test/ref/${path}`);
+  }
+  saveRequest(ws: string, job: string, r: GenerationRequest) {
+    this.requests.set(`${ws}/${job}`, r);
+    return Promise.resolve();
+  }
+  loadRequest(ws: string, job: string) {
+    return Promise.resolve(this.requests.get(`${ws}/${job}`) ?? null);
+  }
+  removeRequest(ws: string, job: string) {
+    this.requests.delete(`${ws}/${job}`);
+    return Promise.resolve();
+  }
+}
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+export function standardModel(
+  over: Partial<ModelForGeneration> & { id: string; providerCode: 'fal' | 'higgsfield' },
+): ModelForGeneration {
+  return {
+    endpoint: 'owner-test/app-test',
+    displayName: over.id,
+    capabilities: ['c1_text_to_image'],
+    status: 'active',
+    maxReferences: 2,
+    level: {
+      unit: 'image',
+      costUsd: 0.05,
+      credits: 4,
+      creditsByDuration: null,
+      durationsAllowed: null,
+      providerParams: {
+        promptField: 'prompt',
+        referenceField: 'image_urls',
+        body: { output_format: 'png' },
+      },
+    },
+    ...over,
+  };
+}
+
+export function setup(options: { startDelayS?: number } = {}) {
+  const clock: FixedClock = fixedClock('2026-10-10T09:00:00Z');
+  const db = new MemoryGenerationDb(clock.now);
+  db.models.set('fal:main', standardModel({ id: 'fal:main', providerCode: 'fal' }));
+  db.models.set(
+    'higgsfield:backup',
+    standardModel({
+      id: 'higgsfield:backup',
+      providerCode: 'higgsfield',
+      endpoint: 'hf-owner/model',
+      level: {
+        unit: 'image',
+        costUsd: 0.04,
+        credits: 5,
+        creditsByDuration: null,
+        durationsAllowed: null,
+        providerParams: { promptField: 'prompt' },
+      },
+    }),
+  );
+  db.rules.set('c1_text_to_image', {
+    fallbackModelId: 'higgsfield:backup',
+    maxWaitSeconds: 60,
+    active: true,
+  });
+  const storage = new MemoryStorage();
+  const fal = new FakeMediaProvider({
+    now: clock.now,
+    flavor: 'fal',
+    ...(options.startDelayS === undefined ? {} : { startDelayS: options.startDelayS }),
+  });
+  const higgsfield = new FakeMediaProvider({
+    now: clock.now,
+    flavor: 'higgsfield',
+    idempotent: true,
+  });
+  const files = { fail: false, reasons: 'unreachable' };
+  const fetchFile: FileFetcher = (_url, policy) =>
+    Promise.resolve(
+      files.fail
+        ? { ok: false as const, reason: files.reasons }
+        : {
+            ok: true as const,
+            file: {
+              bytes: PNG,
+              contentType: 'image/png' as const,
+              ext: 'png' as const,
+              kind: policy.kind,
+            },
+          },
+    ).then((r) => {
+      return r;
+    });
+  const deps: GenerationDeps = {
+    db,
+    storage,
+    clients: { fal, higgsfield },
+    fetchFile,
+    webhookUrl: (provider, ref) =>
+      `https://app.pubeka.test/api/v1/webhooks/${provider}?attempt=${ref.attemptId}&job=${ref.jobId}&ws=${ref.workspaceId}`,
+  };
+  const member = (
+    role: 'owner' | 'editor' | 'viewer' = 'owner',
+    access: MemberCtx['workspace']['access'] = 'active',
+  ): MemberCtx => ({
+    requestId: 'r',
+    user: { id: USER, email: 'a@b.test', locale: 'fr', timezone: 'UTC' },
+    db: undefined as never,
+    svc: undefined as never,
+    now: clock.now,
+    workspace: { id: WS, role, access },
+  });
+  const service: ServiceCtx = { requestId: 'r', svc: undefined as never, now: clock.now };
+  return { clock, db, storage, fal, higgsfield, files, deps, member, service };
+}
+
+export const REQUEST = {
+  capability: 'c1_text_to_image',
+  model_id: 'fal:main',
+  level: 'standard',
+  count: 3,
+  answers: [{ question_id: 'q1', answer: 'Boutique de tissus wax' }],
+};

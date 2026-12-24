@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@pubeka/config": "workspace:*",
+    "@pubeka/testing": "workspace:*",
     "@types/node": "24.19.0",
     "@vitest/coverage-v8": "5.0.2",
     "eslint": "10.11.0",

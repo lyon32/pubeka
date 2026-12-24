@@ -24,7 +24,10 @@ async function finish(
   costUsd: number,
   visuals: Parameters<GenerationDeps['db']['finishAttempt']>[3],
   errorCode: string | undefined,
-): Promise<{ result: Awaited<ReturnType<GenerationDeps['db']['finishAttempt']>>; finalized: boolean }> {
+): Promise<{
+  result: Awaited<ReturnType<GenerationDeps['db']['finishAttempt']>>;
+  finalized: boolean;
+}> {
   const result = await deps.db.finishAttempt(ref.attemptId, outcome, costUsd, visuals);
   let finalized = false;
   if (result.outcome !== 'ignored' && result.remaining === 0) {

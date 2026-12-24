@@ -526,6 +526,9 @@ importers:
       '@pubeka/config':
         specifier: workspace:*
         version: link:../config
+      '@pubeka/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@types/node':
         specifier: 24.19.0
         version: 24.19.0
