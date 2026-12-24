@@ -146,7 +146,7 @@ getStatus() · fetchStats(range) · fetchRejection()
 - **Statuts :** webhooks Meta + vérification planifiée ; affichés tels quels (« En vérification chez Meta », « En diffusion », « Refusée », « Arrêtée »).
 - **Statistiques :** copiées dans notre base **toutes les heures** + bouton « Actualiser maintenant » ; l'écran se met à jour seul (Supabase Realtime) (Q34).
 - **Version de l'API Meta :** vérification planifiée ; **alerte e-mail** avant l'arrêt d'une version utilisée (Q58).
-- **Refus :** déclenche l'agent Modérateur (explication + correction prête), republication sans consommer de quota.
+- **Refus :** déclenche l'agent Modérateur (explication + correction prête), correction de la même publicité sans consommer de quota.
 
 ---
 

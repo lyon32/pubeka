@@ -511,20 +511,28 @@ const CAMPAIGN_TRANSITIONS = {
   in_review:  ['active', 'rejected', 'paused', 'stopped'],   // `stopped` : supprimée chez Meta ou paiement refusé pendant la vérification (S17, EC-META-08)
   active:     ['paused', 'ended', 'stopped', 'in_review'],   // une modification peut relancer la vérification
   paused:     ['active', 'ended', 'stopped'],
-  rejected:   ['publishing', 'stopped'],                     // republication après correction
+  rejected:   ['in_review', 'publishing', 'stopped'],        // 0024 : pub refusée modifiée ; `publishing` seulement si elle n'existe plus chez Meta
   error:      ['publishing', 'draft', 'in_review', 'active', 'paused'],   // 0020 : Meta a reçu la campagne malgré l'erreur de republication : son vrai statut remonte
   ended:      [],
   stopped:    ['active'],                                    // `recover` : le client relance après avoir payé chez Meta
 } as const satisfies Record<CampaignStatus, readonly CampaignStatus[]>;
 ```
 
-Table finale : **22 transitions** sur 9 états × 12 événements (108 paires, 86 interdites ; la migration 0020 ajoute `error → in_review | active | paused`, S18 : une republication refusée laisse la campagne en erreur alors qu'elle peut vivre chez Meta, le vrai statut doit remonter et le client doit pouvoir la mettre en pause), répétées dans le déclencheur SQL `private.guard_campaign_status` (migration 0010, remplacée par la migration 0016 qui ajoute `in_review → stopped`, décision de S17 : une pub supprimée chez Meta pendant la vérification passe à `stopped`, historique conservé). Décisions du 16/10/2026 : `stopped → active` existe (événement `recover`), déclenché par la **relance du client** (route `relaunch`, S16) après qu'il a réglé sa facture ou alimenté ses fonds chez Meta ; ce n'est pas une détection automatique, S17 se borne à afficher l'état arrêté et à guider le client. `rejected → publishing` : une campagne refusée repart vers « Publication ».
+Table finale : **23 transitions** sur 9 états × 12 événements (108 paires, 85 interdites ; la migration 0024 ajoute `rejected → in_review`, S18b : la publicité refusée est modifiée et repart en vérification ; la migration 0020 ajoute `error → in_review | active | paused`, S18 : une republication refusée laisse la campagne en erreur alors qu'elle peut vivre chez Meta, le vrai statut doit remonter et le client doit pouvoir la mettre en pause), répétées dans le déclencheur SQL `private.guard_campaign_status` (migration 0010, remplacée par la migration 0016 qui ajoute `in_review → stopped`, décision de S17 : une pub supprimée chez Meta pendant la vérification passe à `stopped`, historique conservé). Décisions du 16/10/2026 : `stopped → active` existe (événement `recover`), déclenché par la **relance du client** (route `relaunch`, S16) après qu'il a réglé sa facture ou alimenté ses fonds chez Meta ; ce n'est pas une détection automatique, S17 se borne à afficher l'état arrêté et à guider le client. `rejected → publishing` : une campagne refusée repart vers « Publication ».
 
 `publishCampaign`, dans l'ordre :
 1. Contrôles : rôle, espace modifiable, Page active dans la formule, connexion Meta valide, responsabilité acceptée (première fois).
 2. **Dans une transaction** : verrou sur la campagne, `draft → publishing`, quota décompté (`usage_counters`). Quota atteint → `AppError('campaign_quota_reached')`, rien n'est modifié.
 3. Tâche `campaign.publish` lancée avec l'identifiant (réponse 202).
-4. La tâche appelle le connecteur Meta. Succès → `in_review`. Échec définitif → `error` et **quota rendu**. Une republication après refus (`applyRejectionFix`) ne décompte pas de quota.
+4. La tâche appelle le connecteur Meta. Succès → `in_review`. Échec définitif → `error` et **quota rendu**. La correction d'un refus (`applyRejectionFix`) ne décompte pas de quota.
+
+`modifyPublishedCampaign` (S18b, `campaigns/modify/`) modifie une publicité lancée SANS la recréer. Modifiables : nom, budget par jour, date de fin, zone, textes, image (une photo de la campagne, `campaigns.visual_source_id`). Figés (dupliquer) : objectif, destination, Page, compte publicitaire, date de début. Dans l'ordre :
+1. Contrôles : rôle, espace modifiable, interrupteur `PUBEKA_META_PUBLISH`, état (`in_review`, `active`, `paused`, `rejected`), Page dans la formule, version lue, valeurs, confirmations `confirm_spend` et `confirm_review` (exigées par le serveur). Toute la modification est préparée avant le premier envoi.
+2. Réservation : `campaigns.modifying_since` est posé par une écriture gardée par la version ; une autre modification reçoit `409`. Abandonnée depuis plus de 5 minutes, elle ne bloque plus.
+3. Meta, une étape à la fois : nom, puis budget, date de fin et zone, puis textes et image (une création publicitaire ne se modifie pas : une nouvelle est rattachée à la même publicité). Chaque étape acceptée est enregistrée aussitôt. Réponse perdue : le connecteur relit Meta, rien n'est renvoyé (EC-META-05) ; l'erreur porte `meta.applied` et `meta.uncertain`.
+4. Textes, image ou zone : `active` ou `rejected` → `in_review` ; `paused` reste en pause. La réservation est toujours levée.
+
+`applyRejectionFix` passe par le même chemin quand la publicité refusée existe encore chez Meta ; supprimée ou archivée, la campagne est republiée par la tâche.
 
 ### 6.9 Abonnement et montants — `packages/billing/src/`
 
@@ -646,7 +654,7 @@ export interface PlatformConnector {
   listPages(token: PlatformToken): Promise<PlatformPage[]>;
   healthCheck(token: PlatformToken, adAccountId: string, pageId: string): Promise<HealthCheckItem[]>;
   createCampaign(token: PlatformToken, spec: PublishSpec): Promise<PlatformCampaignRefs>;
-  updateCampaign(token: PlatformToken, refs: PlatformCampaignRefs, patch: PublishPatch): Promise<void>;
+  updateCampaign(token: PlatformToken, refs: PlatformCampaignRefs, patch: PublishPatch): Promise<PlatformUpdateResult>;   // création rattachée, s'il y en a une nouvelle
   pause(token: PlatformToken, refs: PlatformCampaignRefs): Promise<void>;
   resume(token: PlatformToken, refs: PlatformCampaignRefs): Promise<void>;
   getStatus(token: PlatformToken, refs: PlatformCampaignRefs): Promise<PlatformStatus>;

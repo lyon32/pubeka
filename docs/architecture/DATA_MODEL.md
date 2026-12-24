@@ -893,6 +893,8 @@ RLS : activée · 1 politique(s)
 | pause_reason | text | oui |  |
 | lock_pause_failures | integer | non | 0 |
 | lock_pause_retry_at | timestamp with time zone | oui |  |
+| visual_source_id | uuid | oui |  |
+| modifying_since | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -924,6 +926,7 @@ RLS : activée · 1 politique(s)
 | Clé étrangère | `FOREIGN KEY (analysis_id) REFERENCES analyses(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (created_by) REFERENCES profiles(id)` |
 | Clé étrangère | `FOREIGN KEY (page_id) REFERENCES pages(id) ON DELETE SET NULL` |
+| Clé étrangère | `FOREIGN KEY (visual_source_id) REFERENCES sources(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE` |
 | n | `NOT NULL ab_test` |
 | n | `NOT NULL copy` |
@@ -952,6 +955,7 @@ RLS : activée · 1 politique(s)
 | campaigns_pause_reason_idx | `public.campaigns USING btree (workspace_id) WHERE (pause_reason IS NOT NULL)` |
 | campaigns_publish_key_idx | `public.campaigns USING btree (workspace_id, publish_idempotency_key) WHERE (publish_idempotency_key IS NOT NULL)` |
 | campaigns_publish_ref_uniq | `UNIQUE public.campaigns USING btree (workspace_id, publish_ref) WHERE (publish_ref IS NOT NULL)` |
+| campaigns_visual_source_idx | `public.campaigns USING btree (visual_source_id) WHERE (visual_source_id IS NOT NULL)` |
 | campaigns_workspace_id_status_idx | `public.campaigns USING btree (workspace_id, status)` |
 
 RLS : activée · 3 politique(s)
