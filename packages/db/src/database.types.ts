@@ -973,6 +973,7 @@ export type Database = {
           provider_request_ids: string[];
           queue_position: number | null;
           queued_at: string;
+          request: NonNullable<Json>;
           started_at: string | null;
           status: Database['public']['Enums']['job_status'];
           workspace_id: string;
@@ -998,6 +999,7 @@ export type Database = {
           provider_request_ids?: string[];
           queue_position?: number | null;
           queued_at?: string;
+          request?: NonNullable<Json>;
           started_at?: string | null;
           status?: Database['public']['Enums']['job_status'];
           workspace_id: string;
@@ -1023,6 +1025,7 @@ export type Database = {
           provider_request_ids?: string[];
           queue_position?: number | null;
           queued_at?: string;
+          request?: NonNullable<Json>;
           started_at?: string | null;
           status?: Database['public']['Enums']['job_status'];
           workspace_id?: string;
@@ -2750,6 +2753,7 @@ export type Database = {
           p_level: Database['public']['Enums']['quality_level'];
           p_model_id: string;
           p_page?: string;
+          p_request: Json;
           p_workspace: string;
         };
         Returns: {
@@ -2763,6 +2767,30 @@ export type Database = {
           credits_released: number;
           job_status: string;
           outcome: string;
+        }[];
+      };
+      find_attempt_by_id: {
+        Args: { p_attempt: string };
+        Returns: {
+          attempt_id: string;
+          job_id: string;
+          model_id: string;
+          provider_code: string;
+          request_id: string;
+          state: string;
+          workspace_id: string;
+        }[];
+      };
+      find_attempt_by_request: {
+        Args: { p_provider: string; p_request_id: string };
+        Returns: {
+          attempt_id: string;
+          job_id: string;
+          model_id: string;
+          provider_code: string;
+          request_id: string;
+          state: string;
+          workspace_id: string;
         }[];
       };
       finish_attempt: {
@@ -2859,6 +2887,7 @@ export type Database = {
         };
         Returns: string;
       };
+      set_queue_position: { Args: { p_job: string; p_position: number }; Returns: boolean };
       store_attempt_result: { Args: { p_attempt: string; p_result: Json }; Returns: string };
       stuck_attempts: {
         Args: {

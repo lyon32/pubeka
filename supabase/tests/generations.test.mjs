@@ -91,9 +91,9 @@ async function create(sp, o = {}) {
   const count = o.count ?? 3;
   if (o.est !== undefined) await setCost(o.model ?? 'fal:img-a', o.est);
   const rows = await svc(
-    `select * from public.create_generation($1,$2,$3,'c1_text_to_image',$4,'standard',$5,$6,$7::jsonb,$8,$9)`,
+    `select * from public.create_generation($1,$2,$3,'c1_text_to_image',$4,'standard',$5,$6,$7::jsonb,$10::jsonb,$8,$9)`,
     [sp.ws, o.creator ?? sp.owner, o.key ?? randomUUID(), o.model ?? 'fal:img-a', count, o.credits ?? count,
-      o.attempts ?? attemptsJson(count, { per: o.per ?? 1 }), o.page ?? null, o.duration ?? null]);
+      o.attempts ?? attemptsJson(count, { per: o.per ?? 1 }), o.page ?? null, o.duration ?? null, JSON.stringify(o.request ?? { answers: [] })]);
   return rows[0];
 }
 const job = (id) => one(`select * from public.generation_jobs where id=$1`, [id]);
@@ -121,7 +121,8 @@ const finalize = (id, err = null) => svc(`select * from public.finalize_generati
 const NEW_FNS = ['create_generation', 'claim_attempt', 'mark_attempt_sent', 'mark_attempt_ambiguous', 'mark_attempt_rejected',
   'mark_generation_running', 'store_attempt_result', 'finish_attempt', 'record_collect_try', 'finalize_generation', 'cancel_generation',
   'abandon_generation', 'accept_fallback', 'offer_fallback', 'attempts_of_job', 'stuck_attempts', 'overdue_generations',
-  'waiting_generations', 'provider_budget_state', 'claim_expired_visuals', 'confirm_visuals_deleted'];
+  'waiting_generations', 'provider_budget_state', 'claim_expired_visuals', 'confirm_visuals_deleted',
+  'find_attempt_by_id', 'find_attempt_by_request', 'set_queue_position'];
 const INTERNAL_FNS = ['estimate_attempts', 'insert_attempts', 'add_provider_usage', 'settle_generation'];
 await check('refus : aucune des nouvelles fonctions (public et private) n’est exécutable par anon ou authenticated, toutes le sont par service_role', async () => {
   const rows = await q(`select n.nspname s, p.proname f,
@@ -997,7 +998,7 @@ await check('RÉSERVE 1 l’estimation est calculée par la base (image × coût
   const c0 = await committed('fal');
   await create(sp, { count: 3, credits: 3, attempts: JSON.stringify([0, 1, 2].map((slot) => ({ slot, est_cost_usd: 999 }))) });
   const c1 = await committed('fal');
-  const video = (duration) => svc(`select * from public.create_generation($1,$2,$3,'c5_image_to_video','fal:vid-d','standard',1,1,$4::jsonb,null,$5)`, [sp.ws, sp.owner, randomUUID(), attemptsJson(1), duration]).then((r) => r[0]);
+  const video = (duration) => svc(`select * from public.create_generation($1,$2,$3,'c5_image_to_video','fal:vid-d','standard',1,1,$4::jsonb,'{}'::jsonb,null,$5)`, [sp.ws, sp.owner, randomUUID(), attemptsJson(1), duration]).then((r) => r[0]);
   const g = await video(5);
   const c2 = await committed('fal');
   const noDuration = await video(null).then(() => false, (e) => /durée/i.test(e.message));
@@ -1080,7 +1081,7 @@ await check('RÉSERVE 6 modèle non actif ou sans la capacité demandée : unava
   const testing = await create(sp, { count: 1, credits: 1, model: 'fal:img-c' });
   await db.query(`update public.media_models set status='active' where id='fal:img-c'`);
   const wrongCap = await create(sp, { count: 1, credits: 1, model: 'fal:vid-d', duration: 5 }).then((r) => r.outcome, () => 'err');
-  const wrongCapOk = await svc(`select * from public.create_generation($1,$2,$3,'c1_text_to_image','fal:vid-d','standard',1,1,$4::jsonb,null,5)`, [sp.ws, sp.owner, randomUUID(), attemptsJson(1)]).then((r) => r[0].outcome);
+  const wrongCapOk = await svc(`select * from public.create_generation($1,$2,$3,'c1_text_to_image','fal:vid-d','standard',1,1,$4::jsonb,'{}'::jsonb,null,5)`, [sp.ws, sp.owner, randomUUID(), attemptsJson(1)]).then((r) => r[0].outcome);
   const g = await create(sp, { count: 1, credits: 1 });
   await db.query(`update public.media_models set status='disabled' where id='higgsfield:img-b'`);
   const fb = await fallback(sp, g.job_id, { credits: 2, count: 1 });
@@ -1150,6 +1151,77 @@ await check('RÉSERVE 10 coût estimé d’une tentative abandonnée : lisible (
   const s2 = await st();
   await resetBudget();
   return near(Number(s1.u) - Number(s0.u), 0.1) && near(Number(s1.s), Number(s0.s)) && near(Number(s0.c) - Number(s1.c), 0.1) && near(Number(s2.u), Number(s1.u));
+});
+
+// --- 13. Migration 0026 : demande, recherche de tentative, position dans la file -----------------------------------------
+await check('0026 la demande est écrite avec la génération (même transaction) ; une seule signature de create_generation', async () => {
+  const sp = await space();
+  await fund(sp, 5);
+  const req = { answers: [{ id: 'a', value: 'x' }], reference_paths: [`${sp.ws}/r.png`], format: '4:5' };
+  const g = await create(sp, { count: 1, credits: 1, request: req });
+  const n = (await one(`select count(*)::int n from pg_proc p join pg_namespace s on s.oid=p.pronamespace where s.nspname in ('public','private') and p.proname='create_generation'`)).n;
+  const saved = (await job(g.job_id)).request;
+  return saved.format === '4:5' && saved.answers[0].value === 'x' && saved.reference_paths[0] === req.reference_paths[0] && n === 2;
+});
+await check('0026 refus : demande qui n’est pas un objet ou trop grosse (22023), rien n’est réservé', async () => {
+  const sp = await space();
+  await fund(sp, 5);
+  const notObject = await create(sp, { count: 1, credits: 1, request: [1] }).then(() => false, (e) => /Demande invalide/.test(e.message));
+  const big = await create(sp, { count: 1, credits: 1, request: { x: 'a'.repeat(21000) } }).then(() => false, (e) => /Demande invalide/.test(e.message));
+  return notObject && big && (await balance(sp)) === 5;
+});
+await check('0026 la demande est lisible par un membre, pas par un autre espace', async () => {
+  const sp = await space(), other = await space();
+  await fund(sp, 5);
+  const g = await create(sp, { count: 1, credits: 1, request: { format: '1:1' } });
+  const mine = await as('authenticated', sp.viewer, (tx) => tx.query(`select request from public.generation_jobs where id=$1`, [g.job_id]));
+  const theirs = await as('authenticated', other.owner, (tx) => tx.query(`select request from public.generation_jobs where id=$1`, [g.job_id]));
+  return mine.rows[0].request.format === '1:1' && theirs.rows.length === 0;
+});
+await check('0026 find_attempt_by_id et find_attempt_by_request : tentative, job, espace, fournisseur, état, request_id ; inconnu = aucune ligne', async () => {
+  const sp = await space();
+  await fund(sp, 5);
+  const g = await create(sp, { count: 1, credits: 1 });
+  const [a] = await attempts(g.job_id);
+  await svc(`select public.claim_attempt($1)`, [a.id]); await svc(`select public.mark_attempt_sent($1,'find-1')`, [a.id]);
+  const byId = (await svc(`select * from public.find_attempt_by_id($1)`, [a.id]))[0];
+  const byReq = (await svc(`select * from public.find_attempt_by_request('fal','find-1')`))[0];
+  const none1 = await svc(`select * from public.find_attempt_by_id($1)`, [randomUUID()]);
+  const none2 = await svc(`select * from public.find_attempt_by_request('higgsfield','find-1')`);
+  return byId.attempt_id === a.id && byId.job_id === g.job_id && byId.workspace_id === sp.ws && byId.provider_code === 'fal' && byId.state === 'sent' && byId.request_id === 'find-1'
+    && byReq.attempt_id === a.id && none1.length === 0 && none2.length === 0;
+});
+await check('0026 position dans la file : écrite sans changer le statut, refusée hors file, remise à null au départ, à la fin et à la bascule', async () => {
+  const sp = await space();
+  await fund(sp, 30);
+  const setPos = (id, p) => svc(`select public.set_queue_position($1,$2) r`, [id, p]).then((r) => r[0].r);
+  const g = await create(sp, { count: 1, credits: 1 });
+  const ok = await setPos(g.job_id, 3);
+  const j1 = await job(g.job_id);
+  const negative = await setPos(g.job_id, -1).then(() => false, (e) => /invalide/i.test(e.message));
+  // départ
+  const [a] = await attempts(g.job_id);
+  await svc(`select public.claim_attempt($1)`, [a.id]); await svc(`select public.mark_attempt_sent($1,'q-1')`, [a.id]);
+  await svc(`select public.mark_generation_running($1)`, [a.id]);
+  const j2 = await job(g.job_id);
+  const refusedRunning = await setPos(g.job_id, 2);
+  // fin
+  const h = await create(sp, { count: 1, credits: 1 });
+  await setPos(h.job_id, 4);
+  await svc(`select * from public.cancel_generation($1,$2)`, [h.job_id, sp.ws]);
+  const j3 = await job(h.job_id);
+  // bascule
+  const k = await create(sp, { count: 1, credits: 1 });
+  await setPos(k.job_id, 5);
+  await fallback(sp, k.job_id, { credits: 2, count: 1 });
+  const j4 = await job(k.job_id);
+  const unknown = await setPos(randomUUID(), 1);
+  return ok && j1.queue_position === 3 && j1.status === 'queued' && negative && j2.queue_position === null && j2.status === 'running' && refusedRunning === false
+    && j3.queue_position === null && j3.status === 'canceled' && j4.queue_position === null && unknown === false;
+});
+await check('0026 refus : un membre ne peut pas appeler les nouvelles fonctions (permission denied)', async () => {
+  const sp = await space();
+  return as('authenticated', sp.owner, (tx) => tx.query(`select * from public.find_attempt_by_id($1)`, [randomUUID()])).then(...refused(/permission denied/i));
 });
 
 console.log(results.join('\n'));

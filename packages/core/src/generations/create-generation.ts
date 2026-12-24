@@ -109,6 +109,7 @@ export async function createGeneration(
     count: request.count,
     credits,
     attempts: plan,
+    request: { ...request },
     ...(request.page_id === undefined ? {} : { pageId: request.page_id }),
     ...(durationS === null ? {} : { durationS }),
   });
