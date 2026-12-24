@@ -824,6 +824,43 @@ paths:
         '424': { $ref: '#/components/responses/FailedDependency' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceId}/campaigns/{campaignId}/update:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceId' }
+      - { $ref: '#/components/parameters/CampaignId' }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+    post:
+      tags: [ Campagnes ]
+      operationId: modifyPublishedCampaign
+      summary: Modifier une publicité déjà lancée, sans la recréer
+      description: |
+        Propriétaire ou éditeur, espace modifiable, Page dans la formule, `Idempotency-Key` obligatoire. États permis : `in_review`,
+        `active`, `paused`, `rejected` (sinon `409`, `meta.reason: not_modifiable` ; un brouillon se modifie par `PATCH`). Objectif,
+        destination, Page, compte publicitaire et date de début ne se modifient pas : dupliquer la campagne.
+        Une valeur identique est ignorée ; rien à changer : `400`. Textes, image ou zone : Meta réexamine la publicité, la campagne passe
+        en `in_review` (elle reste `paused` si elle l'était) et exige `confirm_review: true`. Budget relevé ou fin repoussée :
+        `confirm_spend: true`. Sans la confirmation : `400` sur ce champ.
+        Meta est appelé d'abord, une partie à la fois ; chaque partie acceptée est enregistrée aussitôt. En cas d'échec, `meta.applied`
+        liste ce qui est appliqué (`name`, `budget`, `end_date`, `geo`, `copy`, `visual`) et `meta.uncertain` dit si le résultat est
+        inconnu : le statut est relu chez Meta, jamais renvoyé d'office (EC-META-05).
+        409 : version périmée (`stale_version`), autre modification en cours (`modification_in_progress`), textes ou image d'un test A/B
+        (`multiple_ads`), taux de change indisponible (`fx_not_available`). 410 : photo expirée. 503 : publication réelle désactivée.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PublishedCampaignUpdate' } } }
+      responses:
+        '200': { description: Modifiée chez Meta, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/PaymentRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '424': { $ref: '#/components/responses/FailedDependency' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /workspaces/{workspaceId}/campaigns/{campaignId}/relaunch:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -1031,19 +1068,23 @@ paths:
       summary: Appliquer la correction et republier (sans quota)
       description: |
         Propriétaire ou éditeur, espace modifiable, `Idempotency-Key` obligatoire. Remplace le texte refusé par la correction du
-        Modérateur puis republie la MÊME campagne : aucun quota de campagnes n'est décompté (EC-CAMP-07). Comme toute publication, la
-        route ne parle pas à Meta : elle passe la campagne en « publication » et lance la tâche `campaign.publish` ; elle est bloquée
+        Modérateur : aucun quota de campagnes n'est décompté (EC-CAMP-07). La publicité refusée est MODIFIÉE chez Meta (même publicité,
+        campagne en `in_review`, S18b) ; seulement si Meta l'a supprimée ou archivée, la campagne est republiée (`publishing`, tâche
+        `campaign.publish`). En cas d'échec chez Meta, `meta.uncertain` dit si le résultat est inconnu. La route est bloquée
         (503 `provider_unavailable`, `meta.reason = publish_disabled`) tant que la publication réelle n'est pas activée.
         409 : refus déjà corrigé, rapport pas encore prêt (`rejection_not_explained`), produit interdit ou correction non applicable en un
         clic (visuel, page de destination : `fix_not_applicable`), refus partiel d'un test A/B dont l'autre publicité continue
         (`partial_rejection`), campagne qui n'est pas refusée (`invalid_transition`), campagne que Meta ne montre plus refusée (`no_longer_rejected` : le statut est relu chez Meta avant toute écriture ; 502 `meta_error` si la lecture échoue), clé d'idempotence déjà utilisée par une autre publication (`idempotency_key_reused`). Si l'ancienne campagne est encore chez Meta au moment de la tâche, rien n'est créé : la campagne passe en `error` avec `publication_error.reason` = `previous_campaign_still_live`, `previous_campaign_unreadable` ou `previous_campaign_not_removed`, le refus reste ouvert et peut être corrigé de nouveau.
       responses:
-        '202': { description: Republiée, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
+        '202': { description: Corrigée et renvoyée à Meta, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '402': { $ref: '#/components/responses/PaymentRequired' }
+        '424': { $ref: '#/components/responses/FailedDependency' }
+        '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   # ------------------------------------------------------------------ Médias
@@ -2200,6 +2241,26 @@ components:
         ab_test: { type: boolean }
         version: { type: integer, minimum: 1, description: Version lue ; périmée → 409 conflict avec meta.current_version }
       required: [ version ]
+    PublishedCampaignUpdate:
+      type: object
+      additionalProperties: false
+      required: [ version ]
+      properties:
+        version: { type: integer, minimum: 1, description: Version lue ; périmée → 409 conflict avec meta.current_version }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        daily_budget_usd_cents: { type: integer, minimum: 1, maximum: 1000000, description: "Centimes de dollar. Sous 100 (1 $) : 422 budget_too_low." }
+        end_date: { type: string, format: date }
+        geo: { $ref: '#/components/schemas/CampaignGeo' }
+        copy:
+          type: object
+          additionalProperties: false
+          properties:
+            primary_text: { type: string, maxLength: 125 }
+            headline: { type: string, maxLength: 40 }
+            description: { type: [ string, 'null' ], maxLength: 30 }
+        visual_source_id: { type: string, format: uuid, description: "Une photo de la campagne (`photos` de `listCampaignAds`)." }
+        confirm_spend: { type: boolean }
+        confirm_review: { type: boolean }
     AdCopy:
       type: object
       properties:
@@ -2370,9 +2431,16 @@ components:
         photo_url: { type: [ string, 'null' ], format: uri }
     CampaignAdList:
       type: object
-      required: [ data, ab_test ]
+      required: [ data, photos, ab_test ]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/CampaignAd' } }
+        photos:
+          type: array
+          description: Photos de la campagne encore disponibles, pour changer l'image (S18b). Adresses signées, 15 minutes.
+          items:
+            type: object
+            required: [ source_id, url, current ]
+            properties: { source_id: { type: string, format: uuid }, url: { type: string }, current: { type: boolean } }
         ab_test: { type: boolean }
     WorkspaceOverview:
       type: object

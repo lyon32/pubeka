@@ -1,7 +1,9 @@
 // POST …/rejections/{id}/apply-fix : « Appliquer la correction et republier » (APPFLOW §12, EC-CAMP-07).
 //
-// Remplace le texte refusé par la correction du Modérateur puis republie la MÊME campagne par le chemin de publication habituel
-// (`publishCampaign` : `rejected → publishing`, tâche `campaign.publish`). Conséquences voulues :
+// Remplace le texte refusé par la correction du Modérateur. Depuis S18b, la publicité refusée est MODIFIÉE chez Meta (nouvelle création
+// rattachée à la même publicité, `rejected → in_review`) : elle garde son identifiant et ses statistiques. Seulement si elle n'existe plus
+// chez Meta (supprimée, archivée), la campagne est republiée par le chemin habituel (`publishCampaign` : `rejected → publishing`,
+// tâche `campaign.publish`). Conséquences voulues :
 //  - AUCUN quota de campagnes n'est décompté ni retenu : aucun point d'accroche n'est transmis et `publishCampaign` ne retient
 //    rien quand des textes de remplacement sont fournis (la campagne a déjà été décomptée, TR-PLA-09) ;
 //  - c'est une écriture chez Meta qui peut dépenser : bloquée tant que la publication réelle n'est pas activée (interrupteur
@@ -9,26 +11,35 @@
 //  - AVANT d'écrire quoi que ce soit, le statut de la campagne est RELU chez Meta (lecture seule) : si elle n'est plus refusée
 //    (le client a pu gagner son appel et elle diffuse), la correction est refusée (409 `no_longer_rejected`) ; la tâche relit
 //    encore avant de supprimer et de créer (voir run-publication.ts) ;
-//  - le texte n'est écrit qu'avec le passage en « publication » : si la republication est refusée (validation), rien n'a bougé ;
-//  - le refus n'est marqué « corrigé » que par la tâche, quand Meta a reçu la nouvelle campagne.
+//  - le texte n'est écrit que quand Meta l'a accepté (ou avec le passage en « publication ») : en cas de refus, rien n'a bougé ;
+//  - le refus n'est marqué « corrigé » que quand Meta a reçu la correction.
 //
 // Refus PARTIEL d'un test A/B (EC-META-06) : la campagne continue avec l'autre publicité, donc elle n'est pas « refusée » et ne
-// repart pas en publication. Remplacer le texte d'une seule publicité chez Meta n'existe pas encore dans le connecteur : on le
-// dit (409 `partial_rejection`) au lieu de republier toute la campagne.
+// repart pas en publication. Choisir la publicité à corriger viendra avec les visuels (S23) : on le dit (409 `partial_rejection`).
 import { isFixableCopyField } from '@pubeka/agents';
 import { AppError } from '@pubeka/contracts';
+import { calendarDateIn } from '@pubeka/shared';
 import type { MemberCtx } from '../../context';
 import { assertRole, assertWritable } from '../../workspaces/guards';
+import { applyChanges } from '../modify/apply-changes';
+import { checkCampaignFields } from '../campaign-fields';
 import { copySchema, readJson, type AdCopy } from '../campaign-schemas';
 import { nextCampaignStatus } from '../campaign-state';
 import { toCampaignView, type CampaignView } from '../campaign-view';
 import { loadCostContext } from '../cost-context';
-import { readMetaStatus, type CampaignControlDeps } from '../publish/campaign-control';
+import {
+  prepareRemote,
+  readMetaStatus,
+  resumeOnMeta,
+  type CampaignControlDeps,
+} from '../publish/campaign-control';
+import { loadPublishInputs } from '../publish/load-inputs';
+import { assertPageInPlan } from '../publish/page-guard';
 import { classifyPreviousCampaign } from '../publish/previous-campaign';
 import { assertMetaPublishEnabled } from '../publish/publish-switch';
 import { publishCampaign } from '../publish/publish-campaign';
 import { loadPublishRow } from '../publish/publish-row';
-import type { PublishCampaignDeps } from '../publish/publish-types';
+import type { PublishCampaignDeps, PublishRow } from '../publish/publish-types';
 import { isPartial, loadRejectionRow, readStoredReport } from './rejection-view';
 
 function conflict(reason: string, extra: Record<string, unknown> = {}): AppError {
@@ -40,9 +51,50 @@ export interface ApplyFixInput {
   idempotencyKey: string;
 }
 
-/** Publication (tâche, interrupteur) et lecture du statut chez Meta (jamais d'écriture ici). */
+/** Publication (tâche, interrupteur), lecture du statut et modification de la publicité chez Meta. */
 export interface RejectionFixDeps extends PublishCampaignDeps {
   meta: CampaignControlDeps;
+}
+
+/** La publicité refusée existe encore chez Meta : on la MODIFIE (même publicité, mêmes statistiques), Meta la réexamine. */
+async function modifyRefusedAd(
+  ctx: MemberCtx,
+  campaign: PublishRow,
+  copy: AdCopy,
+  input: ApplyFixInput,
+  deps: RejectionFixDeps,
+  paused: boolean,
+): Promise<CampaignView> {
+  const workspaceId = ctx.workspace.id;
+  const inputs = await loadPublishInputs(ctx.db, workspaceId, campaign, ctx.now());
+  await assertPageInPlan({ svc: ctx.svc, workspaceId }, inputs.page, campaign.page_id);
+  const today = calendarDateIn(ctx.now(), ctx.user.timezone);
+  if (campaign.end_date !== null && campaign.end_date < today)
+    throw new AppError('validation_failed', {
+      errors: [
+        { field: 'end_date', code: 'invalid_value', message: 'La date de fin est déjà passée.' },
+      ],
+    });
+  checkCampaignFields(
+    {
+      objective: campaign.objective,
+      destination: campaign.destination,
+      dailyBudgetUsdCents: campaign.daily_budget_usd_cents,
+      startDate: campaign.start_date,
+      endDate: campaign.end_date,
+      copy,
+      targeting: {},
+      geo: {},
+    },
+    new Set(['copy']),
+    today,
+  );
+  const remote = await prepareRemote(ctx, campaign, deps.meta);
+  const updated = await applyChanges(ctx, campaign, inputs, { copy }, remote, deps.meta, {
+    onReview: { publish_idempotency_key: input.idempotencyKey },
+    ...(paused ? { beforeReview: () => resumeOnMeta(deps.meta, remote) } : {}),
+  });
+  return toCampaignView(updated, await loadCostContext(ctx));
 }
 
 export async function applyRejectionFix(
@@ -90,18 +142,18 @@ export async function applyRejectionFix(
     throw conflict('invalid_transition', { status: campaign.status });
   }
 
-  // Meta fait foi : si l'ancienne campagne existe encore chez Meta, elle doit y être toujours refusée (ou en pause, ou supprimée). Sinon (appel gagné, elle
-  // diffuse ou est en vérification), on ne touche à rien. Une lecture en échec est une erreur claire, rien n'est écrit.
-  if (campaign.meta_campaign_id !== null) {
-    const remote = await readMetaStatus(ctx, campaignId, deps.meta);
-    // Même règle que la tâche : refusée ou en pause (supprimable), ou supprimée / archivée (absente) ; le reste vit encore chez Meta.
-    if (classifyPreviousCampaign(remote) === 'live') {
-      throw conflict('no_longer_rejected', { raw_status: remote.rawStatus });
-    }
-  }
-
   const current = readJson(copySchema, campaign.copy, {});
   const copy: AdCopy = { ...current, [fix.field]: fix.suggested };
+
+  // Meta fait foi : la publicité doit y être toujours refusée (ou en pause). Sinon (appel gagné, elle diffuse ou est en vérification),
+  // on ne touche à rien. Une lecture en échec est une erreur claire, rien n'est écrit.
+  if (campaign.meta_campaign_id !== null) {
+    const remote = await readMetaStatus(ctx, campaignId, deps.meta);
+    const state = classifyPreviousCampaign(remote);
+    if (state === 'live') throw conflict('no_longer_rejected', { raw_status: remote.rawStatus });
+    if (state === 'removable')
+      return modifyRefusedAd(ctx, campaign, copy, input, deps, remote.status === 'paused');
+  }
 
   // Aucun point d'accroche de quota : une republication après refus ne décompte rien (EC-CAMP-07).
   const republished = await publishCampaign(

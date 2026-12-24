@@ -90,3 +90,4 @@ export * from './fx/freshness';
 export * from './fx/refresh-exchange-rates';
 export * from './fx/convert-between';
 export * from './campaigns/rejections';
+export * from './campaigns/modify/modify-campaign';

@@ -251,7 +251,7 @@ describeRoute('getRejection', {
 
 describeRoute('applyRejectionFix', {
   success: async () => {
-    // EC-CAMP-07 : republication sans quota, la MÊME campagne, Meta (fausse) reçoit une campagne neuve.
+    // EC-CAMP-07 : sans quota, la MÊME publicité est modifiée chez Meta (fausse), rien n'est recréé (S18b).
     const { campaign, rejectionId } = await refusedCampaign(s, {
       copy: { primary_text: 'Perdez 10 kg en 7 jours, résultat garanti', headline: 'Thé minceur' },
     });
@@ -267,7 +267,7 @@ describeRoute('applyRejectionFix', {
 
     const after = await campaignRow(campaign.id);
     expect(after?.status).toBe('in_review');
-    expect(after?.publish_attempt).toBe((before?.publish_attempt ?? 0) + 1);
+    expect(after?.publish_attempt).toBe(before?.publish_attempt);
     // Aucun quota décompté ni retenu pour cette republication.
     expect(after?.quota_state).toBe(before?.quota_state);
     const copy = await svc().from('campaigns').select('copy').eq('id', campaign.id).single();
@@ -275,10 +275,10 @@ describeRoute('applyRejectionFix', {
       'Découvrez nos produits',
     );
     expect((copy.data?.copy as { headline: string }).headline).toBe('Thé minceur');
-    // Le refus est marqué corrigé ; l'ancienne campagne refusée est retirée de chez Meta, une neuve a pris sa place.
+    // Le refus est marqué corrigé ; chez Meta, c'est toujours la même campagne.
     expect((await rejectionRows(campaign.id))[0]?.fixed_and_republished).toBe(true);
-    expect(fakeMeta().campaigns.get(oldMeta)?.deleted).toBe(true);
-    expect((await refsOf(campaign.id)).campaignId).not.toBe(oldMeta);
+    expect(fakeMeta().campaigns.get(oldMeta)?.deleted).toBe(false);
+    expect((await refsOf(campaign.id)).campaignId).toBe(oldMeta);
     const ads = await svc().from('ads').select('id').eq('campaign_id', campaign.id);
     expect(ads.data).toHaveLength(1);
     // La ligne de publicité est RÉUTILISÉE (les statistiques par publicité lui sont rattachées en CASCADE).

@@ -64,7 +64,7 @@ function nonEmpty(value: string | undefined, field: string, message: string): st
 }
 
 /** Nom chez Meta : le nom du client, puis la référence. Le nom est raccourci pour que la référence tienne toujours. */
-function metaName(name: string, ref: string): string {
+export function metaName(name: string, ref: string): string {
   const suffix = ` [${ref}]`;
   return `${name.slice(0, MAX_NAME - suffix.length)}${suffix}`;
 }
