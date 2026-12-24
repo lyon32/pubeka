@@ -37,6 +37,7 @@ const EXPECTED: readonly Row[] = [
   ['error', 'reset', 'draft'],
   // Contrôle S18 (N1, A-2) : Meta a reçu (ou fait vivre) la campagne alors que Pubeka l'a marquée en erreur : son vrai statut remonte.
   ['error', 'sent', 'in_review'],
+  ['rejected', 'modify', 'in_review'], // S18b : correction d'un refus par modification (migration 0024)
   ['error', 'approve', 'active'],
   ['error', 'pause', 'paused'],
   ['stopped', 'recover', 'active'], // APPFLOW : paiement corrigé (LLD : terminal, voir rapport)
@@ -91,12 +92,12 @@ describe('machine d’état des campagnes', () => {
     for (const s of CAMPAIGN_STATUSES) expect(canTransition(s, s)).toBe(false);
   });
 
-  it('108 paires (9 états × 12 événements) : 22 autorisées, 86 interdites', () => {
+  it('108 paires (9 états × 12 événements) : 23 autorisées, 85 interdites', () => {
     let allowed = 0;
     for (const from of CAMPAIGN_STATUSES)
       for (const event of CAMPAIGN_EVENTS) if (nextCampaignStatus(from, event).ok) allowed += 1;
     expect([allowed, CAMPAIGN_STATUSES.length * CAMPAIGN_EVENTS.length - allowed]).toEqual([
-      22, 86,
+      23, 85,
     ]);
   });
 
