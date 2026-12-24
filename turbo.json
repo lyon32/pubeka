@@ -78,7 +78,8 @@
         "TOKEN_ENCRYPTION_ACTIVE_KEY_ID",
         "MAILPIT_URL",
         "NEXT_PUBLIC_CAPTCHA_SITE_KEY",
-        "E2E_BROWSER"
+        "E2E_BROWSER",
+        "E2E_SHARD"
       ]
     },
     "e2e:smoke": {

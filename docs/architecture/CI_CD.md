@@ -248,7 +248,7 @@ Les paramètres utilisés (`node-version-file`, `cache`, `run_install`, `version
    `format:check`, `lint`, `typecheck`, `openapi:lint`, `i18n:check`, `test:coverage`, `coverage:summary`, `test:db`, `test:int`, `test:routes-coverage`, `ci:env`, `build`, `e2e:ci`, `e2e:full`, `e2e:smoke`, `e2e:smoke:prod`, `test:smoke-providers`.
 2. `ci:env` (script `scripts/ci/write-test-env.mjs`) écrit dans `$GITHUB_ENV` : les clés de la pile Supabase locale (lues avec `supabase status -o env` 🧪 : vérifier les noms qu'affiche la CLI 2.118.0), plus `ADMIN_PATH`, `APP_SIGNING_SECRET`, `TOKEN_ENCRYPTION_KEYS` et `TOKEN_ENCRYPTION_ACTIVE_KEY_ID`, tirés au hasard à chaque exécution.
 3. `packages/shared/env.ts` n'exige `TRIGGER_SECRET_KEY` et `TRIGGER_PROJECT_REF` que si `PUBEKA_JOB_DISPATCH=trigger` (la CI tourne en `inline`).
-4. Ajouter `vercel` **60.1.1** aux dépendances de développement de la racine.
+4. Ajouter `vercel` **68.9.0** aux dépendances de développement de la racine.
 5. Dans `apps/web/vercel.json`, désactiver la publication automatique de `main` par Vercel 🔶 :
    ```json
    { "git": { "deploymentEnabled": { "main": false } } }

@@ -343,7 +343,7 @@ Ainsi une fausse implémentation ne peut pas « mentir » longtemps : si le vrai
 |---|---|---|
 | Chaque pull request | format, lint, typage, `openapi:lint`, unitaires + contrat, base (PGlite), intégration (Supabase local), parcours **P1 à P7** sur Chromium (2 tailles), couverture (§4), `routes-coverage`, `i18n:check`, recherche de secrets, build | ✅ |
 | Pull request qui touche `packages/agents/**/prompts/**` ou le modèle d'un agent | + **banc des agents** (vraies clés dans les secrets GitHub) | ✅ |
-| Chaque lundi (`scheduled.yml`) | parcours complets sur Chromium, Firefox et WebKit ; failles de toutes les dépendances | alerte e-mail |
+| Chaque lundi (`scheduled.yml`) | parcours complets sur Chromium, Firefox et WebKit (deux moitiés en parallèle par navigateur, `E2E_SHARD`) ; failles de toutes les dépendances | alerte e-mail |
 | Chaque lundi ou à la main | contrôle des fournisseurs (§2.7) | alerte e-mail |
 | Avant une mise en production | tests manuels (§8) | ✅ (case cochée dans la pull request de mise en production) |
 
@@ -395,7 +395,7 @@ Versions relevées le 10/10/2026 selon la règle des 14 jours (CONVENTIONS §1.1
 | `@testing-library/dom` | **10.4.2** | requis par Testing Library |
 | `@testing-library/user-event` | **14.6.7** | clics et saisies réalistes |
 | `@testing-library/jest-dom` | **7.0.1** | vérifications sur le DOM |
-| `happy-dom` | **20.14.5** | navigateur simulé pour Vitest |
+| `happy-dom` | **21.0.4** | navigateur simulé pour Vitest |
 | `msw` | **2.15.0** | réponses HTTP simulées ; la 3.0.0 est sortie le 28/09, trop récente |
 | `@playwright/test` | **1.63.0** | parcours |
 | `@axe-core/playwright` | **4.13.0** | accessibilité automatique dans les parcours |

@@ -29,7 +29,7 @@ env:
 
 jobs:
   e2e-full:
-    name: Parcours complets (${{ matrix.browser }})
+    name: Parcours complets (${{ matrix.browser }}, ${{ matrix.shard }}/2)
     if: vars.PUBEKA_PIPELINE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -37,6 +37,8 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
+        # Deux moitiés en parallèle : WebKit entier prenait 58 min pour une limite de 60. Aucun parcours n'est retiré.
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,10 +55,11 @@ jobs:
       - run: pnpm e2e:full
         env:
           E2E_BROWSER: ${{ matrix.browser }}
+          E2E_SHARD: ${{ matrix.shard }}/2
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
-          name: traces-parcours-${{ matrix.browser }}
+          name: traces-parcours-${{ matrix.browser }}-${{ matrix.shard }}
           path: apps/web/test-results/journeys
           if-no-files-found: ignore
           retention-days: 14
