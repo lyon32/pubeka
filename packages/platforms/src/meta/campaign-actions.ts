@@ -11,6 +11,7 @@ import { finDeJournee } from './ad-account-time';
 import { getAdAccountTimezone } from './create-campaign';
 import { MetaValidationError } from './errors';
 import type { GraphClient } from './graph';
+import { buildTargeting, type MetaTargeting } from './targeting';
 import { AppError } from '@pubeka/contracts';
 
 /**
@@ -72,15 +73,23 @@ export async function deleteCampaignOnMeta(
   return true;
 }
 
-/** Modifie une campagne publiée : nom (campagne), budget quotidien et date de fin (ensemble de publicités). */
-export async function patchCampaign(
+/** Ce qu'une modification change à chaque niveau, dans les unités de Meta. */
+export interface CampaignChanges {
+  name?: string;
+  adset: {
+    daily_budget?: number;
+    end_time?: string;
+    targeting?: MetaTargeting;
+  };
+}
+
+/** Traduit une modification pour Meta et refuse, avant tout envoi, ce qui est inutilisable. */
+export async function planChanges(
   graph: GraphClient,
   accessToken: string,
   refs: PlatformCampaignRefs,
   patch: PublishPatch,
-): Promise<void> {
-  const auth = { access_token: accessToken };
-
+): Promise<CampaignChanges> {
   let dailyBudgetMinor: number | undefined;
   if (patch.dailyBudgetUsdCents !== undefined) {
     const account = patch.account;
@@ -109,7 +118,7 @@ export async function patchCampaign(
     }
     dailyBudgetMinor = usdCentsToAccountMinor(patch.dailyBudgetUsdCents, account);
   }
-  const adsetChanges: Record<string, unknown> = {};
+  const adsetChanges: CampaignChanges['adset'] = {};
   if (dailyBudgetMinor !== undefined) adsetChanges.daily_budget = dailyBudgetMinor;
   if (patch.endDate !== undefined) {
     if (!refs.adAccountId)
@@ -122,10 +131,35 @@ export async function patchCampaign(
     adsetChanges.end_time = end;
   }
 
-  if (patch.name !== undefined) await graph.post(refs.campaignId, { name: patch.name }, auth);
-  if (Object.keys(adsetChanges).length > 0) {
-    if (!refs.adsetId)
-      throw new MetaValidationError("L'ensemble de publicités de la campagne est introuvable.");
-    await graph.post(refs.adsetId, adsetChanges, auth);
+  if (patch.targeting !== undefined) {
+    if (patch.targeting.locations.length === 0)
+      throw new MetaValidationError('Au moins une localisation est requise');
+    adsetChanges.targeting = buildTargeting(patch.targeting);
   }
+  if (Object.keys(adsetChanges).length > 0 && !refs.adsetId)
+    throw new MetaValidationError("L'ensemble de publicités de la campagne est introuvable.");
+  return { ...(patch.name === undefined ? {} : { name: patch.name }), adset: adsetChanges };
+}
+
+/** Envoie les changements : nom (campagne), puis budget, date de fin et zone en un seul appel (ensemble de publicités). */
+export async function sendChanges(
+  graph: GraphClient,
+  accessToken: string,
+  refs: PlatformCampaignRefs,
+  changes: CampaignChanges,
+): Promise<void> {
+  const auth = { access_token: accessToken };
+  if (changes.name !== undefined) await graph.post(refs.campaignId, { name: changes.name }, auth);
+  if (Object.keys(changes.adset).length > 0 && refs.adsetId)
+    await graph.post(refs.adsetId, { ...changes.adset }, auth);
+}
+
+/** Modifie une campagne publiée : nom, budget quotidien, date de fin et zone. */
+export async function patchCampaign(
+  graph: GraphClient,
+  accessToken: string,
+  refs: PlatformCampaignRefs,
+  patch: PublishPatch,
+): Promise<void> {
+  await sendChanges(graph, accessToken, refs, await planChanges(graph, accessToken, refs, patch));
 }

@@ -13,6 +13,7 @@ import type {
   PlatformRejection,
   PlatformStatus,
   PlatformToken,
+  PlatformUpdateResult,
 } from './types';
 
 /** Connecteur « bientôt » : `available` vaut faux et toute opération répond provider_unavailable (503). */
@@ -49,7 +50,7 @@ export class UnavailableConnector implements PlatformConnector {
   createCampaign(): Promise<PlatformCampaignRefs> {
     return Promise.reject(this.refusal());
   }
-  updateCampaign(): Promise<void> {
+  updateCampaign(): Promise<PlatformUpdateResult> {
     return Promise.reject(this.refusal());
   }
   pause(): Promise<void> {

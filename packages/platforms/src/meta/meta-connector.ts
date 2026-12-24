@@ -22,6 +22,7 @@ import type {
   PlatformRejection,
   PlatformStatus,
   PlatformToken,
+  PlatformUpdateResult,
   PublishPatch,
   RemoteCampaign,
   PublishSpec,
@@ -36,13 +37,14 @@ import {
   pageTokenOrUser,
   listAdAccountsWithPixels,
 } from './accounts';
-import { deleteCampaignOnMeta, patchCampaign, updateCampaignStatus } from './campaign-actions';
+import { deleteCampaignOnMeta, updateCampaignStatus } from './campaign-actions';
 import { createFullCampaign, normalizeObjective } from './create-campaign';
 import { buildPromotedObject, resolveDestination } from './destination';
 import { buildTargeting } from './targeting';
 import { assertMediaHostsConfigured } from './ssrf';
 import { MetaValidationError, toAppError } from './errors';
 import { MIN_REFERENCE_LENGTH, nameHasReference } from './reference-match';
+import { modifyCampaign } from './modify-campaign';
 import { GraphClient, type FetchLike } from './graph';
 import type { UploadOptions } from './media-upload';
 
@@ -504,8 +506,18 @@ export class MetaConnector implements PlatformConnector {
     token: PlatformToken,
     refs: PlatformCampaignRefs,
     patch: PublishPatch,
-  ): Promise<void> {
-    return this.run(() => patchCampaign(this.graph, token.accessToken, refs, patch));
+  ): Promise<PlatformUpdateResult> {
+    return this.run(() =>
+      modifyCampaign(
+        {
+          graph: this.graph,
+          upload: { ...this.config.upload, allowedMediaHosts: this.config.allowedMediaHosts },
+        },
+        token.accessToken,
+        refs,
+        patch,
+      ),
+    );
   }
 
   pause(token: PlatformToken, refs: PlatformCampaignRefs): Promise<void> {

@@ -21,6 +21,7 @@ import type {
   PlatformRejection,
   PlatformStatus,
   PlatformToken,
+  PlatformUpdateResult,
   PublishPatch,
   PublishSpec,
 } from '../types';
@@ -40,9 +41,22 @@ export interface FakeCampaign {
   statusOverride?: PlatformStatus | undefined;
 }
 
+/** Partie d'une modification, pour choisir laquelle échoue. */
+export type FakeUpdatePart = 'name' | 'settings' | 'creative';
+
 export interface FakeMetaOptions {
   /** Statut à l'activation : `in_review` simule la relecture de Meta avant diffusion. */
   activateAs?: 'active' | 'in_review';
+}
+
+function touches(patch: PublishPatch, part: FakeUpdatePart): boolean {
+  if (part === 'name') return patch.name !== undefined;
+  if (part === 'creative') return patch.creative !== undefined;
+  return (
+    patch.dailyBudgetUsdCents !== undefined ||
+    patch.endDate !== undefined ||
+    patch.targeting !== undefined
+  );
 }
 
 export class FakeMetaConnector implements PlatformConnector {
@@ -59,6 +73,8 @@ export class FakeMetaConnector implements PlatformConnector {
   private createRefusal: AppError | undefined;
   private resumeRefusal: AppError | undefined;
   private pauseRefusal: AppError | undefined;
+  private updateRefusal: { error: AppError; on: FakeUpdatePart | undefined } | undefined;
+  private updateTimeout: { applied: boolean; confirmed: boolean } | undefined;
   private estimate: DeliveryEstimate | null = null;
   private lookupFailures = 0;
   private lookupTruncated = false;
@@ -100,6 +116,22 @@ export class FakeMetaConnector implements PlatformConnector {
   /** Meta refuse clairement la prochaine activation. */
   simulateResumeRefusal(error: AppError): void {
     this.resumeRefusal = error;
+  }
+
+  /** Modifications REÇUES, dans l'ordre (aboutissent ou non) : prouve qu'on ne renvoie jamais d'office. */
+  readonly updates: PublishPatch[] = [];
+
+  /** Meta refuse clairement la prochaine modification (ou la prochaine qui touche la partie `on`). */
+  simulateUpdateRefusal(error: AppError, on?: FakeUpdatePart): void {
+    this.updateRefusal = { error, on };
+  }
+
+  /**
+   * Prochaine MODIFICATION : la réponse se perd. Comme le vrai connecteur, la fausse Meta relit ensuite : si la modification est
+   * faite ET lisible (`confirmed`), l'appel réussit ; sinon, le résultat reste incertain et l'erreur remonte.
+   */
+  simulateUpdateTimeout(options: { applied: boolean; confirmed: boolean }): void {
+    this.updateTimeout = options;
   }
 
   /** La lecture de rapprochement échoue (Meta ne répond pas) : la tâche ne peut pas conclure. */
@@ -312,7 +344,7 @@ export class FakeMetaConnector implements PlatformConnector {
     token: PlatformToken,
     refs: PlatformCampaignRefs,
     patch: PublishPatch,
-  ): Promise<void> {
+  ): Promise<PlatformUpdateResult> {
     return this.respond(token, () => {
       const campaign = this.find(refs);
       if (patch.dailyBudgetUsdCents !== undefined && patch.account === undefined) {
@@ -325,6 +357,22 @@ export class FakeMetaConnector implements PlatformConnector {
       ) {
         throw new AppError('budget_too_low', { meta: { minUsdCents: FB_MIN_DAILY_BUDGET_CENTS } });
       }
+      if (patch.targeting?.locations.length === 0) {
+        throw toAppError(new MetaValidationError('Au moins une localisation est requise'));
+      }
+      this.updates.push(patch);
+      const refusal = this.updateRefusal;
+      if (refusal !== undefined && (refusal.on === undefined || touches(patch, refusal.on))) {
+        this.updateRefusal = undefined;
+        throw refusal.error;
+      }
+      const timeout = this.updateTimeout;
+      this.updateTimeout = undefined;
+      const lost = new AppError('meta_error', {
+        cause: new DOMException('délai dépassé', 'TimeoutError'),
+      });
+      if (timeout?.applied === false) throw lost;
+      const creative = patch.creative;
       campaign.spec = {
         ...campaign.spec,
         ...(patch.name === undefined ? {} : { campaignName: patch.name }),
@@ -332,7 +380,39 @@ export class FakeMetaConnector implements PlatformConnector {
           ? {}
           : { dailyBudgetUsdCents: patch.dailyBudgetUsdCents }),
         ...(patch.endDate === undefined ? {} : { endDate: patch.endDate }),
+        ...(patch.targeting === undefined ? {} : { targeting: patch.targeting }),
+        ...(creative === undefined
+          ? {}
+          : {
+              creative: creative.keepImage
+                ? {
+                    ...creative.spec.creative,
+                    ...(campaign.spec.creative.mediaType === undefined
+                      ? {}
+                      : { mediaType: campaign.spec.creative.mediaType }),
+                    ...(campaign.spec.creative.mediaUrl === undefined
+                      ? {}
+                      : { mediaUrl: campaign.spec.creative.mediaUrl }),
+                  }
+                : creative.spec.creative,
+            }),
       };
+      let creativeId: string | null = null;
+      if (creative !== undefined) {
+        this.sequence += 1;
+        creativeId = String(this.sequence);
+        campaign.refs = { ...campaign.refs, creativeId };
+      }
+      // Un changement de contenu ou de zone relance l'examen de Meta ; une campagne en pause reste en pause.
+      if (
+        (creative !== undefined || patch.targeting !== undefined) &&
+        campaign.status !== 'paused'
+      ) {
+        campaign.status = 'in_review';
+        campaign.rejection = null;
+      }
+      if (timeout?.confirmed === false) throw lost;
+      return { creativeId };
     });
   }
 
