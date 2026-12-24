@@ -1122,6 +1122,7 @@ RLS : activée · 0 politique(s)
 | error | text | oui |  |
 | ledger_key | uuid | non |  |
 | idempotency_key | uuid | oui |  |
+| fallback_accepted_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -2137,6 +2138,7 @@ RLS : activée · 1 politique(s)
 | files_deleted_at | timestamp with time zone | oui |  |
 | created_at | timestamp with time zone | non | now() |
 | slot | integer | oui |  |
+| files_purge_claimed_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|

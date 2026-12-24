@@ -59,7 +59,14 @@ alter table public.generation_jobs alter column ledger_key set not null;
 alter table public.generation_jobs add constraint generation_jobs_idem_uq unique (workspace_id, idempotency_key);
 alter table public.generation_jobs add constraint generation_jobs_error_neutral check (error is null or char_length(error) <= 60);
 
+alter table public.generation_jobs add column fallback_accepted_at timestamptz;   -- le délai d'abandon repart de la bascule
+
+-- Un petit coût (moins d'un centime) ne doit pas disparaître à l'arrondi : 6 décimales, comme model_quality_levels.cost_usd.
+alter table public.provider_usage alter column spent_usd type numeric(12,6);
+
 alter table public.visuals add column slot int check (slot is null or slot >= 0);
+-- Réservation temporaire du ménage : la suppression du fichier est confirmée APRÈS coup (files_deleted_at).
+alter table public.visuals add column files_purge_claimed_at timestamptz;
 -- Un résultat rejoué ne crée jamais un second visuel.
 alter table public.visuals add constraint visuals_job_slot_uq unique (generation_job_id, slot);
 
@@ -67,11 +74,12 @@ alter table public.visuals add constraint visuals_job_slot_uq unique (generation
 -- C. Fonctions internes (non appelables par un client)
 -- ---------------------------------------------------------------------
 
--- Vérifie la découpe en tentatives (les créneaux 0..count-1 sont couverts une fois chacun) et renvoie l'estimation totale.
-create or replace function private.check_attempts(p_count int, p_attempts jsonb)
-returns numeric language plpgsql set search_path = '' as $$
+-- Vérifie la découpe en tentatives (les créneaux 0..count-1 sont couverts une fois chacun) et CALCULE l'estimation :
+-- model_quality_levels.cost_usd x unités (images, ou secondes x durée). L'appelant ne fournit jamais de coût.
+create or replace function private.estimate_attempts(p_model text, p_level public.quality_level, p_duration_s int, p_count int, p_attempts jsonb)
+returns numeric language plpgsql stable set search_path = '' as $$
 declare
-  n int; d int; lo int; hi int; total numeric;
+  n int; d int; lo int; hi int; v_unit text; v_cost numeric; v_units int;
 begin
   if p_attempts is null or jsonb_typeof(p_attempts) <> 'array' or jsonb_array_length(p_attempts) not between 1 and 6 then
     raise exception 'Tentatives invalides' using errcode = '22023';
@@ -82,19 +90,26 @@ begin
   if n <> p_count or d <> p_count or lo <> 0 or hi <> p_count - 1 then
     raise exception 'Les tentatives ne couvrent pas exactement les visuels demandés' using errcode = '22023';
   end if;
-  select coalesce(sum(coalesce((a ->> 'est_cost_usd')::numeric, 0)), 0) into total from jsonb_array_elements(p_attempts) a;
-  if total < 0 then
-    raise exception 'Estimation invalide' using errcode = '22023';
+  select q.unit, q.cost_usd into v_unit, v_cost from public.model_quality_levels q where q.model_id = p_model and q.level = p_level;
+  if v_unit is null then
+    raise exception 'Niveau de qualité inconnu pour ce modèle' using errcode = 'P0002';
   end if;
-  return total;
+  if v_unit = 'second' and (p_duration_s is null or p_duration_s <= 0) then
+    raise exception 'Une durée est obligatoire pour ce modèle' using errcode = '22023';
+  end if;
+  v_units := case when v_unit = 'second' then p_duration_s else 1 end;
+  return v_cost * v_units * p_count;
 end $$;
 
 create or replace function private.insert_attempts(p_job uuid, p_provider text, p_model text, p_role text, p_attempts jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
+declare j public.generation_jobs%rowtype; v_unit text; v_cost numeric;
 begin
+  select * into j from public.generation_jobs where id = p_job;
+  select q.unit, q.cost_usd into v_unit, v_cost from public.model_quality_levels q where q.model_id = p_model and q.level = j.level;
   insert into private.provider_requests (generation_job_id, provider_code, model_id, slot, expected_count, role, est_cost_usd)
   select p_job, p_provider, p_model, (a ->> 'slot')::int, coalesce((a ->> 'expected_count')::int, 1), p_role,
-         coalesce((a ->> 'est_cost_usd')::numeric, 0)
+         v_cost * coalesce((a ->> 'expected_count')::int, 1) * case when v_unit = 'second' then j.duration_s else 1 end
     from jsonb_array_elements(p_attempts) a;
 end $$;
 
@@ -160,13 +175,15 @@ create or replace function private.create_generation(
 returns table (outcome text, job_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_provider text; v_pstatus text; v_est numeric; v_budget numeric; v_used numeric; v_id uuid;
+  v_provider text; v_pstatus text; v_mstatus text; v_caps text[]; v_est numeric; v_budget numeric; v_used numeric; v_id uuid;
   v_month date := (date_trunc('month', now() at time zone 'utc'))::date;
 begin
   if p_idempotency_key is null then
     raise exception 'Clé d''idempotence obligatoire' using errcode = '22023';
   end if;
-  v_est := private.check_attempts(p_count, p_attempts);
+  if p_credits is null or p_count is null or p_credits < p_count then
+    raise exception 'Crédits invalides : au moins un crédit par visuel' using errcode = '22023';
+  end if;
   -- Deux envois de la même clé au même instant : le second attend, puis retrouve la génération du premier.
   perform pg_advisory_xact_lock(hashtextextended('gen-key:' || p_workspace::text || ':' || p_idempotency_key::text, 0));
   select g.id into v_id from public.generation_jobs g where g.workspace_id = p_workspace and g.idempotency_key = p_idempotency_key;
@@ -181,11 +198,16 @@ begin
   if p_page is not null and not exists (select 1 from public.pages pg where pg.id = p_page and pg.workspace_id = p_workspace) then
     raise exception 'Page introuvable dans cet espace' using errcode = 'P0002';
   end if;
-  select m.provider_code, pr.status into v_provider, v_pstatus
+  select m.provider_code, pr.status, m.status::text, m.capabilities into v_provider, v_pstatus, v_mstatus, v_caps
     from public.media_models m join public.media_providers pr on pr.code = m.provider_code where m.id = p_model_id;
   if v_provider is null then
     raise exception 'Modèle inconnu' using errcode = 'P0002';
   end if;
+  if v_mstatus <> 'active' or not (p_capability = any (v_caps)) then
+    return query select 'unavailable'::text, null::uuid;   -- modèle désactivé, en test ou sans cette capacité
+    return;
+  end if;
+  v_est := private.estimate_attempts(p_model_id, p_level, p_duration_s, p_count, p_attempts);
   perform pg_advisory_xact_lock(hashtextextended('provider:' || v_provider, 0));   -- 1) fournisseur
   if v_pstatus <> 'active' then
     return query select 'unavailable'::text, null::uuid;
@@ -388,6 +410,8 @@ begin
        and v ->> 'kind' in ('image', 'video')
        and jsonb_typeof(v -> 'spec') = 'object'
        and left(coalesce(v ->> 'scene_path', ''), 37) = j.workspace_id::text || '/'
+       and strpos(coalesce(v ->> 'scene_path', ''), '\') = 0
+       and not exists (select 1 from unnest(string_to_array(coalesce(v ->> 'scene_path', ''), '/')) seg where seg in ('', '.', '..'))
      );
     if v_bad > 0 then
       raise exception 'Visuel invalide (créneau, type, spec ou chemin hors de l''espace)' using errcode = '22023';
@@ -482,7 +506,7 @@ end $$;
 
 -- Abandon (aucun résultat dans le délai) : les tentatives encore ouvertes sont annulées (un résultat tardif sera ignoré,
 -- son coût enregistré), puis la règle finale s'applique : rien livré = tout rendu ; sinon libération partielle.
--- outcome : abandoned | noop.
+-- outcome : abandoned | collecting (un résultat est reçu, la collecte finit d'abord) | noop.
 create or replace function private.abandon_generation(p_job uuid, p_workspace uuid, p_error text default 'generation_abandoned')
 returns table (outcome text, job_status text, credits_released int)
 language plpgsql security definer set search_path = '' as $$
@@ -496,6 +520,13 @@ begin
     return query select 'noop'::text, j.status::text, 0;
     return;
   end if;
+  -- Un résultat est arrivé : la collecte finit d'abord (3 essais au plus, reprise par stuck_attempts). Filet : au-delà d'une heure
+  -- sans fin de collecte, l'abandon reprend la main, aucun état ne reste bloqué.
+  if exists (select 1 from private.provider_requests r
+              where r.generation_job_id = p_job and r.state = 'result_received' and r.result_at > now() - interval '1 hour') then
+    return query select 'collecting'::text, j.status::text, 0;
+    return;
+  end if;
   update private.provider_requests set state = 'canceled', finished_at = now() where generation_job_id = p_job and finished_at is null;
   select * into s from private.settle_generation(p_job, p_error);
   return query select 'abandoned'::text, s.job_status, s.credits_released;
@@ -503,13 +534,13 @@ end $$;
 
 -- Bascule vers le modèle de secours (EC-CRED-09). Une libération sur l'ancienne clé, une réservation sur une nouvelle clé :
 -- si la réservation échoue, TOUT est annulé (sous-bloc) et rien n'est rendu.
--- outcome : accepted | already_accepted | too_late | insufficient | budget | unavailable. Si accepted : nouvelle clé du registre.
+-- outcome : accepted | already_accepted | too_late | not_offered | insufficient | budget | unavailable. Si accepted : nouvelle clé du registre.
 create or replace function private.accept_fallback(p_job uuid, p_workspace uuid, p_model_id text, p_credits int, p_attempts jsonb)
 returns table (outcome text, ledger_key uuid)
 language plpgsql security definer set search_path = '' as $$
 declare
   j public.generation_jobs%rowtype;
-  v_provider text; v_pstatus text; v_est numeric; v_budget numeric; v_used numeric; v_key uuid;
+  v_provider text; v_pstatus text; v_mstatus text; v_caps text[]; v_est numeric; v_budget numeric; v_used numeric; v_key uuid;
   v_month date := (date_trunc('month', now() at time zone 'utc'))::date;
 begin
   select * into j from public.generation_jobs where id = p_job and workspace_id = p_workspace for update;   -- 0) job
@@ -525,15 +556,26 @@ begin
     return query select 'too_late'::text, null::uuid;
     return;
   end if;
+  if not j.fallback_offered then
+    return query select 'not_offered'::text, null::uuid;   -- la bascule n'a jamais été proposée au client
+    return;
+  end if;
   if p_model_id = j.model_id then
     raise exception 'Le modèle de secours doit être différent' using errcode = '22023';
   end if;
-  v_est := private.check_attempts(j.count, p_attempts);
-  select m.provider_code, pr.status into v_provider, v_pstatus
+  if p_credits is null or p_credits < j.count then
+    raise exception 'Crédits invalides : au moins un crédit par visuel' using errcode = '22023';
+  end if;
+  select m.provider_code, pr.status, m.status::text, m.capabilities into v_provider, v_pstatus, v_mstatus, v_caps
     from public.media_models m join public.media_providers pr on pr.code = m.provider_code where m.id = p_model_id;
   if v_provider is null then
     raise exception 'Modèle inconnu' using errcode = 'P0002';
   end if;
+  if v_mstatus <> 'active' or not (j.capability = any (v_caps)) then
+    return query select 'unavailable'::text, null::uuid;
+    return;
+  end if;
+  v_est := private.estimate_attempts(p_model_id, j.level, j.duration_s, j.count, p_attempts);
   perform pg_advisory_xact_lock(hashtextextended('provider:' || v_provider, 0));   -- 1) fournisseur
   if v_pstatus <> 'active' then
     return query select 'unavailable'::text, null::uuid;
@@ -557,7 +599,7 @@ begin
     end if;
     update public.generation_jobs
        set model_id = p_model_id, credits_reserved = p_credits, ledger_key = v_key,
-           fallback_accepted = true, queue_position = null
+           fallback_accepted = true, fallback_accepted_at = now(), queue_position = null
      where id = p_job;
     perform private.insert_attempts(p_job, v_provider, p_model_id, 'fallback', p_attempts);
   exception
@@ -620,14 +662,18 @@ language sql stable set search_path = '' as $$
    limit least(greatest(p_limit, 1), 1000)
 $$;
 
--- Générations sans résultat après le délai d'abandon (image : durée absente ; vidéo : durée présente).
+-- Générations sans résultat après le délai d'abandon (image : durée absente ; vidéo : durée présente). Le délai repart de la
+-- bascule acceptée ; une génération dont un résultat vient d'arriver (collecte en cours) n'y figure pas.
 create or replace function private.overdue_generations(p_now timestamptz, p_image_minutes int, p_video_minutes int, p_limit int default 200)
 returns table (job_id uuid, workspace_id uuid, model_id text, capability text, queued_at timestamptz, job_status text)
 language sql stable set search_path = '' as $$
   select g.id, g.workspace_id, g.model_id, g.capability, g.queued_at, g.status::text
     from public.generation_jobs g
    where g.status in ('queued', 'running')
-     and g.queued_at < p_now - make_interval(mins => case when g.duration_s is null then p_image_minutes else p_video_minutes end)
+     and coalesce(g.fallback_accepted_at, g.queued_at)
+         < p_now - make_interval(mins => case when g.duration_s is null then p_image_minutes else p_video_minutes end)
+     and not exists (select 1 from private.provider_requests r
+                      where r.generation_job_id = g.id and r.state = 'result_received' and r.result_at > p_now - interval '1 hour')
    order by g.queued_at
    limit least(greatest(p_limit, 1), 1000)
 $$;
@@ -648,39 +694,60 @@ $$;
 -- (le code ne le traite JAMAIS comme « bas »). Renseigné par la session S31.
 create or replace function private.provider_budget_state(p_now timestamptz default now())
 returns table (provider_code text, status text, monthly_budget_usd numeric, spent_usd numeric, committed_usd numeric,
-               balance_usd numeric, balance_checked_at timestamptz)
+               balance_usd numeric, balance_checked_at timestamptz, unconfirmed_usd numeric)
 language sql stable set search_path = '' as $$
   select pr.code, pr.status, pr.monthly_budget_usd,
          coalesce((select u.spent_usd from public.provider_usage u
                     where u.provider_code = pr.code and u.month = (date_trunc('month', p_now at time zone 'utc'))::date), 0),
          coalesce((select sum(r.est_cost_usd) from private.provider_requests r
                     where r.provider_code = pr.code and r.finished_at is null), 0),
-         b.balance_usd, b.checked_at
+         b.balance_usd, b.checked_at,
+         -- Estimation des tentatives envoyées puis annulées ou remplacées sans résultat : un coût possible, NON confirmé,
+         -- à rapprocher de la facture du fournisseur (S31). Jamais compté dans le dépensé ni dans l'engagé.
+         coalesce((select sum(r.est_cost_usd) from private.provider_requests r
+                    where r.provider_code = pr.code and r.state in ('canceled', 'superseded') and r.sending_at is not null
+                      and r.cost_usd is null
+                      and r.finished_at >= date_trunc('month', p_now at time zone 'utc') at time zone 'utc'
+                      and r.finished_at <  (date_trunc('month', p_now at time zone 'utc') + interval '1 month') at time zone 'utc'), 0)
     from public.media_providers pr left join private.provider_balances b on b.provider_code = pr.code
    order by pr.code
 $$;
 
--- Ménage à 7 jours (TR-DON-02) : marque et rend les visuels expirés pour que le code supprime leurs fichiers. Jamais un visuel
--- utilisé dans une campagne. Chaque visuel n'est rendu qu'une fois (files_deleted_at posé dans la même instruction).
-create or replace function private.claim_expired_visuals(p_now timestamptz, p_limit int default 200)
+-- Ménage à 7 jours (TR-DON-02), en deux temps : le visuel est RÉSERVÉ (files_purge_claimed_at), le code supprime les fichiers
+-- (un fichier déjà absent est un succès), puis confirme. Suppression échouée = pas de confirmation : la réservation expire
+-- après p_lease_s secondes et le visuel est repris. Jamais un visuel utilisé dans une campagne.
+create or replace function private.claim_expired_visuals(p_now timestamptz, p_limit int default 200, p_lease_s int default 3600)
 returns table (visual_id uuid, workspace_id uuid, scene_path text, render_paths jsonb)
 language plpgsql security definer set search_path = '' as $$
 begin
   return query
   with claimed as (
-    update public.visuals v set files_deleted_at = p_now
+    update public.visuals v set files_purge_claimed_at = p_now
      where v.id in (select x.id from public.visuals x
                      where x.files_expire_at <= p_now and x.files_deleted_at is null and not x.used_in_campaign
+                       and (x.files_purge_claimed_at is null or x.files_purge_claimed_at < p_now - make_interval(secs => greatest(p_lease_s, 0)))
                      order by x.files_expire_at limit least(greatest(p_limit, 1), 1000) for update skip locked)
     returning v.id, v.workspace_id, v.scene_path, v.render_paths
   )
   select c.id, c.workspace_id, c.scene_path, c.render_paths from claimed c;
 end $$;
 
+-- Suppression des fichiers confirmée : files_deleted_at est posé (définitif). Seuls les visuels réservés et non utilisés.
+-- Retourne le nombre de visuels marqués.
+create or replace function private.confirm_visuals_deleted(p_ids uuid[], p_now timestamptz default now())
+returns int language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  update public.visuals set files_deleted_at = p_now
+   where id = any (p_ids) and files_deleted_at is null and files_purge_claimed_at is not null and not used_in_campaign;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- H. Droits : private (service_role seulement)
 -- ---------------------------------------------------------------------
-revoke all on function private.check_attempts(int, jsonb)                                                  from public, anon, authenticated;
+revoke all on function private.estimate_attempts(text, public.quality_level, int, int, jsonb)               from public, anon, authenticated;
 revoke all on function private.insert_attempts(uuid, text, text, text, jsonb)                              from public, anon, authenticated;
 revoke all on function private.add_provider_usage(text, numeric, boolean)                                  from public, anon, authenticated;
 revoke all on function private.settle_generation(uuid, text)                                               from public, anon, authenticated;
@@ -703,9 +770,10 @@ revoke all on function private.stuck_attempts(timestamptz, int, int, int, int, i
 revoke all on function private.overdue_generations(timestamptz, int, int, int)                             from public, anon, authenticated;
 revoke all on function private.waiting_generations(timestamptz, int)                                       from public, anon, authenticated;
 revoke all on function private.provider_budget_state(timestamptz)                                          from public, anon, authenticated;
-revoke all on function private.claim_expired_visuals(timestamptz, int)                                     from public, anon, authenticated;
+revoke all on function private.claim_expired_visuals(timestamptz, int, int)                                from public, anon, authenticated;
+revoke all on function private.confirm_visuals_deleted(uuid[], timestamptz)                                from public, anon, authenticated;
 
-grant execute on function private.check_attempts(int, jsonb)                                               to service_role;
+grant execute on function private.estimate_attempts(text, public.quality_level, int, int, jsonb)            to service_role;
 grant execute on function private.insert_attempts(uuid, text, text, text, jsonb)                           to service_role;
 grant execute on function private.add_provider_usage(text, numeric, boolean)                               to service_role;
 grant execute on function private.settle_generation(uuid, text)                                            to service_role;
@@ -728,7 +796,8 @@ grant execute on function private.stuck_attempts(timestamptz, int, int, int, int
 grant execute on function private.overdue_generations(timestamptz, int, int, int)                          to service_role;
 grant execute on function private.waiting_generations(timestamptz, int)                                    to service_role;
 grant execute on function private.provider_budget_state(timestamptz)                                       to service_role;
-grant execute on function private.claim_expired_visuals(timestamptz, int)                                  to service_role;
+grant execute on function private.claim_expired_visuals(timestamptz, int, int)                             to service_role;
+grant execute on function private.confirm_visuals_deleted(uuid[], timestamptz)                             to service_role;
 
 -- ---------------------------------------------------------------------
 -- I. Enrobages publics (security invoker) : l'API Supabase n'expose que public. service_role SEULEMENT.
@@ -794,11 +863,13 @@ returns table (job_id uuid, workspace_id uuid, model_id text, capability text, q
 language sql stable security invoker set search_path = '' as $$ select * from private.waiting_generations(p_now, p_limit) $$;
 create or replace function public.provider_budget_state(p_now timestamptz default now())
 returns table (provider_code text, status text, monthly_budget_usd numeric, spent_usd numeric, committed_usd numeric,
-               balance_usd numeric, balance_checked_at timestamptz)
+               balance_usd numeric, balance_checked_at timestamptz, unconfirmed_usd numeric)
 language sql stable security invoker set search_path = '' as $$ select * from private.provider_budget_state(p_now) $$;
-create or replace function public.claim_expired_visuals(p_now timestamptz, p_limit int default 200)
+create or replace function public.claim_expired_visuals(p_now timestamptz, p_limit int default 200, p_lease_s int default 3600)
 returns table (visual_id uuid, workspace_id uuid, scene_path text, render_paths jsonb)
-language sql security invoker set search_path = '' as $$ select * from private.claim_expired_visuals(p_now, p_limit) $$;
+language sql security invoker set search_path = '' as $$ select * from private.claim_expired_visuals(p_now, p_limit, p_lease_s) $$;
+create or replace function public.confirm_visuals_deleted(p_ids uuid[], p_now timestamptz default now())
+returns int language sql security invoker set search_path = '' as $$ select private.confirm_visuals_deleted(p_ids, p_now) $$;
 
 revoke all on function public.create_generation(uuid, uuid, uuid, text, text, public.quality_level, int, int, jsonb, uuid, int) from public, anon, authenticated;
 revoke all on function public.claim_attempt(uuid)                                    from public, anon, authenticated;
@@ -819,7 +890,8 @@ revoke all on function public.stuck_attempts(timestamptz, int, int, int, int, in
 revoke all on function public.overdue_generations(timestamptz, int, int, int)        from public, anon, authenticated;
 revoke all on function public.waiting_generations(timestamptz, int)                  from public, anon, authenticated;
 revoke all on function public.provider_budget_state(timestamptz)                     from public, anon, authenticated;
-revoke all on function public.claim_expired_visuals(timestamptz, int)                from public, anon, authenticated;
+revoke all on function public.claim_expired_visuals(timestamptz, int, int)           from public, anon, authenticated;
+revoke all on function public.confirm_visuals_deleted(uuid[], timestamptz)           from public, anon, authenticated;
 
 grant execute on function public.create_generation(uuid, uuid, uuid, text, text, public.quality_level, int, int, jsonb, uuid, int) to service_role;
 grant execute on function public.claim_attempt(uuid)                                 to service_role;
@@ -840,6 +912,7 @@ grant execute on function public.stuck_attempts(timestamptz, int, int, int, int,
 grant execute on function public.overdue_generations(timestamptz, int, int, int)     to service_role;
 grant execute on function public.waiting_generations(timestamptz, int)               to service_role;
 grant execute on function public.provider_budget_state(timestamptz)                  to service_role;
-grant execute on function public.claim_expired_visuals(timestamptz, int)             to service_role;
+grant execute on function public.claim_expired_visuals(timestamptz, int, int)        to service_role;
+grant execute on function public.confirm_visuals_deleted(uuid[], timestamptz)        to service_role;
 
 commit;

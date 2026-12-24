@@ -1184,7 +1184,7 @@ export interface paths {
         put?: never;
         /**
          * Lancer une génération (crédits réservés) — asynchrone
-         * @description Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). 503 provider_unavailable : fournisseur en pause, budget du mois atteint ou aucun secours.
+         * @description Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). 503 provider_unavailable : fournisseur en pause, modèle non actif ou sans la capacité demandée, budget du mois atteint ou aucun secours. Le coût estimé est calculé par la base (jamais fourni par l'appelant) ; au moins un crédit par visuel.
          */
         post: operations["createGeneration"];
         delete?: never;
@@ -1253,7 +1253,7 @@ export interface paths {
         put?: never;
         /**
          * Accepter le modèle équivalent proposé (après 60 s d'attente)
-         * @description Une libération de l'ancienne réservation et une réservation au prix du modèle de secours dans une seule transaction : si le solde ne suffit pas, rien n'est rendu (402 insufficient_credits). 409 conflict : un résultat d'origine est déjà arrivé ou la génération est terminée. Bascule déjà acceptée : 202 avec la génération. 503 provider_unavailable : fournisseur de secours en pause ou budget du mois atteint.
+         * @description Une libération de l'ancienne réservation et une réservation au prix du modèle de secours dans une seule transaction : si le solde ne suffit pas, rien n'est rendu (402 insufficient_credits). 409 conflict : un résultat d'origine est déjà arrivé, la génération est terminée, ou la bascule n'a jamais été proposée (fallback_offered faux). Bascule déjà acceptée : 202 avec la génération. 503 provider_unavailable : fournisseur de secours en pause, modèle de secours non actif ou sans la capacité, ou budget du mois atteint. 400 validation_failed : moins d'un crédit par visuel.
          */
         post: operations["acceptFallback"];
         delete?: never;
