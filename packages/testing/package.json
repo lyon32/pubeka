@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./contracts": "./src/contracts/index.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "@pubeka/db": "workspace:*",
+    "@pubeka/media": "workspace:*",
     "pg": "8.23.0"
   }
 }

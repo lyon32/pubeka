@@ -12,7 +12,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@pubeka/contracts": "workspace:*"
+    "@pubeka/contracts": "workspace:*",
+    "zod": "4.6.5"
   },
   "devDependencies": {
     "@pubeka/config": "workspace:*",

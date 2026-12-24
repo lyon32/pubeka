@@ -1,0 +1,132 @@
+// POST /workspaces/{ws}/generations : réserve les crédits, teste le budget du fournisseur et écrit les tentatives d'envoi dans
+// UNE transaction (base). Aucun appel au fournisseur ici : les tâches `media.submit` les envoient (une par tentative).
+import { AppError } from '@pubeka/contracts';
+import { providerUnavailableReason, type ProviderCode, type ProviderState } from '@pubeka/media';
+import type { MemberCtx } from '../context';
+import { toProviderStates } from '../media/provider-states';
+import { assertRole, assertWritable } from '../workspaces/guards';
+import { isVideoCapability, parseProviderParams } from './generation-config';
+import { creditsFor, planAttempts } from './generation-common';
+import { generationRequestSchema, type GenerationRequest } from './generation-schemas';
+import type { AttemptRef, GenerationDeps, ModelForGeneration } from './ports';
+
+export interface CreatedGeneration {
+  generationId: string;
+  /** `false` : la même `Idempotency-Key` a déjà créé cette génération (rien n'est réservé une seconde fois). */
+  created: boolean;
+  /** Tentatives à envoyer (`media.submit`, une par identifiant). Vide quand `created` est faux. */
+  attempts: AttemptRef[];
+}
+
+function unavailable(reason: string, extra: Record<string, unknown> = {}): AppError {
+  return new AppError('provider_unavailable', { meta: { reason, ...extra } });
+}
+
+/** Chemins de l'espace seulement : jamais un fichier d'un autre espace, jamais `..`. */
+function assertOwnPaths(workspaceId: string, paths: readonly string[]): void {
+  for (const p of paths) {
+    if (!p.startsWith(`${workspaceId}/`) || p.includes('..') || p.includes('//')) {
+      throw new AppError('validation_failed', { meta: { reason: 'reference_outside_workspace' } });
+    }
+  }
+}
+
+/** Contrôles communs à la création et à la bascule : modèle actif, capacité, configuration, fournisseur. */
+export function checkModel(
+  model: ModelForGeneration | null,
+  capability: string,
+  states: Record<ProviderCode, ProviderState>,
+  options: { ignoreBudget: boolean },
+): ModelForGeneration {
+  if (model?.status !== 'active') throw unavailable('not_active');
+  if (!model.capabilities.includes(capability)) throw unavailable('capability_unsupported');
+  const why = providerUnavailableReason(states[model.providerCode]);
+  if (why === 'down' || (why !== null && !options.ignoreBudget)) throw unavailable(why);
+  return model;
+}
+
+export async function createGeneration(
+  ctx: MemberCtx,
+  deps: GenerationDeps,
+  body: unknown,
+  idempotencyKey: string,
+): Promise<CreatedGeneration> {
+  assertRole(ctx, ['owner', 'editor']);
+  assertWritable(ctx);
+  const parsed = generationRequestSchema.safeParse(body);
+  if (!parsed.success) throw new AppError('validation_failed');
+  const request: GenerationRequest = parsed.data;
+  const workspaceId = ctx.workspace.id;
+
+  const states = toProviderStates(
+    await deps.db.providerBudgetState(ctx.now().toISOString()),
+    ctx.now(),
+  );
+  const model = checkModel(
+    await deps.db.getModel(request.model_id, request.level),
+    request.capability,
+    states,
+    { ignoreBudget: false },
+  );
+  const params = parseProviderParams(model.level.providerParams);
+  if (params === null) throw unavailable('invalid_model_config');
+
+  const video = isVideoCapability(request.capability);
+  const durationS = request.duration_s ?? null;
+  if (video !== (model.level.unit === 'second')) throw unavailable('capability_unit_mismatch');
+  if (video) {
+    const allowed = model.level.durationsAllowed;
+    if (durationS === null || !allowed?.includes(durationS)) {
+      throw new AppError('validation_failed', { meta: { reason: 'duration_not_allowed' } });
+    }
+  } else if (durationS !== null) {
+    throw new AppError('validation_failed', { meta: { reason: 'duration_not_allowed' } });
+  }
+
+  const refs = [
+    ...(request.reference_paths ?? []),
+    ...(request.product_image_path === undefined ? [] : [request.product_image_path]),
+  ];
+  assertOwnPaths(workspaceId, refs);
+  if (refs.length > 0 && params.referenceField === undefined) {
+    throw new AppError('validation_failed', { meta: { reason: 'references_unsupported' } });
+  }
+  if (refs.length > model.maxReferences) {
+    throw new AppError('validation_failed', { meta: { reason: 'too_many_references' } });
+  }
+
+  const credits = creditsFor(model.level, request.count, durationS);
+  if (credits === null) throw unavailable('price_missing');
+  const plan = planAttempts(request.count, params.imagesPerRequest);
+
+  const result = await deps.db.createGeneration({
+    workspaceId,
+    createdBy: ctx.user.id,
+    idempotencyKey,
+    capability: request.capability,
+    modelId: model.id,
+    level: request.level,
+    count: request.count,
+    credits,
+    attempts: plan,
+    request: { ...request },
+    ...(request.page_id === undefined ? {} : { pageId: request.page_id }),
+    ...(durationS === null ? {} : { durationS }),
+  });
+
+  if (result.outcome === 'insufficient') {
+    throw new AppError('insufficient_credits', { meta: { credits_needed: credits } });
+  }
+  if (result.outcome === 'budget') throw unavailable('budget_reached');
+  if (result.outcome === 'unavailable' || result.jobId === null) throw unavailable('not_active');
+
+  const jobId = result.jobId;
+  if (result.outcome === 'existing') return { generationId: jobId, created: false, attempts: [] };
+
+  const attempts = await deps.db.attemptsOfJob(jobId, workspaceId);
+  return {
+    generationId: jobId,
+    created: true,
+    attempts: attempts.map((a) => ({ attemptId: a.id, jobId, workspaceId })),
+  };
+}

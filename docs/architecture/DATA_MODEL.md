@@ -1123,6 +1123,7 @@ RLS : activée · 0 politique(s)
 | ledger_key | uuid | non |  |
 | idempotency_key | uuid | oui |  |
 | fallback_accepted_at | timestamp with time zone | oui |  |
+| request | jsonb | non | '{}'::jsonb |
 
 | Contrainte | Définition |
 |---|---|
@@ -1131,6 +1132,7 @@ RLS : activée · 0 politique(s)
 | Contrôle | `CHECK (((duration_s IS NULL) OR ((duration_s >= 1) AND (duration_s <= 60))))` |
 | Contrôle | `CHECK ((char_length(error) <= 1000))` |
 | Contrôle | `CHECK (((error IS NULL) OR (char_length(error) <= 60)))` |
+| Contrôle | `CHECK (((jsonb_typeof(request) = 'object'::text) AND (octet_length((request)::text) <= 20000)))` |
 | Clé étrangère | `FOREIGN KEY (created_by) REFERENCES profiles(id)` |
 | Clé étrangère | `FOREIGN KEY (model_id) REFERENCES media_models(id)` |
 | Clé étrangère | `FOREIGN KEY (page_id) REFERENCES pages(id) ON DELETE SET NULL` |
@@ -1146,6 +1148,7 @@ RLS : activée · 0 politique(s)
 | n | `NOT NULL model_id` |
 | n | `NOT NULL provider_request_ids` |
 | n | `NOT NULL queued_at` |
+| n | `NOT NULL request` |
 | n | `NOT NULL status` |
 | n | `NOT NULL workspace_id` |
 | Clé primaire | `PRIMARY KEY (id)` |
