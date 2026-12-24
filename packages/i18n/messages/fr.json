@@ -1339,7 +1339,8 @@
         "poll": "Vérification chez Meta",
         "user": "Toi ou Pubeka"
       },
-      "meta_said": "Statut chez Meta : {status}"
+      "meta_said": "Statut chez Meta : {status}",
+      "modified": "Publicité modifiée : {fields}"
     },
     "settings": {
       "budget": "Budget",
@@ -1350,7 +1351,60 @@
       "headline": "Titre",
       "primary_text": "Texte",
       "unknown": "Non renseigné",
-      "how_to_change": "Pour changer un réglage d’une campagne publiée, duplique-la : la copie repart de l’aperçu."
+      "how_to_change": "Pour changer un réglage d’une campagne publiée, duplique-la : la copie repart de l’aperçu.",
+      "name": "Nom de la campagne",
+      "description": "Description",
+      "none": "Aucune",
+      "loading": "Chargement…",
+      "edit": "Modifier",
+      "form_label": "Modifier la publicité",
+      "group_spend": "Dépense",
+      "group_texts": "Textes",
+      "photo": "Photo",
+      "photo_alt": "Photo {number}",
+      "photo_number": "Photo {number}",
+      "photo_current": "Actuelle",
+      "photo_chosen": "Choisie",
+      "save": "Enregistrer",
+      "saving": "Envoi à Meta…",
+      "cancel": "Annuler",
+      "several_ads": "Cette campagne teste deux pubs : leurs textes et leur photo ne se modifient pas ici.",
+      "frozen": "L’objectif, la Page et la date de début ne se modifient pas. Pour les changer, duplique la campagne.",
+      "confirm_title": "Envoyer ces modifications à Meta ?",
+      "confirm_intro": "Ta publicité est modifiée, pas recréée : elle garde ses résultats.",
+      "confirm_spend": "Ta dépense prévue augmente. Budget par jour : {before} avant, {after} après. Fin : {end}.",
+      "confirm_review": "Meta vérifie de nouveau ta pub. Elle passe en vérification et sa diffusion peut s’interrompre le temps de l’examen.",
+      "confirm_review_paused": "Meta vérifie de nouveau ta pub. Elle reste en pause.",
+      "confirm_send": "Envoyer à Meta",
+      "saved_title": "Modifications enregistrées chez Meta",
+      "saved_body": "Elles s’appliquent à ta publicité actuelle.",
+      "saved_review": "Ta pub est en vérification chez Meta.",
+      "errors": {
+        "name_required": "Donne un nom à la campagne.",
+        "name_too_long": "200 caractères au maximum.",
+        "end_past": "La date de fin est déjà passée.",
+        "zone_required": "Garde au moins un pays ou une ville."
+      },
+      "field": {
+        "name": "nom",
+        "budget": "budget",
+        "end_date": "date de fin",
+        "geo": "zone",
+        "copy": "textes",
+        "visual": "photo"
+      },
+      "failure": {
+        "changed_elsewhere": "La campagne a changé entre-temps. Annule, vérifie les valeurs, puis recommence.",
+        "in_progress": "Une autre modification est en cours. Attends un instant puis réessaie.",
+        "multiple_ads": "Cette campagne teste deux pubs : leurs textes et leur photo ne se modifient pas ici.",
+        "not_modifiable": "Cette campagne ne se modifie plus dans son état actuel.",
+        "photo_expired": "Cette photo n’est plus disponible. Choisis-en une autre.",
+        "refused_value": "Une valeur n’est pas acceptée. Vérifie la zone, les dates et les textes.",
+        "applied": "Déjà appliqué chez Meta : {fields}.",
+        "rest_not_applied": "Le reste n’a pas été modifié.",
+        "uncertain": "Nous ne savons pas si la dernière demande est passée. Vérifie ta pub chez Meta avant de recommencer : rien n’est renvoyé automatiquement."
+      },
+      "countries": "Pays ciblés : {countries}. Une ville ajoutée s’ajoute à ces pays."
     },
     "rejection": {
       "banner_title": "Meta a refusé ta pub",
@@ -1408,9 +1462,9 @@
       "partial_no_apply": "La republication en un clic concerne les campagnes refusées en entier. Pour la pub {variant}, modifie-la toi-même.",
       "read_only": "Ton espace est en lecture seule : tu peux lire ce rapport, mais pas republier.",
       "viewer": "Seuls le propriétaire et les éditeurs peuvent republier.",
-      "confirm_title": "Republier avec cette correction ?",
-      "confirm_body": "Corriger recrée ta campagne chez Meta : ton texte est remplacé par la correction, puis Meta vérifie de nouveau ta pub. Cette republication ne compte pas comme une nouvelle campagne dans ta formule.",
-      "confirm_warning": "Avant de recréer la campagne, Pubeka retire l’ancienne campagne refusée de chez Meta. Tu ne pourras alors plus demander de nouvel examen pour elle : si tu penses que Meta s’est trompé, demande d’abord un nouvel examen. Si Meta ne la montre plus refusée, rien n’est modifié.",
+      "confirm_title": "Renvoyer ta pub avec cette correction ?",
+      "confirm_body": "Ta pub refusée est modifiée chez Meta : le texte est remplacé par la correction, puis Meta vérifie de nouveau ta pub. Elle n’est pas recréée et garde ses résultats. Cela ne compte pas comme une nouvelle campagne dans ta formule.",
+      "confirm_warning": "Meta vérifiera la nouvelle version de ta pub. Si tu penses que Meta s’est trompé, demande d’abord un nouvel examen. Si Meta ne la montre plus refusée, rien n’est modifié. Si elle n’existe plus chez Meta, Pubeka la publie de nouveau.",
       "confirm_apply": "Republier",
       "cancel": "Annuler",
       "appeal_title": "Demander un nouvel examen à Meta",
@@ -1440,7 +1494,9 @@
       "republish_failed_open": "Ce refus reste ouvert tant que la republication n’a pas abouti : tu peux réessayer.",
       "banner_body_republish_failed": "La republication n’a pas abouti. Le refus reste ouvert : voici ce qui s’est passé.",
       "publishing_title": "Republication en cours",
-      "publishing_body": "Pubeka recrée ta campagne chez Meta. Rien n’est encore parti tant que cette étape n’est pas terminée : cette page se met à jour quand c’est fait."
+      "publishing_body": "Pubeka envoie ta correction à Meta. Cette page se met à jour quand c’est fait.",
+      "error_uncertain": "Meta n’a pas confirmé la correction. Vérifie ta pub chez Meta avant de réessayer : rien n’est renvoyé automatiquement.",
+      "error_not_resumed": "Le texte est corrigé chez Meta, mais ta pub y est encore en pause. Réessaie."
     }
   }
 }

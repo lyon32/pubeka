@@ -306,9 +306,7 @@ describe('Écran « Voir pourquoi » (APPFLOW §12)', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/ne compte pas comme une nouvelle campagne/)).toBeTruthy();
-    expect(
-      within(dialog).getByText(/retire l’ancienne campagne refusée de chez Meta/),
-    ).toBeTruthy();
+    expect(within(dialog).getByText(/Meta vérifiera la nouvelle version de ta pub/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Republier' }));
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'POST')).toBe(true);
@@ -507,9 +505,39 @@ describe('Écran « Voir pourquoi » (APPFLOW §12)', () => {
     ).toBeNull();
   });
 
-  it('« Modifier moi-même » duplique la campagne puis ouvre l’aperçu de la copie', async () => {
+  it('« Modifier moi-même » ouvre les réglages de la pub refusée, sans créer de copie (S18b)', async () => {
+    const calls = stubApi(ROUTES());
+    mount(reportPage());
+    fireEvent.click(await screen.findByRole('button', { name: 'Modifier moi-même' }));
+    expect(push).toHaveBeenCalledWith(`/campagnes/${ID}?onglet=settings`);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it.each([
+    [502, { applied: [], uncertain: true }, /Meta n’a pas confirmé la correction/],
+    [502, { applied: ['copy'], uncertain: false }, /ta pub y est encore en pause/],
+  ])(
+    'EC-META-05 : correction au résultat incertain ou partiel (%s %j) : jamais « rien n’a changé »',
+    async (status, meta, text) => {
+      stubApi(
+        ROUTES({ [`POST /c/rejections/${RID}/apply-fix`]: problem('meta_error', status, meta) }),
+      );
+      mount(reportPage());
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Appliquer la correction et republier' }),
+      );
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Republier' }),
+      );
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(screen.queryByText('Rien n’a changé sur ta campagne.')).toBeNull();
+    },
+  );
+
+  it('« Modifier moi-même » après une republication ratée duplique la campagne puis ouvre l’aperçu', async () => {
     const calls = stubApi(
       ROUTES({
+        'GET /c': json(campaign({ status: 'error' })),
         'POST /c/relaunch': json(campaign({ id: 'copie-1', status: 'draft' }), 201),
       }),
     );
@@ -565,17 +593,15 @@ describe('Contrôle S18 — jamais de cul-de-sac, jamais de promesse fausse', ()
     expect(screen.getByRole('button', { name: 'Demander un nouvel examen' })).toBeTruthy();
   });
 
-  it('la confirmation dit en toutes lettres que corriger RECRÉE la campagne chez Meta et peut faire perdre le nouvel examen', async () => {
+  it('la confirmation dit en toutes lettres que corriger MODIFIE la pub sans la recréer, et qu’il vaut mieux demander d’abord le nouvel examen', async () => {
     stubApi(ROUTES());
     mount(reportPage());
     fireEvent.click(
       await screen.findByRole('button', { name: 'Appliquer la correction et republier' }),
     );
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/recrée ta campagne chez Meta/)).toBeTruthy();
-    expect(
-      within(dialog).getByText(/ne pourras alors plus demander de nouvel examen/),
-    ).toBeTruthy();
+    expect(within(dialog).getByText(/Elle n’est pas recréée et garde ses résultats/)).toBeTruthy();
+    expect(within(dialog).getByText(/demande d’abord un nouvel examen/)).toBeTruthy();
     expect(
       within(dialog).getByText(/Si Meta ne la montre plus refusée, rien n’est modifié/),
     ).toBeTruthy();

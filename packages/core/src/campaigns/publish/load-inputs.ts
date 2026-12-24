@@ -49,6 +49,8 @@ export interface PublishInputs {
   connection: ConnectionInfo | null;
   business: BusinessInfo;
   visual: VisualInfo | null;
+  /** Sources de l'analyse : les photos parmi lesquelles choisir. */
+  sourceIds: string[];
 }
 
 function db(error: unknown): AppError {
@@ -176,14 +178,25 @@ async function loadBusiness(
 
 /**
  * Visuel de la pub tant que l'étape « Visuel » (S23) n'existe pas : la première PHOTO téléversée à l'étape Sources de l'analyse
- * (déjà ré-encodée, sans EXIF, S14). Voir le rapport de S16 : choix à confirmer quand S23 livrera les visuels.
+ * (déjà ré-encodée, sans EXIF, S14), ou celle choisie après le lancement (`visual_source_id`, S18b). Voir le rapport de S16 : choix à confirmer quand S23 livrera les visuels.
  */
 async function loadVisual(
   reader: DbClient,
   workspaceId: string,
   sourceIds: string[],
+  chosenId: string | null,
 ): Promise<VisualInfo | null> {
-  if (sourceIds.length === 0) return null;
+  const photos = await loadPhotos(reader, workspaceId, sourceIds);
+  return photos.find((photo) => photo.sourceId === chosenId) ?? photos[0] ?? null;
+}
+
+/** Les photos de l'analyse encore présentes, de la plus ancienne à la plus récente. */
+export async function loadPhotos(
+  reader: DbClient,
+  workspaceId: string,
+  sourceIds: string[],
+): Promise<VisualInfo[]> {
+  if (sourceIds.length === 0) return [];
   const sources = await reader
     .from('sources')
     .select('id, file_path, expires_at, created_at')
@@ -193,23 +206,24 @@ async function loadVisual(
     .eq('status', 'ok')
     .order('created_at', { ascending: true });
   if (sources.error !== null) throw db(sources.error);
-  for (const source of sources.data) {
+  return sources.data.flatMap((source) => {
     const path = str(source.file_path);
-    if (path === null) continue;
-    return {
-      sourceId: source.id,
-      bucket: 'sources',
-      filePath: path,
-      expiresAt: source.expires_at === null ? null : new Date(source.expires_at),
-    };
-  }
-  return null;
+    if (path === null) return [];
+    return [
+      {
+        sourceId: source.id,
+        bucket: 'sources' as const,
+        filePath: path,
+        expiresAt: source.expires_at === null ? null : new Date(source.expires_at),
+      },
+    ];
+  });
 }
 
 export async function loadPublishInputs(
   reader: DbClient,
   workspaceId: string,
-  row: Pick<CampaignRow, 'page_id' | 'ad_account_id' | 'analysis_id'>,
+  row: Pick<CampaignRow, 'page_id' | 'ad_account_id' | 'analysis_id' | 'visual_source_id'>,
   now: Date,
 ): Promise<PublishInputs> {
   const [page, adAccount, businessAndSources] = await Promise.all([
@@ -221,6 +235,18 @@ export async function loadPublishInputs(
     adAccount === null
       ? null
       : await loadConnection(reader, workspaceId, adAccount.connectionId, now);
-  const visual = await loadVisual(reader, workspaceId, businessAndSources.sourceIds);
-  return { page, adAccount, connection, business: businessAndSources.business, visual };
+  const visual = await loadVisual(
+    reader,
+    workspaceId,
+    businessAndSources.sourceIds,
+    row.visual_source_id ?? null,
+  );
+  return {
+    page,
+    adAccount,
+    connection,
+    business: businessAndSources.business,
+    visual,
+    sourceIds: businessAndSources.sourceIds,
+  };
 }

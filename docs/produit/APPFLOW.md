@@ -417,14 +417,16 @@ stateDiagram-v2
   Vérification --> EnDiffusion : validée
   Vérification --> Refusée : refusée par Meta
   Vérification --> Arrêtée : supprimée chez Meta ou paiement refusé pendant la vérification
-  Refusée --> Publication : corrigée et republiée (sans quota), puis Vérification
+  Refusée --> Vérification : corrigée, même publicité (sans quota)
+  Refusée --> Publication : corrigée mais disparue chez Meta (sans quota), puis Vérification
+  EnDiffusion --> Vérification : textes, photo ou zone modifiés
   EnDiffusion --> EnPause : Mettre en pause
   EnPause --> EnDiffusion : Reprendre
   EnDiffusion --> Terminée : date de fin / budget épuisé
   EnDiffusion --> Arrêtée : paiement Meta refusé
   Arrêtée --> EnDiffusion : paiement corrigé, le client relance (Relancer)
 ```
-*Une campagne « Refusée » repart vers « Publication » (puis « Vérification »). Une campagne « Arrêtée » repart vers « En diffusion » quand le client, après avoir réglé sa facture ou alimenté ses fonds publicitaires chez Meta, revient sur Pubeka et la relance lui-même (événement `recover`, route `relaunch` de S16).*
+*Une campagne « Refusée » corrigée repart vers « Vérification » : la même publicité est modifiée (S18b). Elle ne repasse par « Publication » que si Meta l'a supprimée. Une campagne « Arrêtée » repart vers « En diffusion » quand le client, après avoir réglé sa facture ou alimenté ses fonds publicitaires chez Meta, revient sur Pubeka et la relance lui-même (événement `recover`, route `relaunch` de S16).*
 | Pastille | Texte affiché |
 |---|---|
 | Brouillon | « Pas encore publiée » |
@@ -438,7 +440,7 @@ stateDiagram-v2
 ### 11.3 Onglets
 - **Résultats** : résultat principal traduit en argent (« 42 messages WhatsApp, soit 357 FCFA par client potentiel »), graphique, statistiques détaillées repliées (portée, impressions, clics, CTR, CPM, fréquence), statistiques du pixel ; mis à jour toutes les heures, **[Actualiser]** ; l'écran se rafraîchit seul.
 - **Pubs** : chaque pub et son visuel ; test A/B : gagnante indiquée.
-- **Réglages** : budget, dates, zone, textes (modification envoyée à Meta, peut relancer une vérification : prévenu avant).
+- **Réglages** : nom, budget, date de fin, zone, textes et photo, avec **[Modifier]** (envoyé à Meta sans recréer la pub). Une fenêtre prévient avant une dépense en hausse et avant une nouvelle vérification. Objectif, Page et date de début : **[Dupliquer]**.
 - **Historique** : événements (publication, vérification, pauses, refus, modifications).
 
 ### 11.4 Relancer (F9)
@@ -459,7 +461,7 @@ Webhook Meta « refusée » ⟶ Modérateur ⟶ rapport
 1. **Ce qui s'est passé** (3 à 5 phrases simples).
 2. **L'élément en cause** surligné (texte, visuel ou page de destination).
 3. **La correction proposée** (texte complet prêt, ou consigne pour le visuel).
-4. Boutons : **[Appliquer la correction et republier]** (sans consommer de quota) · **[Modifier moi-même]** · **[Demander un nouvel examen]** (si le Modérateur pense que Meta s'est trompé : guide de la démarche).
+4. Boutons : **[Appliquer la correction et republier]** (sans consommer de quota) · **[Modifier moi-même]** (ouvre l'onglet Réglages) · **[Demander un nouvel examen]** (si le Modérateur pense que Meta s'est trompé : guide de la démarche).
 5. Produit interdit par la plateforme (`can_fix = false`) : explication respectueuse, aucun bouton de republication.
 
 ---

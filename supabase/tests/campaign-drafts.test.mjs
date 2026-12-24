@@ -83,6 +83,23 @@ await check('un changement qui ne touche pas au statut n’est pas bloqué par l
   return (await q('select name from public.campaigns where id=$1', [id]))[0].name === 'Nouveau nom';
 });
 
+// --- Photo choisie après le lancement (0024, S18b) ---------------------
+await check('visual_source_id : une photo de l’espace est acceptée, une photo d’un autre espace ou un lien est refusé, la suppression la vide', async () => {
+  const U2 = '22222222-2222-4222-8222-222222222222';
+  await db.query(`insert into auth.users (id,email,raw_user_meta_data) values ($1,'autre@test.cm',null)`, [U2]);
+  const WS2 = (await q(`select id from public.workspaces where owner_id=$1`, [U2]))[0].id;
+  const source = async (ws, type) =>
+    (await q(`insert into public.sources (workspace_id,type,file_path) values ($1,$2,'x.jpg') returning id`, [ws, type]))[0].id;
+  const id = await newCampaign();
+  const set = (s) => db.query(`update public.campaigns set visual_source_id=$2 where id=$1`, [id, s]);
+  const mine = await source(WS, 'image');
+  await set(mine);
+  const foreign = await source(WS2, 'image');
+  const refused = (await rejects(() => set(foreign), /même espace/)) && (await rejects(async () => set(await source(WS, 'website')), /même espace/));
+  await db.query(`delete from public.sources where id=$1`, [mine]);
+  return refused && (await q('select visual_source_id v from public.campaigns where id=$1', [id]))[0].v === null;
+});
+
 // --- Version, bornes ----------------------------------------------------
 await check('chaque modification augmente la version de 1 (EC-TEAM-08)', async () => {
   const id = await newCampaign();

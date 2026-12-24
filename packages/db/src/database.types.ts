@@ -649,6 +649,7 @@ export type Database = {
           lock_pause_retry_at: string | null;
           meta_adset_id: string | null;
           meta_campaign_id: string | null;
+          modifying_since: string | null;
           name: string;
           objective: string | null;
           optimization_goal: string | null;
@@ -676,6 +677,7 @@ export type Database = {
           vat_rate: number | null;
           version: number;
           visual_brief: string | null;
+          visual_source_id: string | null;
           workspace_id: string;
         };
         Insert: {
@@ -698,6 +700,7 @@ export type Database = {
           lock_pause_retry_at?: string | null;
           meta_adset_id?: string | null;
           meta_campaign_id?: string | null;
+          modifying_since?: string | null;
           name: string;
           objective?: string | null;
           optimization_goal?: string | null;
@@ -725,6 +728,7 @@ export type Database = {
           vat_rate?: number | null;
           version?: number;
           visual_brief?: string | null;
+          visual_source_id?: string | null;
           workspace_id: string;
         };
         Update: {
@@ -747,6 +751,7 @@ export type Database = {
           lock_pause_retry_at?: string | null;
           meta_adset_id?: string | null;
           meta_campaign_id?: string | null;
+          modifying_since?: string | null;
           name?: string;
           objective?: string | null;
           optimization_goal?: string | null;
@@ -774,6 +779,7 @@ export type Database = {
           vat_rate?: number | null;
           version?: number;
           visual_brief?: string | null;
+          visual_source_id?: string | null;
           workspace_id?: string;
         };
         Relationships: [
@@ -803,6 +809,13 @@ export type Database = {
             columns: ['page_id'];
             isOneToOne: false;
             referencedRelation: 'pages';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'campaigns_visual_source_id_fkey';
+            columns: ['visual_source_id'];
+            isOneToOne: false;
+            referencedRelation: 'sources';
             referencedColumns: ['id'];
           },
           {

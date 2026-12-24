@@ -4,6 +4,7 @@
 import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useCampaignEvents } from './api';
+import { appliedFieldsOf } from './settings-model';
 import { localTimeZone } from './time';
 
 const KNOWN = [
@@ -33,7 +34,12 @@ export function HistoryTab({
   campaignId: string;
 }): ReactNode {
   const t = useTranslations('campaigns.history');
+  const settings = useTranslations('campaigns.settings');
   const format = useFormatter();
+  const fieldNames = (reason = ''): string =>
+    appliedFieldsOf(reason.split(','))
+      .map((field) => settings(`field.${field}`))
+      .join(', ');
   const events = useCampaignEvents(workspaceId, campaignId, true);
   if (events.data === undefined) {
     return events.isError ? (
@@ -55,7 +61,11 @@ export function HistoryTab({
             aria-hidden="true"
             className="border-field-line bg-panel absolute top-1.5 -left-[5px] size-2.5 rounded-full border"
           />
-          <p className="font-semibold">{t(`status.${known(event.status) ?? 'other'}`)}</p>
+          <p className="font-semibold">
+            {event.detail.event === 'modify'
+              ? t('modified', { fields: fieldNames(event.detail.reason) })
+              : t(`status.${known(event.status) ?? 'other'}`)}
+          </p>
           <p className="text-meta text-muted tabular-nums">
             {format.dateTime(new Date(event.created_at), {
               dateStyle: 'medium',

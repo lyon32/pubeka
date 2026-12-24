@@ -66,6 +66,7 @@ const CLASSES: Record<string, Kind> = {
   [`POST ${WS}/campaigns/pause-all`]: 'star',
   [`POST ${WS}/campaigns/resume-all`]: 'writable',
   [`POST ${CAMPAIGN}/resume`]: 'writable',
+  [`POST ${CAMPAIGN}/update`]: 'writable',
   [`POST ${CAMPAIGN}/relaunch`]: 'writable',
   [`POST ${CAMPAIGN}/stats/refresh`]: 'read',
   [`POST ${CAMPAIGN}/rejections/{rejectionId}/apply-fix`]: 'writable',

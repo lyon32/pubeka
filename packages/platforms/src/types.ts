@@ -210,6 +210,22 @@ export interface PublishPatch {
   account?: AccountCurrency;
   /** AAAA-MM-JJ, interprété dans le fuseau du compte publicitaire. */
   endDate?: string;
+  /** Zone (et âge, genre) : remplace tout le ciblage de l'ensemble. Meta relance un examen. */
+  targeting?: PublishTargeting;
+  /** Textes ou image : une création ne se modifie pas chez Meta, on en crée une et on la rattache à la même publicité. */
+  creative?: PublishCreativePatch;
+}
+
+export interface PublishCreativePatch {
+  /** La demande complète, textes compris (la création est refaite en entier). */
+  spec: PublishSpec;
+  /** Vrai : l'image actuelle de la publicité est relue chez Meta et gardée ; `spec.creative.mediaUrl` est ignorée. */
+  keepImage: boolean;
+}
+
+/** Résultat d'une modification : l'identifiant de la nouvelle création, ou `null` si elle n'a pas changé. */
+export interface PlatformUpdateResult {
+  creativeId: string | null;
 }
 
 /** Identifiants chez la plateforme (colonnes `meta_*` de `campaigns` et `ads`). */
@@ -269,11 +285,15 @@ export interface PlatformConnector {
     pageId: string,
   ): Promise<HealthCheckItem[]>;
   createCampaign(token: PlatformToken, spec: PublishSpec): Promise<PlatformCampaignRefs>;
+  /**
+   * Modifie une campagne déjà publiée, sans la recréer. Une réponse perdue est suivie d'une LECTURE chez la plateforme, jamais d'un
+   * second envoi (EC-META-05) : la promesse n'est tenue que si la modification est confirmée.
+   */
   updateCampaign(
     token: PlatformToken,
     refs: PlatformCampaignRefs,
     patch: PublishPatch,
-  ): Promise<void>;
+  ): Promise<PlatformUpdateResult>;
   pause(token: PlatformToken, refs: PlatformCampaignRefs): Promise<void>;
   resume(token: PlatformToken, refs: PlatformCampaignRefs): Promise<void>;
   /** Supprime chez la plateforme (campagne et création) ; faux si rien à supprimer. */

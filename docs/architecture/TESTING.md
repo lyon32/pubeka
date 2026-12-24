@@ -126,6 +126,7 @@ Lancé **à la main ou une fois par semaine** (pas à chaque commit, car il coû
 | TR-SEC-14 (blocage après 5 échecs) | Intégration | 6ᵉ tentative refusée, acceptée après 15 min (horloge simulée) |
 | TR-DON-07 (ajout seul) | Base | `update` et `delete` sur `credit_ledger` et `audit.admin_log` refusés par la base, même avec la clé secrète |
 | TR-DON-09 (pas de mélange entre clients) | Unitaire + intégration | L'entrée d'un agent ne contient que des données de l'espace demandé |
+| Modification d'une pub lancée (S18b, EC-META-05, EC-CAMP-01) | Unitaire, intégration, parcours | Même publicité, un seul envoi, confirmations exigées par le serveur, échec partiel et résultat inconnu dits à l'écran |
 | TR-PLA-08 / 09 (Pages, quota) | Intégration | Page hors formule refusée ; quota décompté au clic sur Publier ; republication après refus non décomptée ; échec de publication = quota rendu |
 | TR-PLA-10 (budget ≥ 1 $) | Unitaire | 99 centimes refusés (`budget_too_low`) |
 | TR-AGT-01 (schéma) | Unitaire | Sortie invalide → 1 nouvel essai avec l'erreur → échec visible ; jamais un 3ᵉ appel |

@@ -11,6 +11,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { z } from 'zod';
 import { apiFetch } from '../../lib/api';
 import { CampaignSchema, campaignKey, type Campaign } from '../campaign-wizard/proposal-api';
+import type { SettingsUpdateBody } from './settings-model';
 
 export const STATUSES = [
   'draft',
@@ -143,6 +144,10 @@ export const AdsSchema = z.object({
       photo_url: z.string().nullable(),
     }),
   ),
+  /** Photos de la campagne encore disponibles, pour changer l'image (onglet Réglages). */
+  photos: z
+    .array(z.object({ source_id: z.string(), url: z.string(), current: z.boolean() }))
+    .default([]),
   ab_test: z.boolean(),
 });
 export type CampaignAds = z.infer<typeof AdsSchema>;
@@ -281,6 +286,25 @@ export function useRefreshStats(ws: string, id: string) {
   return useMutation({
     mutationFn: () => apiFetch(`${base(ws, id)}/stats/refresh`, RefreshSchema, { method: 'POST' }),
     onSuccess: invalidate,
+  });
+}
+
+/** Modifier une publicité déjà lancée : écriture chez Meta, donc `Idempotency-Key` ; jamais renvoyée automatiquement (EC-META-05). */
+export function useModifyCampaign(ws: string, id: string) {
+  const invalidate = useInvalidateCampaign(ws, id);
+  const client = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (vars: { key: string; body: SettingsUpdateBody }): Promise<Campaign> =>
+      apiFetch(`${base(ws, id)}/update`, CampaignSchema, {
+        method: 'POST',
+        headers: { 'idempotency-key': vars.key },
+        body: vars.body,
+      }),
+    // Après un échec aussi : une partie a pu être appliquée, l'écran relit les valeurs enregistrées.
+    onSettled: async () => {
+      await Promise.all([invalidate(), client.invalidateQueries({ queryKey: qk.ads(ws, id) })]);
+    },
   });
 }
 

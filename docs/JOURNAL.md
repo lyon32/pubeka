@@ -19,6 +19,15 @@
 
 ## Sessions terminées
 
+### S18b · Modifier une publicité lancée — ⏳ 2026-12-24 (code prêt, preuve sur le vrai Meta en attente)
+- **PR** : #137. **Non cochée dans ROADMAP §2** : le « Fait quand » exige chaque champ prouvé sur le vrai compte de test, avec le « oui » de la personne avant toute dépense.
+- **Décisions de la personne (24/12/2026)** : champs modifiables = nom, budget, date de fin, zone, textes, photo ; figés = objectif, destination, Page, compte publicitaire, date de début (dupliquer) ; transition `rejected → in_review`.
+- **Fait** : migration `0024_campaign_modification.sql` (transition, plus deux colonnes : `visual_source_id`, la photo choisie, et `modifying_since`, la réservation qui empêche deux envois) ; connecteur Meta (`modifyCampaign`) ; route `POST …/campaigns/{id}/update` ; correction d'un refus par modification de la même publicité (plus de suppression ni de recréation, sauf si elle n'existe plus chez Meta) ; onglet Réglages modifiable, FR et EN ; historique « Publicité modifiée ».
+- **Règles** : confirmations de dépense et de nouvel examen exigées par le serveur ; chaque partie acceptée par Meta est enregistrée aussitôt ; réponse perdue = relecture, jamais de renvoi (EC-META-05).
+- **Documentation de Meta suivie** : [nouvel examen](https://www.facebook.com/business/help/204798856225114), [phase d'apprentissage](https://www.facebook.com/business/help/316478108955072), [quatre changements de budget par heure](https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting), [une création ne se modifie pas](https://developers.facebook.com/documentation/ads-commerce/marketing-api/asyncrequests).
+- **Ne se prouve qu'avec le vrai Meta** : nouvelle création rattachée à une publicité existante ; nouvel examen d'une publicité refusée ; statut lu juste après la correction (Meta pourrait encore répondre « refusée » un instant) ; limite de changements de budget.
+- **Limites** : textes et photo d'un test A/B non modifiables ici (S23) ; pays de la zone affichés mais seules les villes se modifient à l'écran, comme dans l'assistant.
+
 ### S20 · Catalogue, aiguilleur, prix en crédits — ✅ 2026-11-08 (avec réserves : voir ci-dessous)
 - **PR** : #126 (fusionnée en squash, `19bff78`). CI « terminée » verte sur la tête `43129a3`.
 - **Fait** : `packages/media` (catalogue, `creditsFor`, `thresholdFromMargin`, `chooseModel`, `shouldOfferFallback`, état des fournisseurs, budget de 15 $) ; route `/media-models`. Fiche `card` en jsonb `{fr:{for,pros,cons},en:{…}}`. Usage vers capacités : product = C2, text = C1, edit = C3, video = C5 à C7.

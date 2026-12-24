@@ -96,6 +96,14 @@ const FACEBOOK_ERROR_SUBCODES: Readonly<Record<number, KnownError>> = {
       'comme lieu de conversion.',
     fix: 'destination',
   },
+  // Trop de changements de budget : 4 par heure et par ensemble de publicités, puis blocage d'une heure.
+  // https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting
+  1487632: {
+    title: 'Budget changé trop souvent',
+    message:
+      'Meta accepte 4 changements de budget par heure pour une publicité. Attendez une heure, puis réessayez.',
+    fix: 'retry',
+  },
   // Jeton invalidé par un changement de mot de passe, puis session expirée.
   460: TOKEN_EXPIRED,
   463: TOKEN_EXPIRED,

@@ -32,6 +32,19 @@ export const updateCampaignSchema = z.strictObject({
   version: z.number().int().min(1),
 });
 
+/** Modifier une publicité déjà lancée (S18b) : seulement ce qui se modifie chez Meta. Objectif, Page, début… sont refusés (400). */
+export const modifyCampaignSchema = z.strictObject({
+  version: z.number().int().min(1),
+  name: z.string().trim().min(1).max(200).optional(),
+  daily_budget_usd_cents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  end_date: z.string().max(10).optional(),
+  geo: geoSchema.optional(),
+  copy: copySchema.pick({ primary_text: true, headline: true, description: true }).optional(),
+  visual_source_id: z.uuid().optional(),
+  confirm_spend: z.boolean().optional(),
+  confirm_review: z.boolean().optional(),
+});
+
 /** Retenir une proposition : la version du brouillon lue par le client (verrou optimiste, EC-TEAM-08). */
 export const chooseProposalSchema = z.strictObject({
   version: z.number().int().min(1),

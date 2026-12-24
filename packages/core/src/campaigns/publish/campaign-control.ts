@@ -51,10 +51,10 @@ import type { PublishRow } from './publish-types';
 import { applyTransition, recordStatusEvent } from './transitions';
 import type { RunPublicationDeps } from './run-publication';
 
-/** Ce que la pause, la reprise, la relance et l'estimation de portée demandent au connecteur : jamais plus. */
+/** Ce que la pause, la reprise, la relance, la modification et l'estimation de portée demandent au connecteur : jamais plus. */
 export type ControlConnector = Pick<
   PlatformConnector,
-  'pause' | 'resume' | 'getStatus' | 'estimateDelivery' | 'searchLocations'
+  'pause' | 'resume' | 'getStatus' | 'estimateDelivery' | 'searchLocations' | 'updateCampaign'
 >;
 
 export interface CampaignControlDeps extends MetaPublishGate {
@@ -74,13 +74,13 @@ function internal(error: unknown): AppError {
   return new AppError('internal_error', { cause: error });
 }
 
-interface Remote {
+export interface Remote {
   token: PlatformToken;
   refs: NonNullable<Awaited<ReturnType<typeof loadRefs>>>;
 }
 
 /** Jeton déchiffré et identifiants chez Meta : lus ICI, côté serveur, jamais renvoyés ni journalisés. */
-async function prepareRemote(
+export async function prepareRemote(
   ctx: MemberCtx,
   row: PublishRow,
   deps: CampaignControlDeps,
@@ -153,7 +153,7 @@ async function confirmRunning(deps: CampaignControlDeps, remote: Remote): Promis
 }
 
 /** Ordre d'activation ; une réponse perdue est suivie d'une LECTURE, jamais d'un second ordre. */
-async function resumeOnMeta(deps: CampaignControlDeps, remote: Remote): Promise<void> {
+export async function resumeOnMeta(deps: CampaignControlDeps, remote: Remote): Promise<void> {
   try {
     await deps.connector.resume(remote.token, remote.refs);
   } catch (error) {
@@ -304,6 +304,7 @@ async function copyCampaign(
       page_id: row.page_id,
       ad_account_id: account.data?.id ?? row.ad_account_id,
       analysis_id: row.analysis_id,
+      visual_source_id: row.visual_source_id ?? null,
       created_by: ctx.user.id,
       platform: row.platform,
       name,

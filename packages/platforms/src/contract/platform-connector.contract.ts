@@ -155,13 +155,41 @@ export function platformConnectorContract(name: string, make: () => ContractTarg
           dailyBudgetUsdCents: 800,
           account: CONTRACT_SPEC.account,
         }),
-      ).resolves.toBeUndefined();
+      ).resolves.toEqual({ creativeId: null });
       await expect(
         connector.updateCampaign(token, refs, {
           dailyBudgetUsdCents: 10,
           account: CONTRACT_SPEC.account,
         }),
       ).rejects.toMatchObject({ code: 'budget_too_low' });
+    });
+
+    it('modifie la zone et les textes de la même publicité, avec une nouvelle création (S18b)', async () => {
+      const { connector, token } = make();
+      const refs = await connector.createCampaign(token, CONTRACT_SPEC);
+      await expect(
+        connector.updateCampaign(token, refs, {
+          targeting: {
+            ...CONTRACT_SPEC.targeting,
+            locations: [{ key: 'CI', type: 'country', countryCode: 'CI' }],
+          },
+        }),
+      ).resolves.toEqual({ creativeId: null });
+      const changed = await connector.updateCampaign(token, refs, {
+        creative: {
+          spec: {
+            ...CONTRACT_SPEC,
+            creative: { ...CONTRACT_SPEC.creative, message: 'Texte corrigé' },
+          },
+          keepImage: false,
+        },
+      });
+      expect(changed.creativeId).toBeTruthy();
+      await expect(
+        connector.updateCampaign(token, refs, {
+          targeting: { ...CONTRACT_SPEC.targeting, locations: [] },
+        }),
+      ).rejects.toMatchObject({ code: 'validation_failed' });
     });
 
     it('ne signale aucun refus pour une campagne qui n’est pas refusée', async () => {

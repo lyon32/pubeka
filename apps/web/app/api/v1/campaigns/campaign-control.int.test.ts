@@ -23,6 +23,7 @@ import {
   publishedCampaign,
   relaunch,
   resume,
+  update,
 } from './publish-support';
 import { overrideControlDeps, overridePublishDeps } from './services';
 
@@ -202,6 +203,140 @@ describeRoute('pauseCampaign', {
       await forceStatus(campaign.id, 'ended');
       const res = await pause(s, s.owner, campaign.id);
       expect(res.status).toBe(409);
+    },
+  },
+});
+
+const versionOf = async (id: string): Promise<number> => (await campaignRow(id))?.version ?? 0;
+
+describeRoute('modifyPublishedCampaign', {
+  success: async () => {
+    const { campaign } = await publishedCampaign(s);
+    const before = await idsOf(campaign.id);
+    const res = await update(s, s.owner, campaign.id, {
+      version: await versionOf(campaign.id),
+      name: 'Nouveau nom',
+      copy: { headline: 'Titre modifié' },
+      confirm_review: true,
+    });
+    expect(res.status).toBe(200);
+    expect(await bodyOf(res)).toMatchObject({
+      status: 'in_review',
+      name: 'Nouveau nom',
+      copy: { headline: 'Titre modifié' },
+    });
+    // Même campagne, même publicité ; seule la création change.
+    const after = await idsOf(campaign.id);
+    expect(after).toMatchObject({ campaignId: before.campaignId, adId: before.adId });
+    expect(after.creativeId).not.toBe(before.creativeId);
+    // Un éditeur peut aussi.
+    const again = await update(s, s.editor, campaign.id, {
+      version: await versionOf(campaign.id),
+      name: 'Encore',
+    });
+    expect(again.status).toBe(200);
+  },
+  unauthenticated: async () => {
+    const { campaign } = await publishedCampaign(s);
+    const res = await update(s, { ...s.owner, headers: {} }, campaign.id, {
+      version: 1,
+      name: 'N',
+    });
+    expect(res.status).toBe(401);
+  },
+  otherWorkspace: async () => {
+    const { campaign } = await publishedCampaign(s);
+    const stranger = await seedWorkspace();
+    const version = await versionOf(campaign.id);
+    const res = await update(stranger, stranger.owner, campaign.id, { version, name: 'N' });
+    expect(res.status).toBe(404);
+    expect(await versionOf(campaign.id)).toBe(version);
+  },
+  forbiddenRole: async () => {
+    const { campaign } = await publishedCampaign(s);
+    const res = await update(s, s.viewer, campaign.id, {
+      version: await versionOf(campaign.id),
+      name: 'N',
+    });
+    expect(res.status).toBe(403);
+    expect((await problemOf(res)).code).toBe('role_insufficient');
+  },
+  invalidBody: async () => {
+    const { campaign } = await publishedCampaign(s);
+    const version = await versionOf(campaign.id);
+    for (const body of [
+      {},
+      { version },
+      { version, objective: 'sales' },
+      { version, start_date: '2030-01-01' },
+      { version, visual_source_id: 'pas-un-uuid' },
+      { version, name: '' },
+    ])
+      expect((await update(s, s.owner, campaign.id, body)).status).toBe(400);
+    expect((await update(s, s.owner, campaign.id, { version, name: 'N' }, null)).status).toBe(400);
+    expect((await update(s, s.owner, 'pas-un-uuid', { version, name: 'N' })).status).toBe(400);
+    expect(await versionOf(campaign.id)).toBe(version);
+  },
+  extra: {
+    'EC-CAMP-01 : deux clics en même temps → une seule modification chez Meta': async () => {
+      const { campaign } = await publishedCampaign(s);
+      const { fake, deps } = await fakeKnowing(campaign.id);
+      overrideControlDeps(deps);
+      const body = { version: await versionOf(campaign.id), name: 'Une seule fois' };
+      const results = await Promise.all([
+        update(s, s.owner, campaign.id, body),
+        update(s, s.editor, campaign.id, body),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(fake.updates).toHaveLength(1);
+    },
+    'EC-META-05 : résultat incertain → 502, rien d’affiché comme modifié, réservation levée':
+      async () => {
+        const { campaign } = await publishedCampaign(s);
+        const { fake, deps } = await fakeKnowing(campaign.id);
+        overrideControlDeps(deps);
+        fake.simulateUpdateTimeout({ applied: true, confirmed: false });
+        const version = await versionOf(campaign.id);
+        const res = await update(s, s.owner, campaign.id, { version, name: 'Perdu' });
+        expect(res.status).toBe(502);
+        expect((await problemOf(res)).meta).toMatchObject({ applied: [], uncertain: true });
+        expect(fake.updates).toHaveLength(1);
+        const row = await testServiceClient()
+          .from('campaigns')
+          .select('name, modifying_since')
+          .eq('id', campaign.id)
+          .single();
+        expect(row.data?.name).not.toBe('Perdu');
+        expect(row.data?.modifying_since).toBeNull();
+      },
+    'publication réelle désactivée → 503 publish_disabled ; sans confirmation → 400': async () => {
+      const { campaign } = await publishedCampaign(s);
+      const version = await versionOf(campaign.id);
+      const missing = await update(s, s.owner, campaign.id, { version, copy: { headline: 'X' } });
+      expect(missing.status).toBe(400);
+      expect((await problemOf(missing)).errors?.[0]?.field).toBe('confirm_review');
+      const { deps } = await fakeKnowing(campaign.id);
+      overrideControlDeps({ ...deps, metaPublishEnabled: () => false });
+      const res = await update(s, s.owner, campaign.id, { version, name: 'N' });
+      expect(res.status).toBe(503);
+      expect((await problemOf(res)).meta).toMatchObject({ reason: 'publish_disabled' });
+    },
+    'lecture seule → 403 ; campagne arrêtée → 409 not_modifiable': async () => {
+      const ro = await seedWorkspace();
+      const { campaign } = await publishedCampaign(ro);
+      await forceStatus(campaign.id, 'stopped');
+      const version = await versionOf(campaign.id);
+      const stopped = await update(ro, ro.owner, campaign.id, { version, name: 'N' });
+      expect(stopped.status).toBe(409);
+      expect((await problemOf(stopped)).meta).toMatchObject({ reason: 'not_modifiable' });
+      const locked = await testServiceClient()
+        .from('workspaces')
+        .update({ status: 'read_only' })
+        .eq('id', ro.workspace.id);
+      expect(locked.error).toBeNull();
+      const res = await update(ro, ro.owner, campaign.id, { version, name: 'N' });
+      expect(res.status).toBe(403);
+      expect((await problemOf(res)).code).toBe('workspace_read_only');
     },
   },
 });

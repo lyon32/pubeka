@@ -275,7 +275,12 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
             ) : value === 'ads' ? (
               <AdsTab workspaceId={workspace.id} campaignId={campaignId} />
             ) : value === 'settings' ? (
-              <SettingsTab campaign={campaign} />
+              <SettingsTab
+                workspaceId={workspace.id}
+                campaign={campaign}
+                canAct={canAct}
+                writable={writable}
+              />
             ) : (
               <HistoryTab workspaceId={workspace.id} campaignId={campaignId} />
             )}
