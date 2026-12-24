@@ -46,7 +46,7 @@ function hydrateAfterTyping(
 }
 
 it('connexion : l’e-mail et le mot de passe tapés avant l’activation de la page sont gardés et envoyés', async () => {
-  const fetchMock = vi.fn((_url: string, _init: { body: string }) =>
+  const fetchMock = vi.fn<(url: string, init: { body: string }) => Promise<Response>>(() =>
     Promise.resolve(Response.json({ outcome: 'invalid_credentials' })),
   );
   vi.stubGlobal('fetch', fetchMock);
