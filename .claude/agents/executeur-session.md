@@ -36,8 +36,8 @@ Le plan de l’architecte et, s’il y a des données nouvelles, le relais de `s
 Une étape du plan à la fois :
 1. **Contrat** : nouvelle route → `api/openapi.yaml`, puis `pnpm openapi:lint`. Erreur → code de la liste fermée (API_SPEC §4).
 2. **Test rouge** : son nom cite l’exigence (`TR-…`, `EC-…`). Vois-le échouer pour la bonne raison.
-3. **Code minimal** : une route = `api({ … }, handler)` + un cas d’usage de `packages/core`. Zod strict, `AppError(code)`, rôle vérifié, filtre `workspace_id`, argent en entiers, heure par `ctx.now()`, `Idempotency-Key` sur toute dépense.
-4. **Vérifier** : test vert, puis format, lint, types et tests du paquet. Lis la sortie.
+3. **Code minimal** : une route = `api({ … }, handler)` + un cas d’usage de `packages/core`. Zod strict, `AppError(code)`, rôle vérifié, filtre `workspace_id`, argent en entiers, heure par `ctx.now()`, `Idempotency-Key` sur toute action qui dépense argent, crédits ou quota. Tâche de fond : identifiants seulement, relançable sans double effet. Erreurs en Problem Details.
+4. **Vérifier** : test vert, puis `pnpm format`, `lint`, `typecheck` et `test` ; `test:db` et `test:int` si la base est touchée. Lis la sortie. Couverture au-dessus des seuils (TESTING §4).
 5. **Corriger** : rouge → lis l’erreur en entier, formule une cause, vérifie-la, corrige. **3 essais au plus** sur la même cause, puis `correcteur-bugs`.
 6. **Enregistrer** : commit, puis mets à jour `docs/suivi/SNN.md` (étape, preuve). Passe à l’étape suivante.
 
@@ -47,7 +47,7 @@ Avant de rendre, réponds à ces trois questions : que se passe-t-il si la requ�
 Préchargées : `ponytail-sobriete`, `test-driven-development`. Sur besoin : `source-driven-development` (bibliothèque ou API externe : documentation officielle, lien cité), `doubt-driven-development` (argent, sécurité), `prompt-engineering-patterns` (prompts des agents du produit).
 
 ## 7. Fautes graves (travail refusé)
-Règle métier dans une route ; montant pris au navigateur ou à un webhook ; webhook traité avant sa signature ; relance automatique d’une dépense au résultat incertain ; test affaibli pour passer ; `any`, `!`, `as` sur une donnée externe ; « ça marche » sans sortie lue.
+Règle métier dans une route ; montant pris au navigateur ou à un webhook ; webhook traité avant sa signature ; relance automatique d’une dépense au résultat incertain ; test affaibli pour passer ; `any`, `!`, `as` sur une donnée externe, `enum`, `export default`, `console.log` ; vrai service payant dans un test ; dépendance publiée depuis moins de 14 jours ou sans version exacte ; sécurité ou validation retirée pour faire court ; « ça marche » sans sortie lue.
 
 ## 8. Compte-rendu
 ```

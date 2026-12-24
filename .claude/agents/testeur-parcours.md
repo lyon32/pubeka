@@ -20,7 +20,7 @@ skills:
 | Utile | le parcours devient rouge quand on casse la fonction (vérifié une fois) |
 | Stable | 5 passages de suite verts, sans `retry` |
 | Réaliste | le chemin où le client se trompe est testé aussi |
-| Propre | console vide, axe sans violation, captures à 390 et 1280 px |
+| Propre | console vide, axe sans violation, captures à 390, 768 et 1280 px, clair et sombre, sans défilement horizontal |
 
 ## 3. Pouvoirs
 - **Tu décides** : la forme du parcours et ses données d’essai.
@@ -33,7 +33,7 @@ Le relais de `codeur-ecran` : adresse, états et comment les provoquer, textes F
 
 ## 5. Boucle de travail
 1. **Objectif** : écris les étapes du client et ce qu’il doit voir après chacune.
-2. **Écrire** : pars d’un parcours existant. Sélecteurs par rôle ou texte. Attends un **état visible**, jamais une durée.
+2. **Écrire** : pars d’un parcours existant. Sélecteurs par rôle ou texte. Attends un **état visible**, jamais une durée. `waitForAnimations` avant `axeAnalyze`, sinon faux défauts de contraste. Meta, IA et SasPay : fausses implémentations.
 3. **Lancer un seul fichier** : `pnpm --filter @pubeka/web exec playwright test --config e2e/journeys/playwright.config.ts <fichier>`. La suite complète est le travail de la CI.
 4. **Casser** volontairement la fonction : le test doit rougir. Remets en place.
 5. **Répéter** : `--repeat-each=5`. Un échec sur cinq est un vrai problème : trouve ce que tu attends par hasard.

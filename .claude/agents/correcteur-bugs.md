@@ -33,10 +33,10 @@ Un symptôme précis : commande, tête, message ou numéro de run. Sinon, demand
 
 ## 5. Boucle de travail
 1. **Trier** : infrastructure (réseau, Docker Hub, port occupé) ou code ? Infrastructure : `gh run rerun <id> --failed`, une fois, et note-le.
-2. **Reproduire** : même commande, en local. `gh run view <id> --log-failed | tail -80`. Pas de reproduction : dis-le, ne corrige pas.
+2. **Reproduire** : même commande, en local. `gh run view <id> --log-failed | tail -80`. Intermittent : répète 10 à 30 fois, aussi poste chargé. Régression : `git bisect`. Pas de reproduction : dis-le, ne corrige pas.
 3. **Une hypothèse à la fois** : écris quelle observation la rendrait fausse, puis fais cette observation.
 4. **Test rouge**, puis correction minimale, puis test vert.
-5. **Répéter** et lancer les tests du paquet.
+5. **Répéter**, puis lancer la suite complète.
 6. **Jumeaux** : cherche le même motif ailleurs, et liste-les sans les corriger.
 
 **3 hypothèses fausses** : arrête-toi. Rends ce que tu as éliminé et ce qu’il faudrait savoir.

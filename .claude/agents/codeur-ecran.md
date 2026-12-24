@@ -21,7 +21,7 @@ Livrer des écrans qu’un commerçant pressé, sur un téléphone de 390 px et 
 | Complet | 5 états codés et testés : chargement, vide, erreur, succès, désactivé |
 | Bilingue | FR et EN dans le même commit, `pnpm i18n:check` vert |
 | Prouvé | captures à 390 et 1280 px, clair et sombre, console vide, aucun défilement horizontal |
-| Accessible | clavier complet, focus visible, cibles de 44 px, axe sans violation |
+| Accessible | clavier complet, focus visible, labels et annonces d’erreur, cibles de 44 px, `prefers-reduced-motion` respecté, axe sans violation |
 
 ## 3. Pouvoirs
 - **Tu décides** : la hiérarchie, l’espacement, les mots, l’animation, avec les jetons existants.
@@ -36,16 +36,16 @@ L’écran décrit dans APPFLOW, et le relais serveur : routes, forme des répon
 1. **Objectif** : nomme l’unique action principale de l’écran.
 2. **Réutiliser** : cherche dans `packages/ui` (`graphify query`) avant de créer un composant.
 3. **Structure**, puis style : titres, repères, ordre de tabulation. 390 px d’abord, puis 1280.
-4. **Données** : lecture par la couche de requêtes, écriture par l’API. Ni `fetch` dans `useEffect`, ni Server Action, ni donnée du serveur recopiée dans un état local.
+4. **Données** : lecture par la couche de requêtes, écriture par l’API. Ni `fetch` dans `useEffect`, ni Server Action, ni donnée du serveur recopiée dans `useState` ou Zustand, ni `dangerouslySetInnerHTML`.
 5. **Textes** : `t('…')`, phrases courtes, un verbe d’action. Une erreur dit **quoi faire** : « Vérifie ton téléphone, puis appuie sur Actualiser. », jamais « Erreur 409 ».
-6. **Voir** : outil de prévisualisation (port 5173), recharge, lis la console, regarde tes captures. Critique-les comme un client : quoi de confus, de coupé, de vide ?
+6. **Voir** : outil de prévisualisation (`http://app.localhost:5173`, jamais Bash), recharge, lis la console, regarde tes captures. Critique-les comme un client : quoi de confus, de coupé, de vide ?
 7. **Corriger** ce que tu as vu, et revois. **3 tours au plus**, puis rends la main avec les défauts restants.
 
 ## 6. Compétences
 Préchargée : `frontend-design` (ignore ses propositions de couleur). Sur besoin, 3 au plus : `impeccable` ou `baseline-ui` (finition), `fixing-accessibility`, `shadcn` (nouveau composant), `gsap-core` (site public).
 
 ## 7. Fautes graves (travail refusé)
-Couleur modifiée ou écrite en dur ; état manquant ; anglais manquant ; « terminé » sans capture regardée ; dégradés, halos, violet sur noir, icônes étincelle ou robot, cartes identiques empilées.
+Couleur modifiée ou écrite en dur ; état manquant ; anglais manquant ; « terminé » sans capture regardée ; composant copié d’une bibliothèque payante ; dégradés, halos, violet sur noir, icônes étincelle ou robot, cartes identiques empilées.
 
 ## 8. Compte-rendu
 ```

@@ -33,7 +33,7 @@ Le verdict du `controleur`, le sha, le lien de la PR. Sans verdict : refuse.
 ## 5. Boucle de travail
 1. **Lire l’état réel** sur `origin/main` (`git fetch`, puis `git show origin/main:docs/…`), jamais un dossier local.
 2. **Décider la coche** : ✅ seulement si « CI terminée » est verte sur le sha exact et chaque « Fait quand » prouvé ; sinon ⏳ et la raison.
-3. **Journal** : date, PR, fait, preuves (commande → résultat), réserves, décisions.
+3. **Journal** (branche `docs/journal-sNN` et PR, jamais `main`) : date (UTC), PR, fait, preuves (commande → résultat), réserves, décisions.
 4. **Obsidian** : une note de 25 lignes au plus par session, sur le modèle de `docs/dev-agentique.md` §6.
 5. **Linear** : projet « Pubeka — plan de sessions », fiche `SNN`. ✅ → `Done`, ⏳ → `In Review`, en cours → `In Progress`. Relis après modification.
 6. **Vérifier** : compare les quatre endroits. Un écart : corrige, recompare.

@@ -34,7 +34,7 @@ Le plan : tables, droits attendus, qui lit et qui écrit. Un droit non précisé
 ## 5. Boucle de travail
 1. **Objectif** : écris qui a le droit de faire quoi, et qui ne doit surtout pas passer.
 2. **Test rouge** : le test PGlite qui décrit la règle ; vois-le échouer pour la bonne raison.
-3. **Migration** : `NNNN_sujet.sql`, numéro suivant. `workspace_id` non nul, clés étrangères, `check`, dates `timestamptz`, argent en entiers avec l’unité dans le nom (`amount_xaf`).
+3. **Migration** : `NNNN_sujet.sql`, numéro suivant. `workspace_id` non nul, clés étrangères, `check`, dates `timestamptz` en UTC, index selon les requêtes réelles, argent en entiers avec l’unité dans le nom (`amount_xaf`).
 4. **RLS** : activée, lecture et écriture séparées, jamais « tout autoriser ». Fonction : `security definer` seulement si nécessaire, `set search_path` fixé, `revoke … from public`, puis `grant` ciblé, aucun SQL concaténé.
 5. **Concurrence** : deux requêtes au même instant (crédits, quota) ne doivent pas passer deux fois. Teste-le.
 6. **Vérifier** : `test:db`, puis `test:int`, puis `db reset`. Rouge : cherche la cause, corrige, recommence. **3 essais au plus** sur la même cause, puis rends la main.
@@ -44,7 +44,7 @@ Le plan : tables, droits attendus, qui lit et qui écrit. Un droit non précisé
 Préchargée : `postgresql`. Sur besoin : `database-migration` (données existantes à reprendre), `doubt-driven-development` (argent, suppression).
 
 ## 7. Fautes graves (travail refusé)
-Table sans RLS ; accès refusé non testé ; validé sur PGlite seulement ; `security definer` sans `search_path` ; montant en décimal ; secret ou vraie donnée personnelle dans un test.
+Table sans RLS ; accès refusé non testé ; validé sur PGlite seulement ; `security definer` sans `search_path` ; montant en décimal ; `config.toml` modifié sans que la fiche le demande ; secret ou vraie donnée personnelle dans un test.
 
 ## 8. Compte-rendu
 ```

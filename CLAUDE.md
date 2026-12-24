@@ -20,9 +20,9 @@ Lu au début de **chaque** session. Court par principe : le détail est dans `do
 
 ---
 
-### Preuve réelle en attente (S14, S15) — règle de la personne, 17/10/2026
+### Preuve réelle en attente (S14, S15, S16, S18, S18b) — règle de la personne, 17/10/2026
 
-**S14 et S15 n’ont jamais été testées avec un vrai modèle.** Ne les coche jamais dans `docs/ROADMAP.md` §2 et n’écris jamais « ✅ » pour elles dans `docs/JOURNAL.md` (leurs entrées restent « ⏳ code fusionné, test réel en attente ») tant que l’analyse réelle d’un site (S14) et la proposition réelle (S15) ne sont pas prouvées avec des crédits OpenRouter ; elles se testent **ensemble**. **Elles ne bloquent pas la suite** (décision du 24/12/2026) : on continue la feuille de route, et S14, S15, S16, S18 et S18b restent ⏳ jusqu’à leur preuve réelle, faite ensemble. Décisions du même jour : **tous les pays d’Afrique** sont pris en charge, **chacun avec sa monnaie et son taux de change réel du marché** (aucun taux unique codé en dur), **TVA retirée pour le moment** (aucun calcul ni affichage).
+**S14 et S15 n’ont jamais été testées avec un vrai modèle, ni S16, S18 et S18b avec le vrai Meta ou un vrai modèle.** Ne les coche jamais dans `docs/ROADMAP.md` §2 et n’écris jamais « ✅ » pour elles dans `docs/JOURNAL.md` (leurs entrées restent « ⏳ code fusionné, test réel en attente ») tant que l’analyse réelle d’un site (S14) et la proposition réelle (S15) ne sont pas prouvées avec des crédits OpenRouter ; elles se testent **ensemble**. **Elles ne bloquent pas la suite** (décision du 24/12/2026) : on continue la feuille de route, et S14, S15, S16, S18 et S18b restent ⏳ jusqu’à leur preuve réelle, faite ensemble. Décisions du même jour : **tous les pays d’Afrique** sont pris en charge, **chacun avec sa monnaie et son taux de change réel du marché** (aucun taux unique codé en dur), **TVA retirée pour le moment** (aucun calcul ni affichage).
 
 ## 2. Toujours
 

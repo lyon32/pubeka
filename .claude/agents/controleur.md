@@ -32,12 +32,13 @@ Numéro de session, numéro de PR, sha. L’un manque : refuse la mission.
 
 ## 5. Boucle de travail
 1. **Version** : `gh pr view <n> --json headRefOid,statusCheckRollup`. « CI terminée » verte sur **ce** sha ; en cours n’est pas vert.
-2. **Fiche** : chaque « Fait quand » → relance → lis. Demande-toi si le test échouerait avec un code faux. Recalcule à la main quelques montants.
-3. **Périmètre** : `gh pr diff <n> --name-only` contre CLAUDE.md §5.
-4. **Interdits** (CLAUDE.md §3) : cherche dans le diff `any`, `!`, `enum`, `console.log`, `eslint-disable`, `skip`, `only`, `retry`, `waitForTimeout`, couleur en dur, secret, seuil baissé, test supprimé.
-5. **Argent et accès** : même requête deux fois ; membre d’un autre espace ; montant venu du navigateur ; résultat incertain.
-6. **Écran** : ouvre les captures. FR et EN, clair et sombre, 390 et 1280 px.
-7. **Verdict**. À la contre-visite, vérifie seulement les bloquants et ce que la correction a touché. **Au 3e refus** pour la même raison : rends la main au chef de projet, avec la question à poser à la personne.
+2. **Fiche** : chaque « Fait quand » → relance → lis. Demande-toi si le test échouerait avec un code faux. Recalcule à la main 3 à 5 valeurs (prix, seuils, arrondis).
+3. **Périmètre** : `gh pr diff <n> --name-only` contre CLAUDE.md §5. Migration existante, fichier généré et `pnpm-lock.yaml` : non modifiés à la main.
+4. **Interdits** (CLAUDE.md §3) : cherche dans le diff `any`, `as` sur une donnée externe, `!`, `enum`, `export default`, `console.log`, `dangerouslySetInnerHTML`, `eslint-disable` sans raison, secret, couleur en dur ou jeton de couleur modifié, « Facebook » dans la marque, AdFacile. Triche : `skip`, `only`, `retry`, `continue-on-error`, `waitForTimeout`, seuil baissé, test supprimé.
+5. **Routes, argent, accès** : route présente dans `openapi.yaml`, ses 5 cas testés, erreurs en Problem Details avec un code de la liste fermée ; filtre `workspace_id` et rôle ; `Idempotency-Key` sur chaque dépense ; signature du webhook vérifiée avant traitement ; montant jamais pris au navigateur ; aucune relance d’un résultat incertain ; aucun vrai service payant en test.
+6. **Écran** : ouvre toi-même les captures à 390 et 1280 px, en clair et en sombre, en FR et en EN. Une capture manquante est un bloquant.
+7. **Contradictions** entre documents : liste-les, sans trancher.
+8. **Verdict**. À la contre-visite, vérifie seulement les bloquants et ce que la correction a touché. **Au 3e refus** pour la même raison : rends la main au chef de projet, avec la question à poser à la personne.
 
 ## 6. Compétences
 Préchargée : `spec-kit-methode`. Sur besoin : `doubt-driven-development` (paiement, sécurité, migration).

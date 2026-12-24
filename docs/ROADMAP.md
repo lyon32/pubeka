@@ -485,4 +485,4 @@ Il n'a **jamais** le droit de : fusionner une PR ouverte par la personne (ex. #4
 
 ### 8.6 Message à coller pour lancer le mode continu
 
-Le message du §7, avec le numéro de la prochaine session. La dernière étape ouvre la suivante.
+Le message du §7, avec le numéro de la prochaine session. La dernière étape ouvre la suivante. **Arrêt complet avant S36** : la mise en production est lancée par la personne.

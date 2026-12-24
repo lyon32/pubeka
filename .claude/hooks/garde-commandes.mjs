@@ -31,6 +31,8 @@ export function juger(commande, { brancheCourante = '', ciVerte = () => true } =
       if (args.includes('--no-verify') || (sous === 'commit' && args.some((a) => /^-[a-z]*n[a-z]*$/.test(a) && !a.startsWith('-m'))))
         return { valeur: 'deny', raison: '`--no-verify` est interdit : corrige ce que le contrôle signale (CLAUDE.md §3).' };
       if (sous === 'push') {
+        if (args.includes('--all') || args.includes('--mirror'))
+          return { valeur: 'deny', raison: '`--all` et `--mirror` poussent aussi `main` : pousse ta branche par son nom.' };
         const cibles = args.filter((a) => !a.startsWith('-')).slice(1);
         const versMain =
           cibles.some((c) => /^\+?(?:.*:)?(?:refs\/heads\/)?main$/.test(c)) ||
@@ -40,7 +42,10 @@ export function juger(commande, { brancheCourante = '', ciVerte = () => true } =
       }
     }
     if (/^gh(?:\.exe)?\s+workflow\s+run\b.*\brelease(?:\.ya?ml)?\b/.test(s)) return { valeur: 'deny', raison: PROD };
-    if (/\bvercel\b.*\s--prod\b/.test(s)) return { valeur: 'deny', raison: PROD };
+    if (/^gh(?:\.exe)?\s+api\b.*\/pulls\/\d+\/merge\b/.test(s))
+      return { valeur: 'deny', raison: 'Fusionne avec `gh pr merge`, qui vérifie la CI.' };
+    if (/^gh(?:\.exe)?\s+api\b.*\/release\.ya?ml\/dispatches\b/.test(s)) return { valeur: 'deny', raison: PROD };
+    if (/\bvercel\b.*(?:\s--prod\b|\s--target[ =]production\b|\spromote\b)/.test(s)) return { valeur: 'deny', raison: PROD };
     if (/\btrigger(?:\.dev)?(?:@\S+)?\s+deploy\b/.test(s) && !/--env[ =](?:staging|preview)\b/.test(s))
       return { valeur: 'deny', raison: `${PROD} Sans \`--env staging\`, Trigger.dev déploie en production.` };
     if (/\bsupabase\s+(?:db\s+push|migration\s+repair)\b/.test(s) && !/--local\b/.test(s))

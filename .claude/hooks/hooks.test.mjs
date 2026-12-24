@@ -47,6 +47,12 @@ test('commandes : interdites', () => {
     'pnpm exec vercel deploy --prod',
     'pnpm exec trigger deploy',
     'gh pr merge 12 --squash --admin',
+    'git push --all origin',
+    'git push --mirror',
+    'vercel deploy --target production',
+    'vercel promote abc',
+    'gh api -X PUT repos/a/b/pulls/12/merge',
+    'gh api -X POST repos/a/b/actions/workflows/release.yml/dispatches',
   ];
   for (const c of refus) assert.equal(commande(c)?.valeur, 'deny', c);
   assert.equal(commande('git push', { brancheCourante: 'main' })?.valeur, 'deny');
@@ -64,6 +70,8 @@ test('commandes : permises', () => {
     'git merge origin/main',
     'grep -n "git push origin main" docs/a.md',
     'supabase db reset',
+    'gh api repos/a/b/pulls/12',
+    'vercel deploy',
   ];
   for (const c of permis) assert.equal(commande(c, { brancheCourante: 'feat/s21' }), null, c);
 });

@@ -82,8 +82,11 @@ export function verifier(root, base) {
     }
   }
   const nonFaits = [];
+  // Le hook entier est arrêté à 600 s (settings.json) : garder de quoi répondre.
+  const fin = Date.now() + 540_000;
   for (const [nom, cwd, args, timeout] of etapes) {
-    const r = lancer(root, cwd, args, timeout);
+    const reste = Math.min(timeout, fin - Date.now());
+    const r = reste > 5_000 ? lancer(root, cwd, args, reste) : { etat: 'delai' };
     if (r.etat === 'rouge') return { rouge: nom, sortie: r.sortie };
     if (r.etat === 'delai') nonFaits.push(nom);
   }
@@ -125,6 +128,8 @@ if (estLance(import.meta.url)) {
     const concerne = agent === undefined || (AGENTS.includes(agent) && !AGENTS_LECTURE.includes(agent));
     const mergeBase = git(root, 'merge-base', 'origin/main', 'HEAD');
     let bloque = false;
+    if (surBranche && concerne && mergeBase === null)
+      process.stdout.write(JSON.stringify({ systemMessage: 'Contrôle de fin NON fait : `origin/main` introuvable (git fetch).' }));
     if (surBranche && concerne && mergeBase !== null) {
       const fichiers = fichiersModifies(root, mergeBase);
       const trace = empreinte(root, fichiers);
@@ -135,7 +140,8 @@ if (estLance(import.meta.url)) {
           ? verifier(root, mergeBase)
           : { rouge: 'dépendances', sortie: 'node_modules absent : lance `pnpm install --frozen-lockfile`.' };
         if (r.rouge === null) {
-          memoire = { verte: trace, essais: {} };
+          // Un contrôle non fait n'est jamais enregistré comme vert.
+          memoire = r.nonFaits.length > 0 ? { ...memoire, verte: undefined } : { verte: trace, essais: {} };
           ecrire(memoire);
           if (r.nonFaits.length > 0)
             process.stdout.write(JSON.stringify({ systemMessage: `Contrôle trop long, NON fait : ${r.nonFaits.join(', ')}.` }));
