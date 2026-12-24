@@ -90,7 +90,7 @@ Préversions de PR : elles partagent le projet Supabase de développement avec l
 | Migrations jamais modifiées | échoue si une migration existante est modifiée, renommée ou supprimée | < 1 min | lancée |
 | Tests unitaires, contrat et base | Vitest avec seuils de couverture (TESTING §4.1), PGlite, résumé de couverture dans la page de la tâche | 5 min | lancée |
 | Intégration | Supabase local, `test:int`, `test:routes-coverage` | 10 min | **ignorée** |
-| Parcours critiques P1 à P7 | build + démarrage sur le port 5173 + Playwright Chromium, 390 et 1280 px | 15 min | **ignorée** |
+| Parcours critiques P1 à P7 | build + démarrage sur le port 5173 + Playwright Chromium, répartis sur **4 machines** (`E2E_SHARD`), chacune avec sa base | 15 min | **ignorée** |
 | Build | `pnpm build` | 6 min | lancée |
 | **CI terminée** | réussit si aucune tâche n'a échoué ni été annulée | < 1 min | lancée |
 

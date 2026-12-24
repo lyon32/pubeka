@@ -163,11 +163,17 @@ jobs:
         run: pnpm test:routes-coverage
 
   e2e:
-    name: Parcours critiques P1 à P7
+    name: Parcours critiques P1 à P7 (${{ matrix.partie }}/4)
     needs: gate
     if: needs.gate.outputs.ready == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
+    # Quatre machines, chacune avec sa propre base : aucun parcours n'est retiré et deux parcours
+    # ne partagent jamais une base en même temps (CI_CD §3).
+    strategy:
+      fail-fast: false
+      matrix:
+        partie: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,11 +187,14 @@ jobs:
       - name: Installer Chromium pour Playwright
         run: pnpm --filter @pubeka/web exec playwright install --with-deps chromium
       - name: Construire, démarrer sur le port 5173, lancer P1 à P7 (390 et 1280 px)
-        run: pnpm e2e:ci
+        # La page de démonstration de packages/ui n'est contrôlée qu'une fois, par la première machine.
+        run: pnpm e2e:ci ${{ matrix.partie != 1 && '--filter=@pubeka/web' || '' }}
+        env:
+          E2E_SHARD: ${{ matrix.partie }}/4
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
-          name: traces-parcours
+          name: traces-parcours-${{ matrix.partie }}
           # Traces, captures d'écran et contexte de page des seuls tests en échec (trace: 'retain-on-failure').
           # À ouvrir avec : pnpm exec playwright show-trace <trace.zip>
           path: apps/web/test-results/journeys
