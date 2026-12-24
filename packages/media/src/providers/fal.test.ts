@@ -43,6 +43,14 @@ describe('client fal · envoi (TR-MED-10)', () => {
     }
   });
 
+  it('TR-MED-10 408 (délai côté fournisseur) est ambigu, pas un refus', async () => {
+    const s = scriptedFetch(new Response('', { status: 408 }));
+    expect(await client(s.fetch).submit(ARGS)).toEqual({
+      kind: 'ambiguous',
+      reason: 'server_error',
+    });
+  });
+
   it('TR-MED-10 délai, réseau, 5xx, 3xx ou réponse illisible sont ambigus et jamais renvoyés', async () => {
     const cases: [Response | Error, string][] = [
       [timeoutError(), 'timeout'],

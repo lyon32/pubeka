@@ -76,6 +76,8 @@ export function classifySubmit(
       ? { kind: 'accepted', requestId }
       : { kind: 'ambiguous', reason: 'unreadable' };
   }
-  if (res.status >= 400 && res.status < 500) return { kind: 'rejected', httpStatus: res.status };
+  // 408 : le fournisseur a peut-être reçu l'envoi, le refus n'est pas certain.
+  if (res.status >= 400 && res.status < 500 && res.status !== 408)
+    return { kind: 'rejected', httpStatus: res.status };
   return { kind: 'ambiguous', reason: 'server_error' };
 }

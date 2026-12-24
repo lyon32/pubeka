@@ -46,6 +46,14 @@ describe('client Higgsfield · envoi (TR-MED-10)', () => {
     }
   });
 
+  it('TR-MED-10 408 (délai côté fournisseur) est ambigu, pas un refus', async () => {
+    const s = scriptedFetch(new Response('', { status: 408 }));
+    expect(await client(s.fetch).submit(ARGS)).toEqual({
+      kind: 'ambiguous',
+      reason: 'server_error',
+    });
+  });
+
   it('TR-MED-10 délai, réseau, 5xx ou réponse illisible sont ambigus : un seul envoi, jamais de relance', async () => {
     const cases: [Response | Error, string][] = [
       [timeoutError(), 'timeout'],

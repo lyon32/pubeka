@@ -155,4 +155,42 @@ describe('fal · signature ED25519 (TR-SEC-04)', () => {
     expect((await v.verify({ headers: signed(k.priv), rawBody: BODY })).ok).toBe(true);
     expect(calls).toHaveLength(2);
   });
+
+  it('TR-SEC-04 rotation : relit les clés une fois si la signature échoue, au plus toutes les 5 minutes', async () => {
+    const oldK = keypair();
+    const newK = keypair();
+    let served = oldK.x;
+    const calls: number[] = [];
+    const f: typeof fetch = () => {
+      calls.push(1);
+      return Promise.resolve(Response.json({ keys: [{ x: served }] }));
+    };
+    let at = NOW.getTime();
+    const v = createFalWebhookVerifier({ fetch: f, now: () => new Date(at) });
+    expect((await v.verify({ headers: signed(oldK.priv), rawBody: BODY })).ok).toBe(true);
+    served = newK.x;
+    // moins de 5 minutes après la dernière lecture : pas de relecture, refus
+    at += 4 * 60_000;
+    const ts = (): number => Math.floor(at / 1000);
+    expect((await v.verify({ headers: signed(newK.priv, { ts: ts() }), rawBody: BODY })).ok).toBe(
+      false,
+    );
+    expect(calls).toHaveLength(1);
+    // plus de 5 minutes : une relecture, puis la nouvelle clé est acceptée
+    at += 2 * 60_000;
+    expect((await v.verify({ headers: signed(newK.priv, { ts: ts() }), rawBody: BODY })).ok).toBe(
+      true,
+    );
+    expect(calls).toHaveLength(2);
+    // une signature fausse ne déclenche qu'une relecture par fenêtre
+    at += 6 * 60_000;
+    const other = keypair();
+    expect((await v.verify({ headers: signed(other.priv, { ts: ts() }), rawBody: BODY })).ok).toBe(
+      false,
+    );
+    expect((await v.verify({ headers: signed(other.priv, { ts: ts() }), rawBody: BODY })).ok).toBe(
+      false,
+    );
+    expect(calls).toHaveLength(3);
+  });
 });

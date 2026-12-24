@@ -8,6 +8,8 @@ import type { WebhookVerification } from './types';
 export const FAL_JWKS_URL = 'https://rest.fal.ai/.well-known/jwks.json';
 export const FAL_JWKS_MAX_AGE_MS = 24 * 3_600_000;
 export const FAL_WEBHOOK_TOLERANCE_S = 300;
+/** Rotation de clé : une signature refusée provoque une relecture des clés, au plus toutes les 5 minutes. */
+export const FAL_JWKS_REFRESH_MIN_MS = 5 * 60_000;
 const JWKS_TIMEOUT_MS = 10_000;
 
 const jwksSchema = z.object({ keys: z.array(z.object({ x: z.string().min(1) })) });
@@ -31,10 +33,11 @@ function toKey(x: string): KeyObject | null {
 
 export function createFalWebhookVerifier(deps: FalWebhookVerifierDeps): FalWebhookVerifier {
   let cache: { keys: KeyObject[]; loadedAt: number } | null = null;
+  let lastRefreshTry = 0;
 
-  async function loadKeys(): Promise<KeyObject[]> {
+  async function loadKeys(force: boolean): Promise<KeyObject[]> {
     const nowMs = deps.now().getTime();
-    if (cache !== null && nowMs - cache.loadedAt < FAL_JWKS_MAX_AGE_MS) return cache.keys;
+    if (!force && cache !== null && nowMs - cache.loadedAt < FAL_JWKS_MAX_AGE_MS) return cache.keys;
     try {
       const res = await deps.fetch(FAL_JWKS_URL, {
         redirect: 'manual',
@@ -72,14 +75,29 @@ export function createFalWebhookVerifier(deps: FalWebhookVerifierDeps): FalWebho
       }
       if (!/^(?:[0-9a-f]{2})+$/i.test(signature)) return { ok: false, reason: 'signature' };
 
-      const keys = await loadKeys();
+      const cachedBefore =
+        cache !== null && deps.now().getTime() - cache.loadedAt < FAL_JWKS_MAX_AGE_MS;
+      const keys = await loadKeys(false);
       if (keys.length === 0) return { ok: false, reason: 'unknown_key' };
 
       const digest = createHash('sha256').update(rawBody, 'utf8').digest('hex');
       const message = Buffer.from([id, user, timestamp, digest].join('\n'), 'utf8');
       const sig = Buffer.from(signature, 'hex');
-      const valid = keys.some((key) => verify(null, message, key, sig));
-      return valid ? { ok: true } : { ok: false, reason: 'signature' };
+      const check = (list: KeyObject[]): boolean =>
+        list.some((key) => verify(null, message, key, sig));
+      if (check(keys)) return { ok: true };
+
+      // Rotation de clé : si les clés venaient du cache, on les relit une fois (au plus toutes les 5 min).
+      if (
+        cachedBefore &&
+        cache !== null &&
+        deps.now().getTime() - Math.max(cache.loadedAt, lastRefreshTry) >= FAL_JWKS_REFRESH_MIN_MS
+      ) {
+        lastRefreshTry = deps.now().getTime();
+        const fresh = await loadKeys(true);
+        if (check(fresh)) return { ok: true };
+      }
+      return { ok: false, reason: 'signature' };
     },
   };
 }
