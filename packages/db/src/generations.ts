@@ -56,6 +56,8 @@ export interface CreateGenerationInput {
   /** Crédits à réserver (calculés par le serveur, jamais par le navigateur) ; au moins un par visuel (`count`). */
   credits: number;
   attempts: readonly AttemptDraft[];
+  /** La demande (réponses, références, format) : un objet de 20 000 octets au plus, écrit avec la génération. */
+  request: Json;
   pageId?: string;
   durationS?: number;
 }
@@ -85,12 +87,85 @@ export async function createGeneration(
         p_count: input.count,
         p_credits: input.credits,
         p_attempts: draftsJson(input.attempts),
+        p_request: input.request,
         ...(input.pageId === undefined ? {} : { p_page: input.pageId }),
         ...(input.durationS === undefined ? {} : { p_duration_s: input.durationS }),
       }),
     ),
   );
   return { outcome: oneOf(row.outcome, CREATE_OUTCOMES), jobId: orNull(row.job_id) };
+}
+
+// --- Recherche d'une tentative, position dans la file -------------------------------------------------------------------------
+
+export interface AttemptLookup {
+  attemptId: string;
+  jobId: string;
+  workspaceId: string;
+  providerCode: string;
+  requestId: string | null;
+  state: AttemptState;
+  modelId: string;
+}
+
+interface RawLookup {
+  attempt_id: string;
+  job_id: string;
+  workspace_id: string;
+  provider_code: string;
+  request_id: string | null;
+  state: string;
+  model_id: string;
+}
+
+function toLookup(rows: readonly RawLookup[]): AttemptLookup | null {
+  const r = rows[0];
+  if (r === undefined) return null;
+  return {
+    attemptId: r.attempt_id,
+    jobId: r.job_id,
+    workspaceId: r.workspace_id,
+    providerCode: r.provider_code,
+    requestId: orNull(r.request_id),
+    state: oneOf(r.state, ATTEMPT_STATES),
+    modelId: r.model_id,
+  };
+}
+
+/** Retrouve une tentative par son identifiant (adresse de rappel du webhook). `null` si inconnue. */
+export async function findAttemptById(
+  svc: ServiceClient,
+  attemptId: string,
+): Promise<AttemptLookup | null> {
+  return toLookup(unwrap(await svc.rpc('find_attempt_by_id', { p_attempt: attemptId })));
+}
+
+/** Retrouve une tentative par (fournisseur, identifiant de requête). `null` si inconnue. */
+export async function findAttemptByRequest(
+  svc: ServiceClient,
+  providerCode: string,
+  requestId: string,
+): Promise<AttemptLookup | null> {
+  return toLookup(
+    unwrap(
+      await svc.rpc('find_attempt_by_request', {
+        p_provider: providerCode,
+        p_request_id: requestId,
+      }),
+    ),
+  );
+}
+
+/**
+ * Écrit la position dans la file sans changer le statut. `false` si la génération n'est plus en attente.
+ * La base la remet à `null` seule au départ, à la fin, à l'annulation et à la bascule : il n'y a rien à effacer.
+ */
+export async function setQueuePosition(
+  svc: ServiceClient,
+  jobId: string,
+  position: number,
+): Promise<boolean> {
+  return unwrap(await svc.rpc('set_queue_position', { p_job: jobId, p_position: position }));
 }
 
 // --- Cycle d'une tentative -----------------------------------------------------------------------------------------------

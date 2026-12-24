@@ -11,6 +11,9 @@ import {
   claimAttempt,
   claimExpiredVisuals,
   confirmVisualsDeleted,
+  findAttemptById,
+  findAttemptByRequest,
+  setQueuePosition,
   createGeneration,
   finalizeGeneration,
   finishAttempt,
@@ -51,6 +54,7 @@ const input = {
   count: 2,
   credits: 2,
   attempts: [{ slot: 0, expectedCount: 2 }],
+  request: { answers: [] },
 };
 
 describe('createGeneration', () => {
@@ -290,5 +294,47 @@ describe('réserves du contrôleur', () => {
     const b = fake(ok(2));
     expect(await confirmVisualsDeleted(b.svc, ['v1', 'v2'])).toBe(2);
     expect(b.calls[0]).toEqual({ fn: 'confirm_visuals_deleted', args: { p_ids: ['v1', 'v2'] } });
+  });
+});
+
+describe('migration 0026', () => {
+  it('createGeneration transmet la demande (p_request)', async () => {
+    const { svc, calls } = fake(ok([{ outcome: 'created', job_id: 'j1' }]));
+    await createGeneration(svc, { ...input, request: { format: '1:1' } });
+    expect(calls[0]?.args).toMatchObject({ p_request: { format: '1:1' } });
+  });
+  it('findAttemptById et findAttemptByRequest : ligne typée, ou null si inconnue', async () => {
+    const row = {
+      attempt_id: 'a',
+      job_id: 'j',
+      workspace_id: 'w',
+      provider_code: 'fal',
+      request_id: null,
+      state: 'sent',
+      model_id: 'fal:a',
+    };
+    expect(await findAttemptById(fake(ok([row])).svc, 'a')).toEqual({
+      attemptId: 'a',
+      jobId: 'j',
+      workspaceId: 'w',
+      providerCode: 'fal',
+      requestId: null,
+      state: 'sent',
+      modelId: 'fal:a',
+    });
+    const { svc, calls } = fake(ok([]));
+    expect(await findAttemptByRequest(svc, 'fal', 'r')).toBeNull();
+    expect(calls[0]).toEqual({
+      fn: 'find_attempt_by_request',
+      args: { p_provider: 'fal', p_request_id: 'r' },
+    });
+    await expect(
+      findAttemptById(fake(ok([{ ...row, state: 'zzz' }])).svc, 'a'),
+    ).rejects.toMatchObject({ code: 'internal_error' });
+  });
+  it('setQueuePosition rend le booléen de la base', async () => {
+    const { svc, calls } = fake(ok(true));
+    expect(await setQueuePosition(svc, 'j', 3)).toBe(true);
+    expect(calls[0]).toEqual({ fn: 'set_queue_position', args: { p_job: 'j', p_position: 3 } });
   });
 });

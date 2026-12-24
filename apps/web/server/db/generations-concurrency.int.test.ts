@@ -66,6 +66,7 @@ async function create(
     count,
     credits: o.credits ?? count,
     attempts: drafts(count),
+    request: { answers: [] },
   });
   if (r.jobId !== null) createdJobs.push({ jobId: r.jobId, workspaceId: sp.workspaceId });
   return r;
