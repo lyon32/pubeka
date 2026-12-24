@@ -138,12 +138,18 @@ export type FixFailureKind =
   | 'no_longer_rejected'
   | 'validation'
   | 'read_only'
+  | 'uncertain'
+  | 'not_resumed'
   | 'other';
 
 /** Pourquoi la republication n'a pas abouti : le code et la raison du serveur décident du message (jamais le texte brut). */
 export function fixFailureOf(error: unknown): FixFailureKind {
-  if (!(error instanceof ApiError)) return 'other';
+  // Coupure entre ce navigateur et Pubeka : on ne sait pas si la correction est partie, on ne dit donc pas « rien n'a changé ».
+  if (!(error instanceof ApiError)) return 'uncertain';
   const reason = error.problem?.meta?.reason;
+  if (error.problem?.meta?.uncertain === true) return 'uncertain';
+  const applied: unknown = error.problem?.meta?.applied;
+  if (Array.isArray(applied) && applied.length > 0) return 'not_resumed';
   switch (error.code) {
     case 'provider_unavailable':
       return reason === 'publish_disabled' ? 'publish_disabled' : 'other';

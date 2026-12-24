@@ -1339,7 +1339,8 @@
         "poll": "Check at Meta",
         "user": "You or Pubeka"
       },
-      "meta_said": "Status at Meta: {status}"
+      "meta_said": "Status at Meta: {status}",
+      "modified": "Ad edited: {fields}"
     },
     "settings": {
       "budget": "Budget",
@@ -1350,7 +1351,60 @@
       "headline": "Headline",
       "primary_text": "Text",
       "unknown": "Not set",
-      "how_to_change": "To change a setting of a published campaign, duplicate it: the copy starts again from the preview."
+      "how_to_change": "To change a setting of a published campaign, duplicate it: the copy starts again from the preview.",
+      "name": "Campaign name",
+      "description": "Description",
+      "none": "None",
+      "loading": "Loading…",
+      "edit": "Edit",
+      "form_label": "Edit the ad",
+      "group_spend": "Spend",
+      "group_texts": "Text",
+      "photo": "Photo",
+      "photo_alt": "Photo {number}",
+      "photo_number": "Photo {number}",
+      "photo_current": "Current",
+      "photo_chosen": "Selected",
+      "save": "Save",
+      "saving": "Sending to Meta…",
+      "cancel": "Cancel",
+      "several_ads": "This campaign is testing two ads: their text and photo can’t be edited here.",
+      "frozen": "The objective, Page and start date can’t be edited. To change them, duplicate the campaign.",
+      "confirm_title": "Send these changes to Meta?",
+      "confirm_intro": "Your ad is edited, not recreated: it keeps its results.",
+      "confirm_spend": "Your planned spend goes up. Daily budget: {before} before, {after} after. Ends: {end}.",
+      "confirm_review": "Meta reviews your ad again. It goes back to review and may stop running until the review ends.",
+      "confirm_review_paused": "Meta reviews your ad again. It stays paused.",
+      "confirm_send": "Send to Meta",
+      "saved_title": "Changes saved at Meta",
+      "saved_body": "They apply to your current ad.",
+      "saved_review": "Your ad is in review at Meta.",
+      "errors": {
+        "name_required": "Give the campaign a name.",
+        "name_too_long": "200 characters at most.",
+        "end_past": "The end date has already passed.",
+        "zone_required": "Keep at least one country or city."
+      },
+      "field": {
+        "name": "name",
+        "budget": "budget",
+        "end_date": "end date",
+        "geo": "area",
+        "copy": "text",
+        "visual": "photo"
+      },
+      "failure": {
+        "changed_elsewhere": "The campaign has changed in the meantime. Cancel, check the values, then start again.",
+        "in_progress": "Another change is in progress. Wait a moment, then try again.",
+        "multiple_ads": "This campaign is testing two ads: their text and photo can’t be edited here.",
+        "not_modifiable": "This campaign can’t be edited in its current state.",
+        "photo_expired": "This photo is no longer available. Choose another one.",
+        "refused_value": "A value wasn’t accepted. Check the area, dates and text.",
+        "applied": "Already applied at Meta: {fields}.",
+        "rest_not_applied": "The rest wasn’t changed.",
+        "uncertain": "We don’t know whether the last request went through. Check your ad at Meta before trying again: nothing is resent automatically."
+      },
+      "countries": "Countries targeted: {countries}. A city you add is targeted as well as these countries."
     },
     "rejection": {
       "banner_title": "Meta rejected your ad",
@@ -1408,9 +1462,9 @@
       "partial_no_apply": "One-click republishing is for campaigns rejected as a whole. For ad {variant}, edit it yourself.",
       "read_only": "Your workspace is read-only: you can read this report, but not republish.",
       "viewer": "Only the owner and editors can republish.",
-      "confirm_title": "Republish with this fix?",
-      "confirm_body": "Fixing recreates your campaign on Meta: your text is replaced by the fix, then Meta reviews your ad again. This republication does not count as a new campaign in your plan.",
-      "confirm_warning": "Before recreating the campaign, Pubeka removes the old rejected campaign from Meta. You will then no longer be able to ask for another review of it: if you think Meta made a mistake, ask for another review first. If Meta no longer shows it as rejected, nothing is changed.",
+      "confirm_title": "Send your ad again with this fix?",
+      "confirm_body": "Your rejected ad is edited at Meta: the text is replaced with the fix, then Meta reviews your ad again. It isn’t recreated and keeps its results. This doesn’t count as a new campaign in your plan.",
+      "confirm_warning": "Meta will review the new version of your ad. If you think Meta made a mistake, request another review first. If Meta no longer shows it as rejected, nothing is changed. If it no longer exists at Meta, Pubeka publishes it again.",
       "confirm_apply": "Republish",
       "cancel": "Cancel",
       "appeal_title": "Ask Meta for another review",
@@ -1440,7 +1494,9 @@
       "republish_failed_open": "This rejection stays open until the republication goes through: you can try again.",
       "banner_body_republish_failed": "The republication did not go through. The rejection stays open: here is what happened.",
       "publishing_title": "Republishing in progress",
-      "publishing_body": "Pubeka is recreating your campaign on Meta. Nothing has reached Meta until this step is done: this page updates when it is."
+      "publishing_body": "Pubeka is sending your fix to Meta. This page updates when it’s done.",
+      "error_uncertain": "Meta didn’t confirm the fix. Check your ad at Meta before trying again: nothing is resent automatically.",
+      "error_not_resumed": "The text is fixed at Meta, but your ad is still paused there. Try again."
     }
   }
 }
