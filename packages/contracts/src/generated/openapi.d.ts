@@ -822,6 +822,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/campaigns/{campaignId}/update": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID v4 généré par le client pour cette intention. Même clé + même corps = même réponse ; même clé + corps différent = 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Modifier une publicité déjà lancée, sans la recréer
+         * @description Propriétaire ou éditeur, espace modifiable, Page dans la formule, `Idempotency-Key` obligatoire. États permis : `in_review`,
+         *     `active`, `paused`, `rejected` (sinon `409`, `meta.reason: not_modifiable` ; un brouillon se modifie par `PATCH`). Objectif,
+         *     destination, Page, compte publicitaire et date de début ne se modifient pas : dupliquer la campagne.
+         *     Une valeur identique est ignorée ; rien à changer : `400`. Textes, image ou zone : Meta réexamine la publicité, la campagne passe
+         *     en `in_review` (elle reste `paused` si elle l'était) et exige `confirm_review: true`. Budget relevé ou fin repoussée :
+         *     `confirm_spend: true`. Sans la confirmation : `400` sur ce champ.
+         *     Meta est appelé d'abord, une partie à la fois ; chaque partie acceptée est enregistrée aussitôt. En cas d'échec, `meta.applied`
+         *     liste ce qui est appliqué (`name`, `budget`, `end_date`, `geo`, `copy`, `visual`) et `meta.uncertain` dit si le résultat est
+         *     inconnu : le statut est relu chez Meta, jamais renvoyé d'office (EC-META-05).
+         *     409 : version périmée (`stale_version`), autre modification en cours (`modification_in_progress`), textes ou image d'un test A/B
+         *     (`multiple_ads`), taux de change indisponible (`fx_not_available`). 410 : photo expirée. 503 : publication réelle désactivée.
+         */
+        post: operations["modifyPublishedCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/campaigns/{campaignId}/relaunch": {
         parameters: {
             query?: never;
@@ -1103,8 +1139,9 @@ export interface paths {
         /**
          * Appliquer la correction et republier (sans quota)
          * @description Propriétaire ou éditeur, espace modifiable, `Idempotency-Key` obligatoire. Remplace le texte refusé par la correction du
-         *     Modérateur puis republie la MÊME campagne : aucun quota de campagnes n'est décompté (EC-CAMP-07). Comme toute publication, la
-         *     route ne parle pas à Meta : elle passe la campagne en « publication » et lance la tâche `campaign.publish` ; elle est bloquée
+         *     Modérateur : aucun quota de campagnes n'est décompté (EC-CAMP-07). La publicité refusée est MODIFIÉE chez Meta (même publicité,
+         *     campagne en `in_review`, S18b) ; seulement si Meta l'a supprimée ou archivée, la campagne est republiée (`publishing`, tâche
+         *     `campaign.publish`). En cas d'échec chez Meta, `meta.uncertain` dit si le résultat est inconnu. La route est bloquée
          *     (503 `provider_unavailable`, `meta.reason = publish_disabled`) tant que la publication réelle n'est pas activée.
          *     409 : refus déjà corrigé, rapport pas encore prêt (`rejection_not_explained`), produit interdit ou correction non applicable en un
          *     clic (visuel, page de destination : `fix_not_applicable`), refus partiel d'un test A/B dont l'autre publicité continue
@@ -1145,7 +1182,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lancer une génération (crédits réservés) — asynchrone */
+        /**
+         * Lancer une génération (crédits réservés) — asynchrone
+         * @description Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). 503 provider_unavailable : fournisseur en pause, budget du mois atteint ou aucun secours.
+         */
         post: operations["createGeneration"];
         delete?: never;
         options?: never;
@@ -1185,7 +1225,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Annuler (possible tant que le traitement n'a pas commencé ; crédits rendus) */
+        /**
+         * Annuler (possible tant que le traitement n'a pas commencé ; crédits rendus)
+         * @description Le statut de chaque tentative envoyée est lu chez le fournisseur d'abord. Une tentative commencée, en cours d'envoi ou ambiguë : 409 conflict, aucune annulation n'est envoyée. Génération déjà annulée : 200, rien n'est rendu une seconde fois. Autre espace : 404 not_found. Rôle insuffisant : 403 role_insufficient.
+         */
         post: operations["cancelGeneration"];
         delete?: never;
         options?: never;
@@ -1208,7 +1251,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accepter le modèle équivalent proposé (après 60 s d'attente) */
+        /**
+         * Accepter le modèle équivalent proposé (après 60 s d'attente)
+         * @description Une libération de l'ancienne réservation et une réservation au prix du modèle de secours dans une seule transaction : si le solde ne suffit pas, rien n'est rendu (402 insufficient_credits). 409 conflict : un résultat d'origine est déjà arrivé ou la génération est terminée. Bascule déjà acceptée : 202 avec la génération. 503 provider_unavailable : fournisseur de secours en pause ou budget du mois atteint.
+         */
         post: operations["acceptFallback"];
         delete?: never;
         options?: never;
@@ -1651,7 +1697,7 @@ export interface paths {
         put?: never;
         /**
          * Fin de génération (fournisseurs médias) ou événements e-mail (Resend)
-         * @description Signature vérifiée selon le fournisseur ; identifiant de requête associé à une seule génération (pas de double facturation).
+         * @description Signature vérifiée sur le corps brut avant toute lecture du JSON ; absente ou fausse : 401 webhook_signature_invalid (Higgsfield non signé : refusé aussi). La tentative est retrouvée par l'identifiant de requête du corps, sinon par le paramètre attempt de l'adresse de rappel ; un identifiant de requête n'est rattaché qu'à une seule génération (pas de double facturation). Le résultat est enregistré puis la copie du fichier est lancée en arrière-plan : la réponse ne dépend jamais du téléchargement. Deux livraisons du même résultat : 200, un seul effet. Tentative inconnue : 404 chez fal (fal réessaie environ une heure) et 503 chez Higgsfield (un 4xx est définitif chez eux, un 5xx est relancé pendant 2 h). byteplus et resend : 404 jusqu'à leur session.
          */
         post: operations["providerWebhook"];
         delete?: never;
@@ -2423,6 +2469,28 @@ export interface components {
             /** @description Version lue ; périmée → 409 conflict avec meta.current_version */
             version: number;
         };
+        PublishedCampaignUpdate: {
+            /** @description Version lue ; périmée → 409 conflict avec meta.current_version */
+            version: number;
+            name?: string;
+            /** @description Centimes de dollar. Sous 100 (1 $) : 422 budget_too_low. */
+            daily_budget_usd_cents?: number;
+            /** Format: date */
+            end_date?: string;
+            geo?: components["schemas"]["CampaignGeo"];
+            copy?: {
+                primary_text?: string;
+                headline?: string;
+                description?: string | null;
+            };
+            /**
+             * Format: uuid
+             * @description Une photo de la campagne (`photos` de `listCampaignAds`).
+             */
+            visual_source_id?: string;
+            confirm_spend?: boolean;
+            confirm_review?: boolean;
+        };
         AdCopy: {
             primary_text?: string;
             headline?: string;
@@ -2600,6 +2668,13 @@ export interface components {
         };
         CampaignAdList: {
             data: components["schemas"]["CampaignAd"][];
+            /** @description Photos de la campagne encore disponibles, pour changer l'image (S18b). Adresses signées, 15 minutes. */
+            photos: {
+                /** Format: uuid */
+                source_id: string;
+                url: string;
+                current: boolean;
+            }[];
             ab_test: boolean;
         };
         WorkspaceOverview: {
@@ -2752,6 +2827,8 @@ export interface components {
             model_id: string;
             credits_reserved: number;
             credits_refunded?: number;
+            /** @description Code neutre quand status = failed ou partial (ex. provider_unavailable) : jamais un texte du fournisseur. */
+            error_code?: string | null;
             queue_position?: number | null;
             eta_seconds?: number | null;
             fallback_offer?: {
@@ -4477,6 +4554,47 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    modifyPublishedCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID v4 généré par le client pour cette intention. Même clé + même corps = même réponse ; même clé + corps différent = 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishedCampaignUpdate"];
+            };
+        };
+        responses: {
+            /** @description Modifiée chez Meta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            402: components["responses"]["PaymentRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
+            422: components["responses"]["Unprocessable"];
+            424: components["responses"]["FailedDependency"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     relaunchCampaign: {
         parameters: {
             query?: never;
@@ -4779,7 +4897,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Republiée */
+            /** @description Corrigée et renvoyée à Meta */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -4790,9 +4908,12 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            402: components["responses"]["PaymentRequired"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            424: components["responses"]["FailedDependency"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -4852,8 +4973,12 @@ export interface operations {
                     "application/json": components["schemas"]["Generation"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             402: components["responses"]["PaymentRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
@@ -4880,7 +5005,10 @@ export interface operations {
                     "application/json": components["schemas"]["Generation"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     cancelGeneration: {
@@ -4904,7 +5032,10 @@ export interface operations {
                     "application/json": components["schemas"]["Generation"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
     };
@@ -4932,9 +5063,13 @@ export interface operations {
                     "application/json": components["schemas"]["Generation"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             402: components["responses"]["PaymentRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     listVisuals: {
@@ -5654,7 +5789,10 @@ export interface operations {
     };
     providerWebhook: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Identifiant de la tentative d'envoi, posé dans l'adresse de rappel avant l'envoi au fournisseur. */
+                attempt?: string;
+            };
             header?: never;
             path: {
                 provider: "higgsfield" | "fal" | "byteplus" | "resend";
@@ -5674,7 +5812,10 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     adminListUsers: {
