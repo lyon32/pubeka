@@ -409,13 +409,13 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `@vitest/coverage-v8` | **5.0.2** | Couverture (même version que `vitest`) |
 | `supabase` | **2.118.0** | CLI Supabase (base locale, migrations, types) |
 | `@redocly/cli` | **2.54.3** | Contrôle d'`openapi.yaml` |
-| `vercel` | **60.1.1** | CLI Vercel : construction et déploiement depuis la CI (CI_CD §4-5) |
+| `vercel` | **68.9.0** | CLI Vercel : construction et déploiement depuis la CI (CI_CD §4-5) |
 
 ### 4.2 `apps/web`
 
 | Paquet | Version | Rôle |
 |---|---|---|
-| `next` | **16.4.1** | Cadre. Depuis Next 16, `proxy.ts` remplace `middleware.ts` |
+| `next` | **16.4.6** | Cadre. Depuis Next 16, `proxy.ts` remplace `middleware.ts` |
 | `react`, `react-dom` | **19.3.0** | Interface |
 | `@supabase/supabase-js` | **2.117.2** | Client Supabase (Realtime côté navigateur) |
 | `@supabase/ssr` | **0.12.7** | Session Supabase en cookies (serveur) |
@@ -424,25 +424,25 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `nuqs` | **2.10.1** | État dans l'adresse |
 | `react-hook-form` | **7.88.0** | Formulaires |
 | `@hookform/resolvers` | **5.9.1** | Lien formulaires ↔ Zod (accepte zod 4) |
-| `zod` | **4.6.5** | Validation |
+| `zod` | **4.6.7** | Validation |
 | `next-intl` | **4.14.7** | Textes FR/EN |
 | `idb-keyval` | **6.3.0** | File hors connexion (IndexedDB) |
 | `gsap` | **3.15.0** | Animations du site public uniquement |
 | `lenis` | **1.3.26** | Défilement doux du site public uniquement |
-| `@trigger.dev/sdk` | **4.6.4** | Déclencher des tâches depuis l'API |
+| `@trigger.dev/sdk` | **4.9.5** | Déclencher des tâches depuis l'API |
 | `@sentry/nextjs` | **11.9.0** | Erreurs |
 | `posthog-js` | **1.434.14** | Mesure produit |
 | `server-only` | **0.0.1** | Bloque l'import d'un module serveur côté navigateur |
 | `tailwindcss`, `@tailwindcss/postcss` | **4.3.3** | Styles |
 | `@types/react` *(dev)* | **19.3.0** | Types |
-| `eslint-config-next` *(dev)* | **16.4.1** | Toujours la même version que `next` |
+| `eslint-config-next` *(dev)* | **16.4.6** | Toujours la même version que `next` |
 | `@playwright/test` *(dev)* | **1.63.0** | Tests de parcours |
 | `@axe-core/playwright` *(dev)* | **4.13.0** | Accessibilité automatique dans les parcours |
 | `@testing-library/react` *(dev)* | **16.3.3** | Tests de composants |
 | `@testing-library/dom` *(dev)* | **10.4.2** | Requis par Testing Library |
 | `@testing-library/user-event` *(dev)* | **14.6.7** | Clics et saisies réalistes |
 | `@testing-library/jest-dom` *(dev)* | **7.0.1** | Vérifications sur le DOM |
-| `happy-dom` *(dev)* | **20.14.5** | Navigateur simulé pour Vitest |
+| `happy-dom` *(dev)* | **21.0.4** | Navigateur simulé pour Vitest |
 
 ### 4.3 `packages/*` et `jobs`
 
@@ -455,7 +455,7 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `ui` | `tw-animate-css` | **1.4.0** | Animations utilisées par shadcn |
 | `ui` | `lucide-react` | **1.48.0** | Icônes |
 | `ui` | `shadcn` *(outil, lancé avec `pnpm dlx shadcn@4.21.0`)* | **4.21.0** | Ajout des composants |
-| `contracts` | `zod` | **4.6.5** | Schémas |
+| `contracts` | `zod` | **4.6.7** | Schémas |
 | `contracts` | `openapi-typescript` *(dev)* | **7.13.0** | 🧪 Déclare TypeScript `^5.x` : à vérifier avec 6.0.3, sinon lancé avec son propre TypeScript 5.9.3 |
 | `api-client` | `openapi-fetch` | **0.17.0** | Client HTTP typé |
 | `db` | `@supabase/supabase-js` | **2.117.2** | Accès à la base |
@@ -463,13 +463,13 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `media` | `@fal-ai/client` | **1.10.1** | Client fal |
 | `media` | moteur de rendu des calques | ❓ | Satori + resvg **ou** sharp (ARCHITECTURE §19, point 3) |
 | `media` | Higgsfield, BytePlus | — | Appels HTTP avec `fetch`, sans bibliothèque |
-| `agents` | client de la passerelle IA | — | OpenRouter (D-2) : appels HTTP avec `fetch`, sans bibliothèque ; `zod` 4.6.5 |
+| `agents` | client de la passerelle IA | — | OpenRouter (D-2) : appels HTTP avec `fetch`, sans bibliothèque ; `zod` 4.6.7 |
 | `notifications` | `resend` | **6.30.0** | Envoi des e-mails |
 | `notifications` | `react-email` | **6.11.0** | Modèles d'e-mails. ⚠️ `@react-email/components` est abandonné sur npm |
 | `notifications` | `@react-email/render` | **2.1.0** | Rendu HTML des e-mails |
 | `i18n` | `next-intl` | **4.14.7** | Textes |
-| `jobs` | `@trigger.dev/sdk` | **4.6.4** | Définition des tâches |
-| `jobs` | `trigger.dev` *(dev, CLI)* | **4.6.4** | Toujours la même version que le SDK |
+| `jobs` | `@trigger.dev/sdk` | **4.9.5** | Définition des tâches |
+| `jobs` | `trigger.dev` *(dev, CLI)* | **4.9.5** | Toujours la même version que le SDK |
 | `jobs` | `@sentry/node` | 🧪 | À épingler à la version de `@sentry/nextjs` lors de la création du module |
 | `testing` *(dev)* | `msw` | **2.15.0** | Réponses HTTP simulées (la 3.0.0 date du 28/09, trop récente) |
 | `testing` *(dev)* | `otplib` | **13.5.0** | Codes TOTP des sessions d'administration de test |

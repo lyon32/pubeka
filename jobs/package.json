@@ -15,7 +15,7 @@
     "@pubeka/config": "workspace:*",
     "@types/node": "24.19.0",
     "eslint": "10.11.0",
-    "trigger.dev": "4.6.4",
+    "trigger.dev": "4.9.5",
     "typescript": "6.0.3",
     "vitest": "5.0.2"
   },
@@ -24,7 +24,7 @@
     "@pubeka/core": "workspace:*",
     "@pubeka/db": "workspace:*",
     "@pubeka/shared": "workspace:*",
-    "@trigger.dev/sdk": "4.6.4",
-    "zod": "4.6.5"
+    "@trigger.dev/sdk": "4.9.5",
+    "zod": "4.6.7"
   }
 }

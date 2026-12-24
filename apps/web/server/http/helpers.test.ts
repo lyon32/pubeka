@@ -60,7 +60,9 @@ describe('problem()', () => {
       c: z.number().min(1),
       d: z.email(),
       e: z.enum(['x']),
+      // zod 4.6.6 : une liste trop longue est refusée AVANT la lecture de ses éléments (faille de mémoire) : deux listes.
       f: z.array(z.strictObject({ g: z.string() })).max(1),
+      l: z.array(z.strictObject({ g: z.string() })).max(1),
       h: z.string().refine(() => false),
       i: z.number().multipleOf(2),
       j: z.union([z.string(), z.number()]),
@@ -73,6 +75,7 @@ describe('problem()', () => {
       d: 'nope',
       e: 'y',
       f: [{ g: 1 }, { g: 'ok' }],
+      l: [{ g: 1 }],
       h: 'z',
       i: 3,
       j: true,
@@ -83,6 +86,7 @@ describe('problem()', () => {
     if (r.success) return;
     const err = fromZodError(r.error, {
       f: [{ g: 1 }, { g: 'ok' }],
+      l: [{ g: 1 }],
       k: 5,
     });
     const codes = Object.fromEntries((err.opts.errors ?? []).map((e) => [e.field, e.code]));
@@ -93,7 +97,7 @@ describe('problem()', () => {
       d: 'invalid_format',
       e: 'invalid_value',
       f: 'too_long',
-      'f.0.g': 'invalid_format',
+      'l.0.g': 'invalid_format',
       h: 'invalid_value',
       i: 'invalid_value',
       j: 'invalid_value',
