@@ -1,0 +1,294 @@
+// Tests unitaires des enrobages de générations (migration 0025). Faux client : le SQL est prouvé sur PGlite
+// (supabase/tests/generations.test.mjs) et sur la vraie base (generations-concurrency.int.test.ts).
+import { AppError } from '@pubeka/contracts';
+import { describe, expect, it } from 'vitest';
+import type { ServiceClient } from './client';
+import {
+  abandonGeneration,
+  acceptFallback,
+  attemptsOfJob,
+  cancelGeneration,
+  claimAttempt,
+  claimExpiredVisuals,
+  confirmVisualsDeleted,
+  createGeneration,
+  finalizeGeneration,
+  finishAttempt,
+  markAttemptSent,
+  overdueGenerations,
+  providerBudgetState,
+  storeAttemptResult,
+  stuckAttempts,
+  waitingGenerations,
+} from './generations';
+
+interface Res {
+  data: unknown;
+  error: { code?: string; message: string } | null;
+}
+
+function fake(res: Res) {
+  const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  const client = {
+    rpc: (fn: string, args: Record<string, unknown>) => {
+      calls.push({ fn, args });
+      return Promise.resolve(res);
+    },
+  };
+  // Faux objet de test : seule la surface `rpc` est simulée.
+  return { calls, svc: client as unknown as ServiceClient };
+}
+const ok = (data: unknown): Res => ({ data, error: null });
+const ko = (code: string): Res => ({ data: null, error: { code, message: 'x' } });
+
+const input = {
+  workspaceId: 'w',
+  createdBy: 'u',
+  idempotencyKey: 'k',
+  capability: 'product_image',
+  modelId: 'fal:a',
+  level: 'standard' as const,
+  count: 2,
+  credits: 2,
+  attempts: [{ slot: 0, expectedCount: 2 }],
+};
+
+describe('createGeneration', () => {
+  it('envoie les tentatives en snake_case et n’ajoute ni page ni durée quand ils manquent', async () => {
+    const { svc, calls } = fake(ok([{ outcome: 'created', job_id: 'j1' }]));
+    const r = await createGeneration(svc, input);
+    expect(r).toEqual({ outcome: 'created', jobId: 'j1' });
+    expect(calls[0]?.fn).toBe('create_generation');
+    expect(calls[0]?.args).toMatchObject({
+      p_attempts: [{ slot: 0, expected_count: 2 }],
+      p_credits: 2,
+    });
+    expect(calls[0]?.args).not.toHaveProperty('p_page');
+    expect(calls[0]?.args).not.toHaveProperty('p_duration_s');
+  });
+  it('transmet la page et la durée quand elles existent ; un refus de solde n’a pas d’identifiant', async () => {
+    const { svc, calls } = fake(ok([{ outcome: 'insufficient', job_id: null }]));
+    const r = await createGeneration(svc, { ...input, pageId: 'p', durationS: 5 });
+    expect(r).toEqual({ outcome: 'insufficient', jobId: null });
+    expect(calls[0]?.args).toMatchObject({ p_page: 'p', p_duration_s: 5 });
+  });
+  it('une issue inconnue de la base est une erreur interne, jamais acceptée', async () => {
+    const { svc } = fake(ok([{ outcome: 'bizarre', job_id: null }]));
+    await expect(createGeneration(svc, input)).rejects.toMatchObject({ code: 'internal_error' });
+  });
+  it('traduit les erreurs SQL : 42501 → forbidden, P0002 → not_found, 22023 → validation_failed', async () => {
+    for (const [code, expected] of [
+      ['42501', 'forbidden'],
+      ['P0002', 'not_found'],
+      ['22023', 'validation_failed'],
+    ] as const) {
+      const { svc } = fake(ko(code));
+      const err = await createGeneration(svc, input).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AppError);
+      expect(err).toMatchObject({ code: expected });
+    }
+  });
+});
+
+describe('cycle d’une tentative', () => {
+  it('claimAttempt rend le booléen de la base', async () => {
+    expect(await claimAttempt(fake(ok(true)).svc, 'a')).toBe(true);
+    expect(await claimAttempt(fake(ok(false)).svc, 'a')).toBe(false);
+  });
+  it('markAttemptSent : un request_id déjà pris (23505) devient conflict', async () => {
+    await expect(markAttemptSent(fake(ko('23505')).svc, 'a', 'r')).rejects.toMatchObject({
+      code: 'conflict',
+    });
+    expect(await markAttemptSent(fake(ok('attached')).svc, 'a', 'r')).toBe('attached');
+  });
+  it('storeAttemptResult refuse une valeur inattendue', async () => {
+    expect(await storeAttemptResult(fake(ok('ignored')).svc, 'a', { x: 1 })).toBe('ignored');
+    await expect(storeAttemptResult(fake(ok('?')).svc, 'a', {})).rejects.toMatchObject({
+      code: 'internal_error',
+    });
+  });
+  it('finishAttempt convertit les visuels en snake_case et rend les compteurs de la base', async () => {
+    const { svc, calls } = fake(ok([{ outcome: 'done', remaining: 1, delivered: 2 }]));
+    const r = await finishAttempt(svc, 'a', 'delivered', 0.04, [
+      { slot: 0, kind: 'image', spec: { version: 0 }, scenePath: 'w/j/0.png', filesExpireAt: null },
+    ]);
+    expect(r).toEqual({ outcome: 'done', remaining: 1, delivered: 2 });
+    expect(calls[0]?.args).toMatchObject({
+      p_cost_usd: 0.04,
+      p_visuals: [
+        {
+          slot: 0,
+          kind: 'image',
+          spec: { version: 0 },
+          scene_path: 'w/j/0.png',
+          files_expire_at: null,
+        },
+      ],
+    });
+  });
+  it('finishAttempt : réponse vide = erreur interne', async () => {
+    await expect(finishAttempt(fake(ok([])).svc, 'a', 'failed', 0)).rejects.toMatchObject({
+      code: 'internal_error',
+    });
+  });
+});
+
+describe('fin, annulation, bascule', () => {
+  it('finalizeGeneration ne transmet que l’identifiant (la base compte elle-même)', async () => {
+    const { svc, calls } = fake(
+      ok([{ outcome: 'finalized', job_status: 'partial', credits_released: 1 }]),
+    );
+    const r = await finalizeGeneration(svc, 'j');
+    expect(r).toEqual({ outcome: 'finalized', jobStatus: 'partial', creditsReleased: 1 });
+    expect(calls[0]?.args).toEqual({ p_job: 'j' });
+  });
+  it('cancelGeneration : conflict quand le fournisseur a commencé', async () => {
+    const r = await cancelGeneration(
+      fake(ok([{ outcome: 'conflict', credits_released: 0 }])).svc,
+      'j',
+      'w',
+    );
+    expect(r).toEqual({ outcome: 'conflict', creditsReleased: 0 });
+  });
+  it('abandonGeneration : code neutre transmis seulement s’il est donné', async () => {
+    const { svc, calls } = fake(
+      ok([{ outcome: 'abandoned', job_status: 'failed', credits_released: 3 }]),
+    );
+    expect(await abandonGeneration(svc, 'j', 'w')).toEqual({
+      outcome: 'abandoned',
+      jobStatus: 'failed',
+      creditsReleased: 3,
+    });
+    expect(calls[0]?.args).toEqual({ p_job: 'j', p_workspace: 'w' });
+  });
+  it('acceptFallback : issues refusées sans nouvelle clé', async () => {
+    const { svc, calls } = fake(ok([{ outcome: 'insufficient', ledger_key: null }]));
+    const r = await acceptFallback(svc, {
+      jobId: 'j',
+      workspaceId: 'w',
+      modelId: 'm',
+      credits: 5,
+      attempts: input.attempts,
+    });
+    expect(r).toEqual({ outcome: 'insufficient', ledgerKey: null });
+    expect(calls[0]?.args).toMatchObject({ p_job: 'j', p_model_id: 'm', p_credits: 5 });
+  });
+});
+
+describe('lectures', () => {
+  const raw = {
+    id: 'a',
+    generation_job_id: 'j',
+    workspace_id: 'w',
+    provider_code: 'fal',
+    request_id: null,
+    model_id: 'fal:a',
+    slot: 0,
+    expected_count: 1,
+    role: 'origin',
+    state: 'prepared',
+    outcome: null,
+    est_cost_usd: 0.01,
+    cost_usd: null,
+    result: null,
+    collect_attempts: 0,
+    created_at: '2026-12-24T10:00:00Z',
+    sending_at: null,
+    sent_at: null,
+    result_at: null,
+    finished_at: null,
+  };
+  it('attemptsOfJob et stuckAttempts rendent des lignes typées (états connus seulement)', async () => {
+    const rows = await attemptsOfJob(fake(ok([raw])).svc, 'j', 'w');
+    expect(rows[0]).toMatchObject({
+      state: 'prepared',
+      role: 'origin',
+      requestId: null,
+      outcome: null,
+      finishedAt: null,
+    });
+    const { svc, calls } = fake(ok([raw]));
+    expect((await stuckAttempts(svc, '2026-12-24T10:05:00Z', { sentS: 600 })).length).toBe(1);
+    expect(calls[0]?.args).toEqual({ p_now: '2026-12-24T10:05:00Z', p_sent_s: 600 });
+    await expect(
+      attemptsOfJob(fake(ok([{ ...raw, state: 'zzz' }])).svc, 'j', 'w'),
+    ).rejects.toMatchObject({ code: 'internal_error' });
+  });
+  it('overdueGenerations, waitingGenerations, claimExpiredVisuals', async () => {
+    const job = {
+      job_id: 'j',
+      workspace_id: 'w',
+      model_id: 'm',
+      capability: 'c',
+      queued_at: 't',
+      job_status: 'queued',
+    };
+    expect((await overdueGenerations(fake(ok([job])).svc, 't', 30, 60))[0]).toEqual({
+      jobId: 'j',
+      workspaceId: 'w',
+      modelId: 'm',
+      capability: 'c',
+      queuedAt: 't',
+    });
+    expect((await waitingGenerations(fake(ok([job])).svc, 't')).length).toBe(1);
+    const visual = { visual_id: 'v', workspace_id: 'w', scene_path: null, render_paths: {} };
+    expect((await claimExpiredVisuals(fake(ok([visual])).svc, 't', 10))[0]).toEqual({
+      visualId: 'v',
+      workspaceId: 'w',
+      scenePath: null,
+      renderPaths: {},
+    });
+  });
+  it('providerBudgetState : solde absent = null (jamais « bas »)', async () => {
+    const row = {
+      provider_code: 'fal',
+      status: 'active',
+      monthly_budget_usd: 15,
+      spent_usd: 2,
+      committed_usd: 1,
+      balance_usd: null,
+      balance_checked_at: null,
+      unconfirmed_usd: 0.1,
+    };
+    const [state] = await providerBudgetState(fake(ok([row])).svc);
+    expect(state).toEqual({
+      providerCode: 'fal',
+      status: 'active',
+      monthlyBudgetUsd: 15,
+      spentUsd: 2,
+      committedUsd: 1,
+      balanceUsd: null,
+      balanceCheckedAt: null,
+      unconfirmedUsd: 0.1,
+    });
+  });
+});
+
+describe('réserves du contrôleur', () => {
+  it('abandonGeneration : « collecting » quand un résultat est reçu', async () => {
+    const r = await abandonGeneration(
+      fake(ok([{ outcome: 'collecting', job_status: 'running', credits_released: 0 }])).svc,
+      'j',
+      'w',
+    );
+    expect(r).toEqual({ outcome: 'collecting', jobStatus: 'running', creditsReleased: 0 });
+  });
+  it('acceptFallback : « not_offered » sans clé', async () => {
+    const r = await acceptFallback(fake(ok([{ outcome: 'not_offered', ledger_key: null }])).svc, {
+      jobId: 'j',
+      workspaceId: 'w',
+      modelId: 'm',
+      credits: 3,
+      attempts: input.attempts,
+    });
+    expect(r).toEqual({ outcome: 'not_offered', ledgerKey: null });
+  });
+  it('ménage : durée de réservation transmise seulement si donnée, puis confirmation', async () => {
+    const a = fake(ok([]));
+    await claimExpiredVisuals(a.svc, 't', 10, 600);
+    expect(a.calls[0]?.args).toEqual({ p_now: 't', p_limit: 10, p_lease_s: 600 });
+    const b = fake(ok(2));
+    expect(await confirmVisualsDeleted(b.svc, ['v1', 'v2'])).toBe(2);
+    expect(b.calls[0]).toEqual({ fn: 'confirm_visuals_deleted', args: { p_ids: ['v1', 'v2'] } });
+  });
+});

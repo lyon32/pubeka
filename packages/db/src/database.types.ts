@@ -961,9 +961,12 @@ export type Database = {
           duration_s: number | null;
           error: string | null;
           fallback_accepted: boolean;
+          fallback_accepted_at: string | null;
           fallback_offered: boolean;
           finished_at: string | null;
           id: string;
+          idempotency_key: string | null;
+          ledger_key: string;
           level: Database['public']['Enums']['quality_level'];
           model_id: string;
           page_id: string | null;
@@ -983,9 +986,12 @@ export type Database = {
           duration_s?: number | null;
           error?: string | null;
           fallback_accepted?: boolean;
+          fallback_accepted_at?: string | null;
           fallback_offered?: boolean;
           finished_at?: string | null;
           id?: string;
+          idempotency_key?: string | null;
+          ledger_key: string;
           level: Database['public']['Enums']['quality_level'];
           model_id: string;
           page_id?: string | null;
@@ -1005,9 +1011,12 @@ export type Database = {
           duration_s?: number | null;
           error?: string | null;
           fallback_accepted?: boolean;
+          fallback_accepted_at?: string | null;
           fallback_offered?: boolean;
           finished_at?: string | null;
           id?: string;
+          idempotency_key?: string | null;
+          ledger_key?: string;
           level?: Database['public']['Enums']['quality_level'];
           model_id?: string;
           page_id?: string | null;
@@ -2476,6 +2485,7 @@ export type Database = {
           created_at: string;
           files_deleted_at: string | null;
           files_expire_at: string | null;
+          files_purge_claimed_at: string | null;
           generation_job_id: string | null;
           id: string;
           kind: string;
@@ -2483,6 +2493,7 @@ export type Database = {
           page_id: string | null;
           render_paths: NonNullable<Json>;
           scene_path: string | null;
+          slot: number | null;
           spec: NonNullable<Json>;
           used_in_campaign: boolean;
           workspace_id: string;
@@ -2492,6 +2503,7 @@ export type Database = {
           created_at?: string;
           files_deleted_at?: string | null;
           files_expire_at?: string | null;
+          files_purge_claimed_at?: string | null;
           generation_job_id?: string | null;
           id?: string;
           kind: string;
@@ -2499,6 +2511,7 @@ export type Database = {
           page_id?: string | null;
           render_paths?: NonNullable<Json>;
           scene_path?: string | null;
+          slot?: number | null;
           spec: NonNullable<Json>;
           used_in_campaign?: boolean;
           workspace_id: string;
@@ -2508,6 +2521,7 @@ export type Database = {
           created_at?: string;
           files_deleted_at?: string | null;
           files_expire_at?: string | null;
+          files_purge_claimed_at?: string | null;
           generation_job_id?: string | null;
           id?: string;
           kind?: string;
@@ -2515,6 +2529,7 @@ export type Database = {
           page_id?: string | null;
           render_paths?: NonNullable<Json>;
           scene_path?: string | null;
+          slot?: number | null;
           spec?: NonNullable<Json>;
           used_in_campaign?: boolean;
           workspace_id?: string;
@@ -2657,8 +2672,107 @@ export type Database = {
       };
     };
     Functions: {
+      abandon_generation: {
+        Args: { p_error?: string; p_job: string; p_workspace: string };
+        Returns: {
+          credits_released: number;
+          job_status: string;
+          outcome: string;
+        }[];
+      };
+      accept_fallback: {
+        Args: {
+          p_attempts: Json;
+          p_credits: number;
+          p_job: string;
+          p_model_id: string;
+          p_workspace: string;
+        };
+        Returns: {
+          ledger_key: string;
+          outcome: string;
+        }[];
+      };
+      attempts_of_job: {
+        Args: { p_job: string; p_workspace: string };
+        Returns: {
+          collect_attempts: number;
+          cost_usd: number;
+          created_at: string;
+          est_cost_usd: number;
+          expected_count: number;
+          finished_at: string;
+          generation_job_id: string;
+          id: string;
+          model_id: string;
+          outcome: string;
+          provider_code: string;
+          request_id: string;
+          result: Json;
+          result_at: string;
+          role: string;
+          sending_at: string;
+          sent_at: string;
+          slot: number;
+          state: string;
+          workspace_id: string;
+        }[];
+      };
+      cancel_generation: {
+        Args: { p_job: string; p_workspace: string };
+        Returns: {
+          credits_released: number;
+          outcome: string;
+        }[];
+      };
+      claim_attempt: { Args: { p_attempt: string }; Returns: boolean };
+      claim_expired_visuals: {
+        Args: { p_lease_s?: number; p_limit?: number; p_now: string };
+        Returns: {
+          render_paths: Json;
+          scene_path: string;
+          visual_id: string;
+          workspace_id: string;
+        }[];
+      };
       clear_login_failures: { Args: { p_key: string }; Returns: undefined };
+      confirm_visuals_deleted: { Args: { p_ids: string[]; p_now?: string }; Returns: number };
       consume_credits: { Args: { job: string }; Returns: undefined };
+      create_generation: {
+        Args: {
+          p_attempts: Json;
+          p_capability: string;
+          p_count: number;
+          p_created_by: string;
+          p_credits: number;
+          p_duration_s?: number;
+          p_idempotency_key: string;
+          p_level: Database['public']['Enums']['quality_level'];
+          p_model_id: string;
+          p_page?: string;
+          p_workspace: string;
+        };
+        Returns: {
+          job_id: string;
+          outcome: string;
+        }[];
+      };
+      finalize_generation: {
+        Args: { p_error?: string; p_job: string };
+        Returns: {
+          credits_released: number;
+          job_status: string;
+          outcome: string;
+        }[];
+      };
+      finish_attempt: {
+        Args: { p_attempt: string; p_cost_usd: number; p_outcome: string; p_visuals?: Json };
+        Returns: {
+          delivered: number;
+          outcome: string;
+          remaining: number;
+        }[];
+      };
       get_meta_token: {
         Args: { conn: string; ws: string };
         Returns: {
@@ -2683,7 +2797,40 @@ export type Database = {
         }[];
       };
       maintenance_status: { Args: Record<PropertyKey, never>; Returns: Json };
+      mark_attempt_ambiguous: { Args: { p_attempt: string }; Returns: boolean };
+      mark_attempt_rejected: { Args: { p_attempt: string }; Returns: boolean };
+      mark_attempt_sent: { Args: { p_attempt: string; p_request_id: string }; Returns: string };
+      mark_generation_running: {
+        Args: { p_attempt: string; p_started_at?: string };
+        Returns: boolean;
+      };
+      offer_fallback: { Args: { p_job: string }; Returns: boolean };
+      overdue_generations: {
+        Args: { p_image_minutes: number; p_limit?: number; p_now: string; p_video_minutes: number };
+        Returns: {
+          capability: string;
+          job_id: string;
+          job_status: string;
+          model_id: string;
+          queued_at: string;
+          workspace_id: string;
+        }[];
+      };
+      provider_budget_state: {
+        Args: { p_now?: string };
+        Returns: {
+          balance_checked_at: string;
+          balance_usd: number;
+          committed_usd: number;
+          monthly_budget_usd: number;
+          provider_code: string;
+          spent_usd: number;
+          status: string;
+          unconfirmed_usd: number;
+        }[];
+      };
       purge_idempotency_keys: { Args: Record<PropertyKey, never>; Returns: number };
+      record_collect_try: { Args: { p_attempt: string }; Returns: number };
       record_login_failure: {
         Args: { p_key: string; p_now?: string };
         Returns: {
@@ -2712,6 +2859,39 @@ export type Database = {
         };
         Returns: string;
       };
+      store_attempt_result: { Args: { p_attempt: string; p_result: Json }; Returns: string };
+      stuck_attempts: {
+        Args: {
+          p_limit?: number;
+          p_now?: string;
+          p_prepared_s?: number;
+          p_result_s?: number;
+          p_sending_s?: number;
+          p_sent_s?: number;
+        };
+        Returns: {
+          collect_attempts: number;
+          cost_usd: number;
+          created_at: string;
+          est_cost_usd: number;
+          expected_count: number;
+          finished_at: string;
+          generation_job_id: string;
+          id: string;
+          model_id: string;
+          outcome: string;
+          provider_code: string;
+          request_id: string;
+          result: Json;
+          result_at: string;
+          role: string;
+          sending_at: string;
+          sent_at: string;
+          slot: number;
+          state: string;
+          workspace_id: string;
+        }[];
+      };
       transfer_ownership: {
         Args: { actor: string; new_owner: string; ws: string };
         Returns: undefined;
@@ -2725,6 +2905,16 @@ export type Database = {
           ws: string;
         };
         Returns: string;
+      };
+      waiting_generations: {
+        Args: { p_limit?: number; p_now?: string };
+        Returns: {
+          capability: string;
+          job_id: string;
+          model_id: string;
+          queued_at: string;
+          workspace_id: string;
+        }[];
       };
       workspaces_to_lock_pause: {
         Args: { p_limit: number; p_now: string };

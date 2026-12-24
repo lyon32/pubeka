@@ -127,7 +127,7 @@ Légende : `||--||` exactement un · `||--o|` zéro ou un · `||--|{` un ou plus
 | Fournisseur → modèles | 1 – N | fal, Higgsfield, BytePlus | `media_models.provider_code` |
 | Modèle → niveaux de qualité | 1 – 1..2 | Standard, Haute qualité ; crédits calculés | PK (modèle, niveau) |
 | Capacité → modèles (routage) | 1 principal, 0..1 secours | Bascule proposée après 60 s | `routing_rules` |
-| Génération → requêtes fournisseur | 1 – N | Un identifiant de requête = une seule génération | `private.provider_requests` PK (fournisseur, id) |
+| Génération → requêtes fournisseur | 1 – N | Un identifiant de requête = une seule génération | `private.provider_requests` : une ligne par tentative d'envoi (écrite avant l'envoi), index unique partiel (fournisseur, request_id) |
 | Génération → visuels | 1 – N | 3 visuels par défaut | `visuals.generation_job_id` |
 | Visuel → références | 1 – N | Photo, visuel choisi, bibliothèque | `visual_references` |
 | Ticket → messages → pièces jointes | 1 – N – N | Réponse admin envoyée aussi par e-mail | cascade |
@@ -367,19 +367,59 @@ RLS : activée · 0 politique(s) · schéma non exposé par l’API
 | Colonne | Type | Null | Défaut |
 |---|---|---|---|
 | provider_code | text | non |  |
-| request_id | text | non |  |
+| request_id | text | oui |  |
 | generation_job_id | uuid | non |  |
 | created_at | timestamp with time zone | non | now() |
+| id | uuid | non | gen_random_uuid() |
+| model_id | text | non |  |
+| slot | integer | non |  |
+| expected_count | integer | non | 1 |
+| role | text | non | 'origin'::text |
+| state | text | non | 'prepared'::text |
+| outcome | text | oui |  |
+| est_cost_usd | numeric | non | 0 |
+| cost_usd | numeric | oui |  |
+| result | jsonb | oui |  |
+| collect_attempts | integer | non | 0 |
+| sending_at | timestamp with time zone | oui |  |
+| sent_at | timestamp with time zone | oui |  |
+| result_at | timestamp with time zone | oui |  |
+| finished_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
+| Contrôle | `CHECK ((collect_attempts >= 0))` |
+| Contrôle | `CHECK ((cost_usd >= (0)::numeric))` |
+| Contrôle | `CHECK (((state <> 'done'::text) OR (outcome IS NOT NULL)))` |
+| Contrôle | `CHECK ((est_cost_usd >= (0)::numeric))` |
+| Contrôle | `CHECK (((expected_count >= 1) AND (expected_count <= 6)))` |
+| Contrôle | `CHECK ((outcome = ANY (ARRAY['delivered'::text, 'failed'::text, 'nsfw'::text])))` |
+| Contrôle | `CHECK (((request_id IS NULL) OR ((char_length(request_id) >= 1) AND (char_length(request_id) <= 200))))` |
+| Contrôle | `CHECK (((result IS NULL) OR ((jsonb_typeof(result) = 'object'::text) AND (octet_length((result)::text) <= 20000))))` |
+| Contrôle | `CHECK ((role = ANY (ARRAY['origin'::text, 'fallback'::text])))` |
+| Contrôle | `CHECK ((slot >= 0))` |
+| Contrôle | `CHECK ((state = ANY (ARRAY['prepared'::text, 'sending'::text, 'sent'::text, 'result_received'::text, 'done'::text, 'ambiguous'::text, 'rejected'::text, 'canceled'::text, 'superseded'::text])))` |
 | Clé étrangère | `FOREIGN KEY (generation_job_id) REFERENCES generation_jobs(id) ON DELETE CASCADE` |
+| Clé étrangère | `FOREIGN KEY (model_id) REFERENCES media_models(id)` |
 | Clé étrangère | `FOREIGN KEY (provider_code) REFERENCES media_providers(code)` |
+| n | `NOT NULL collect_attempts` |
 | n | `NOT NULL created_at` |
+| n | `NOT NULL est_cost_usd` |
+| n | `NOT NULL expected_count` |
 | n | `NOT NULL generation_job_id` |
+| n | `NOT NULL id` |
+| n | `NOT NULL model_id` |
 | n | `NOT NULL provider_code` |
-| n | `NOT NULL request_id` |
-| Clé primaire | `PRIMARY KEY (provider_code, request_id)` |
+| n | `NOT NULL role` |
+| n | `NOT NULL slot` |
+| n | `NOT NULL state` |
+| Clé primaire | `PRIMARY KEY (id)` |
+
+| Index | Définition |
+|---|---|
+| provider_requests_job_idx | `private.provider_requests USING btree (generation_job_id)` |
+| provider_requests_open_idx | `private.provider_requests USING btree (state, created_at) WHERE (finished_at IS NULL)` |
+| provider_requests_request_uq | `UNIQUE private.provider_requests USING btree (provider_code, request_id) WHERE (request_id IS NOT NULL)` |
 
 RLS : activée · 0 politique(s) · schéma non exposé par l’API
 
@@ -1080,6 +1120,9 @@ RLS : activée · 0 politique(s)
 | fallback_accepted | boolean | non | false |
 | cost_usd_actual | numeric | oui |  |
 | error | text | oui |  |
+| ledger_key | uuid | non |  |
+| idempotency_key | uuid | oui |  |
+| fallback_accepted_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -1087,6 +1130,7 @@ RLS : activée · 0 politique(s)
 | Contrôle | `CHECK ((credits_reserved >= 0))` |
 | Contrôle | `CHECK (((duration_s IS NULL) OR ((duration_s >= 1) AND (duration_s <= 60))))` |
 | Contrôle | `CHECK ((char_length(error) <= 1000))` |
+| Contrôle | `CHECK (((error IS NULL) OR (char_length(error) <= 60)))` |
 | Clé étrangère | `FOREIGN KEY (created_by) REFERENCES profiles(id)` |
 | Clé étrangère | `FOREIGN KEY (model_id) REFERENCES media_models(id)` |
 | Clé étrangère | `FOREIGN KEY (page_id) REFERENCES pages(id) ON DELETE SET NULL` |
@@ -1097,6 +1141,7 @@ RLS : activée · 0 politique(s)
 | n | `NOT NULL fallback_accepted` |
 | n | `NOT NULL fallback_offered` |
 | n | `NOT NULL id` |
+| n | `NOT NULL ledger_key` |
 | n | `NOT NULL level` |
 | n | `NOT NULL model_id` |
 | n | `NOT NULL provider_request_ids` |
@@ -1104,6 +1149,7 @@ RLS : activée · 0 politique(s)
 | n | `NOT NULL status` |
 | n | `NOT NULL workspace_id` |
 | Clé primaire | `PRIMARY KEY (id)` |
+| Unique | `UNIQUE (workspace_id, idempotency_key)` |
 
 | Index | Définition |
 |---|---|
@@ -2091,10 +2137,13 @@ RLS : activée · 1 politique(s)
 | files_expire_at | timestamp with time zone | oui |  |
 | files_deleted_at | timestamp with time zone | oui |  |
 | created_at | timestamp with time zone | non | now() |
+| slot | integer | oui |  |
+| files_purge_claimed_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
 | Contrôle | `CHECK ((kind = ANY (ARRAY['image'::text, 'video'::text])))` |
+| Contrôle | `CHECK (((slot IS NULL) OR (slot >= 0)))` |
 | Clé étrangère | `FOREIGN KEY (generation_job_id) REFERENCES generation_jobs(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (page_id) REFERENCES pages(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE` |
@@ -2108,6 +2157,7 @@ RLS : activée · 1 politique(s)
 | n | `NOT NULL used_in_campaign` |
 | n | `NOT NULL workspace_id` |
 | Clé primaire | `PRIMARY KEY (id)` |
+| Unique | `UNIQUE (generation_job_id, slot)` |
 
 | Index | Définition |
 |---|---|
