@@ -8,3 +8,5 @@ export * from './factories/users';
 export * from './ids';
 export * from './routes';
 export * from './scenarios';
+export * from './media/fake-http';
+export * from './media/fake-media-provider';
