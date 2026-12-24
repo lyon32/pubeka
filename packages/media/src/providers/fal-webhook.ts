@@ -1,0 +1,85 @@
+// Vérification des webhooks fal (ED25519). Documentation :
+// https://fal.ai/docs/documentation/model-apis/inference/webhooks#verifying-your-webhook
+// Message signé : id \n user \n timestamp \n sha256hex(corps brut). Corps brut seulement.
+import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { z } from 'zod';
+import type { WebhookVerification } from './types';
+
+export const FAL_JWKS_URL = 'https://rest.fal.ai/.well-known/jwks.json';
+export const FAL_JWKS_MAX_AGE_MS = 24 * 3_600_000;
+export const FAL_WEBHOOK_TOLERANCE_S = 300;
+const JWKS_TIMEOUT_MS = 10_000;
+
+const jwksSchema = z.object({ keys: z.array(z.object({ x: z.string().min(1) })) });
+
+export interface FalWebhookVerifierDeps {
+  fetch: typeof fetch;
+  now: () => Date;
+}
+
+export interface FalWebhookVerifier {
+  verify(args: { headers: Headers; rawBody: string }): Promise<WebhookVerification>;
+}
+
+function toKey(x: string): KeyObject | null {
+  try {
+    return createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x }, format: 'jwk' });
+  } catch {
+    return null;
+  }
+}
+
+export function createFalWebhookVerifier(deps: FalWebhookVerifierDeps): FalWebhookVerifier {
+  let cache: { keys: KeyObject[]; loadedAt: number } | null = null;
+
+  async function loadKeys(): Promise<KeyObject[]> {
+    const nowMs = deps.now().getTime();
+    if (cache !== null && nowMs - cache.loadedAt < FAL_JWKS_MAX_AGE_MS) return cache.keys;
+    try {
+      const res = await deps.fetch(FAL_JWKS_URL, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(JWKS_TIMEOUT_MS),
+      });
+      if (!res.ok) return [];
+      const parsed = jwksSchema.safeParse(await res.json());
+      if (!parsed.success) return [];
+      const keys = parsed.data.keys
+        .map((k) => toKey(k.x))
+        .filter((k): k is KeyObject => k !== null);
+      if (keys.length === 0) return [];
+      cache = { keys, loadedAt: nowMs };
+      return keys;
+    } catch {
+      return [];
+    }
+  }
+
+  return {
+    async verify({ headers, rawBody }) {
+      const id = headers.get('x-fal-webhook-request-id');
+      const user = headers.get('x-fal-webhook-user-id');
+      const timestamp = headers.get('x-fal-webhook-timestamp');
+      const signature = headers.get('x-fal-webhook-signature');
+      if (id === null || user === null || timestamp === null || signature === null) {
+        return { ok: false, reason: 'missing_header' };
+      }
+      const seconds = /^\d{1,12}$/.test(timestamp) ? Number(timestamp) : Number.NaN;
+      if (
+        Number.isNaN(seconds) ||
+        Math.abs(deps.now().getTime() / 1000 - seconds) > FAL_WEBHOOK_TOLERANCE_S
+      ) {
+        return { ok: false, reason: 'timestamp' };
+      }
+      if (!/^(?:[0-9a-f]{2})+$/i.test(signature)) return { ok: false, reason: 'signature' };
+
+      const keys = await loadKeys();
+      if (keys.length === 0) return { ok: false, reason: 'unknown_key' };
+
+      const digest = createHash('sha256').update(rawBody, 'utf8').digest('hex');
+      const message = Buffer.from([id, user, timestamp, digest].join('\n'), 'utf8');
+      const sig = Buffer.from(signature, 'hex');
+      const valid = keys.some((key) => verify(null, message, key, sig));
+      return valid ? { ok: true } : { ok: false, reason: 'signature' };
+    },
+  };
+}
