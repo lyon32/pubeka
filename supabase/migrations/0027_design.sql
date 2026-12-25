@@ -13,11 +13,11 @@
 begin;
 
 -- ---------------------------------------------------------------------
--- 1. design : colonne bornée comme `request`, écriture unique
+-- 1. design : colonne bornée (40 000 octets : jusqu'à 6 visuels de taille maximale, plus que `request`), écriture unique
 -- ---------------------------------------------------------------------
 alter table public.generation_jobs
   add column design jsonb
-    check (design is null or (jsonb_typeof(design) = 'object' and octet_length(design::text) <= 20000));
+    check (design is null or (jsonb_typeof(design) = 'object' and octet_length(design::text) <= 40000));
 
 -- Filet : même un appel direct ne peut pas remplacer un design déjà écrit.
 create or replace function private.design_write_once()
@@ -32,14 +32,14 @@ create trigger generation_jobs_design_write_once before update of design on publ
   for each row execute function private.design_write_once();
 
 -- Écrit le design si la génération n'en a pas encore, et rend le design GAGNANT (le sien, ou celui d'un concurrent).
--- Refus : autre espace ou inconnue (P0002), terminée sans design (23505), design absent / pas un objet / > 20 000 octets (22023).
+-- Refus : autre espace ou inconnue (P0002), terminée sans design (23505), design absent / pas un objet / > 40 000 octets (22023).
 -- Un design déjà écrit reste rendu même si la génération est terminée (relecture d'une tâche rejouée).
 create or replace function private.store_job_design(p_job uuid, p_workspace uuid, p_design jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare j public.generation_jobs%rowtype;
 begin
-  if p_design is null or jsonb_typeof(p_design) <> 'object' or octet_length(p_design::text) > 20000 then
-    raise exception 'Design invalide : objet de 20 000 octets au plus' using errcode = '22023';
+  if p_design is null or jsonb_typeof(p_design) <> 'object' or octet_length(p_design::text) > 40000 then
+    raise exception 'Design invalide : objet de 40 000 octets au plus' using errcode = '22023';
   end if;
   select * into j from public.generation_jobs where id = p_job and workspace_id = p_workspace for update;
   if not found then

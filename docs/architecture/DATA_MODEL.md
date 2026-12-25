@@ -1130,7 +1130,7 @@ RLS : activée · 0 politique(s)
 |---|---|
 | Contrôle | `CHECK (((count >= 1) AND (count <= 6)))` |
 | Contrôle | `CHECK ((credits_reserved >= 0))` |
-| Contrôle | `CHECK (((design IS NULL) OR ((jsonb_typeof(design) = 'object'::text) AND (octet_length((design)::text) <= 20000))))` |
+| Contrôle | `CHECK (((design IS NULL) OR ((jsonb_typeof(design) = 'object'::text) AND (octet_length((design)::text) <= 40000))))` |
 | Contrôle | `CHECK (((duration_s IS NULL) OR ((duration_s >= 1) AND (duration_s <= 60))))` |
 | Contrôle | `CHECK ((char_length(error) <= 1000))` |
 | Contrôle | `CHECK (((error IS NULL) OR (char_length(error) <= 60)))` |

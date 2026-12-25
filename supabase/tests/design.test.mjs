@@ -194,14 +194,28 @@ await check('S22 design : même un appel direct à la table ne remplace pas un d
   const same = await db.query(`update public.generation_jobs set design=design where id=$1`, [g.job_id]).then(() => true, () => false);
   return blocked && same && (await job(g.job_id)).design.prompt_version === 2;
 });
-await check('S22 design : un job inconnu, une valeur nulle, un tableau ou plus de 20 000 octets sont refusés', async () => {
+await check('S22 design : 6 visuels de taille maximale acceptés, au-delà de 40 000 octets refusé', async () => {
+  const sp = await space();
+  await fund(sp, 5);
+  const g = await create(sp);
+  const visual = { concept: 'é'.repeat(300), scene_prompt: 'é'.repeat(1200), negative_prompt: 'é'.repeat(600),
+    layers: Array.from({ length: 5 }, (_, i) => ({ role: 'r' + i, text: 'é'.repeat(120) })) };
+  const max = { version: 1, prompt_version: 2, visuals: Array.from({ length: 6 }, () => visual), cutout_path: null, flags: [] };
+  const size = Buffer.byteLength(JSON.stringify(max));
+  const accepted = await store(g.job_id, sp.ws, max).then((d) => d.visuals.length === 6, () => false);
+  const h = await create(sp);
+  const tooBig = await store(h.job_id, sp.ws, { version: 1, pad: 'x'.repeat(40001) }).then(() => false, invalid);
+  const column = await db.query(`update public.generation_jobs set design=$2::jsonb where id=$1`, [h.job_id, JSON.stringify({ pad: 'x'.repeat(40001) })]).then(() => false, (e) => e.code === '23514');
+  return size > 20000 && size < 40000 && accepted && tooBig && column && (await job(h.job_id)).design === null;
+});
+await check('S22 design : un job inconnu, une valeur nulle, un tableau ou plus de 40 000 octets sont refusés', async () => {
   const sp = await space();
   await fund(sp, 5);
   const g = await create(sp);
   const unknown = await store(randomUUID(), sp.ws, DESIGN).then(() => false, missing);
   const nul = await svc(`select public.store_job_design($1,$2,null)`, [g.job_id, sp.ws]).then(() => false, invalid);
   const arr = await svc(`select public.store_job_design($1,$2,'[]'::jsonb)`, [g.job_id, sp.ws]).then(() => false, invalid);
-  const big = await store(g.job_id, sp.ws, { version: 1, pad: 'x'.repeat(20001) }).then(() => false, invalid);
+  const big = await store(g.job_id, sp.ws, { version: 1, pad: 'x'.repeat(40001) }).then(() => false, invalid);
   return unknown && nul && arr && big && (await job(g.job_id)).design === null;
 });
 
