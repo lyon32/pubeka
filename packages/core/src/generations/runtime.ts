@@ -8,6 +8,8 @@ import {
   createFalWebhookVerifier,
   createHiggsfieldClient,
   FakeMediaProvider,
+  type FakeRequest,
+  type MediaFile,
   parseFalWebhookBody,
   parseHiggsfieldWebhookBody,
   verifyStandardWebhook,
@@ -18,7 +20,7 @@ import {
   type WebhookVerification,
 } from '@pubeka/media';
 import type { Env } from '@pubeka/shared';
-import { fakeScenePng } from './fake-images';
+import { fakeCutoutPng, fakeScenePng } from './fake-images';
 import { createFileFetcher } from './fetch-result-file';
 import { mediaGenerateAllowed, usesFakeMedia } from './media-switch';
 import type { FileFetcher, GenerationDeps } from './ports';
@@ -26,6 +28,7 @@ import { createGenerationDb, createGenerationStorage } from './supabase-adapters
 
 export type MediaRuntimeEnv = Pick<
   Env,
+  | 'NEXT_PUBLIC_APP_ENV'
   | 'PUBEKA_FAKE_PROVIDERS'
   | 'PUBEKA_MEDIA_GENERATE'
   | 'FAL_KEY'
@@ -54,11 +57,32 @@ interface FakePair {
 }
 let fakes: FakePair | undefined;
 
+// Développement : une requête se termine seule après un court délai (sinon elle resterait en file pour toujours et une génération
+// avec photo n'aboutirait jamais). Un détourage (tentative `cutout:<job>`) rend une image à fond transparent, une scène une image
+// pleine. Option EXPLICITE : sans elle (tests, CI), la requête
+// ne bouge que par les leviers du faux (`succeed`, `fail`, `start`, `buildWebhook`). Les mêmes instances servent la route et les tâches ;
+// l'option ne compte qu'à la première création.
+const CUTOUT_SUFFIX = '.cutout';
+const DEV_COMPLETION = {
+  autoCompleteAfterS: 2,
+  fileFor: (r: FakeRequest): readonly MediaFile[] => [
+    {
+      url: `https://files.fake.test/${r.requestId}${r.attemptId.startsWith('cutout:') ? CUTOUT_SUFFIX : ''}.png`,
+      contentType: 'image/png',
+    },
+  ],
+};
+
 /** Les faux fournisseurs du processus (développement, tests d'intégration) : mêmes instances pour la route, le webhook et les tâches. */
-export function fakeMediaProviders(): FakePair {
+export function fakeMediaProviders(options: { autoComplete?: boolean } = {}): FakePair {
+  const completion = options.autoComplete === true ? DEV_COMPLETION : {};
   fakes ??= {
-    fal: new FakeMediaProvider({ flavor: 'fal' }),
-    higgsfield: new FakeMediaProvider({ flavor: 'higgsfield', idempotent: true }),
+    fal: new FakeMediaProvider({ flavor: 'fal', ...completion }),
+    higgsfield: new FakeMediaProvider({
+      flavor: 'higgsfield',
+      idempotent: true,
+      ...completion,
+    }),
   };
   return fakes;
 }
@@ -71,24 +95,38 @@ export function resetFakeMediaProviders(): void {
 // Une petite image valide : le faux fournisseur ne sert que des adresses, la copie lit ces octets au lieu d'aller sur le réseau,
 // et le rendu des calques (S22) la décode.
 const FAKE_PNG = fakeScenePng();
+const FAKE_CUTOUT_PNG = fakeCutoutPng();
 
-const fakeFetchFile: FileFetcher = (_url, policy) =>
+const fakeFetchFile: FileFetcher = (url, policy) =>
   Promise.resolve({
     ok: true,
-    file: { bytes: FAKE_PNG, contentType: 'image/png', ext: 'png', kind: policy.kind },
+    file: {
+      bytes: url.endsWith(`${CUTOUT_SUFFIX}.png`) ? FAKE_CUTOUT_PNG : FAKE_PNG,
+      contentType: 'image/png',
+      ext: 'png',
+      kind: policy.kind,
+    },
   });
 
 export function createMediaRuntime(
   env: MediaRuntimeEnv,
   svc: ServiceClient,
   now: () => Date,
+  options: { devAutoComplete?: boolean } = {},
 ): MediaRuntime {
+  // Même règle que `env.ts` et `job-env.ts` : aucune liste de faux fournisseurs en production.
+  if (env.NEXT_PUBLIC_APP_ENV === 'production' && env.PUBEKA_FAKE_PROVIDERS !== undefined) {
+    throw new Error('PUBEKA_FAKE_PROVIDERS : interdite en production');
+  }
   const fake = usesFakeMedia(env);
   const clients: Partial<Record<ProviderCode, MediaProviderClient>> = {};
   let falVerifier: FalWebhookVerifier;
   let higgsfieldSecret: string | undefined;
   if (fake) {
-    const pair = fakeMediaProviders();
+    // Par défaut : seulement sous `pnpm dev` (NODE_ENV=development). Les tests (vitest) et la CI gardent le faux piloté à la main.
+    const pair = fakeMediaProviders({
+      autoComplete: options.devAutoComplete ?? process.env.NODE_ENV === 'development',
+    });
     clients.fal = pair.fal;
     clients.higgsfield = pair.higgsfield;
     falVerifier = createFalWebhookVerifier({ fetch: pair.fal.falJwksFetch, now });

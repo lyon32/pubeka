@@ -1,11 +1,14 @@
 // S22 — concurrence RÉELLE de `update_visual_render` (migration 0027) sur la vraie base locale : chaque appel part sur sa propre
 // connexion, au même instant. PGlite n'a qu'une connexion et ne peut pas le prouver (supabase/tests/design.test.mjs prouve la garde).
+// 0028 : une seule réservation de détourage gagne, pour de vrai (N connexions en même temps).
 // Aucun appel à un fournisseur : seules les fonctions SQL sont appelées. TR-MED-03 : deux modifications de la MÊME version.
 import { randomUUID } from 'node:crypto';
 import {
   abandonGeneration,
   attemptsOfJob,
   claimAttempt,
+  claimCutout,
+  completeCutout,
   createGeneration,
   finishAttempt,
   markAttemptSent,
@@ -187,5 +190,81 @@ describe('TR-DON-02 espaces dont le cache de détourage est à nettoyer (vraie b
     expect(found).toContain(first.workspaceId);
     expect(found).toContain(second.workspaceId);
     expect(await workspacesWithJobsBetween(svc, from, to, 1, 2)).toHaveLength(1);
+  });
+});
+
+/** Une génération de plus dans l'espace (même propriétaire), pour réserver le détourage d'une même photo. */
+async function extraJob(workspaceId: string, ownerId: string): Promise<string> {
+  const made = await createGeneration(svc, {
+    workspaceId,
+    createdBy: ownerId,
+    idempotencyKey: randomUUID(),
+    capability: CAPABILITY,
+    modelId: MODEL,
+    level: 'standard',
+    count: 1,
+    credits: 1,
+    attempts: [{ slot: 0, expectedCount: 1 }],
+    request: { answers: [] },
+  });
+  created.push({ jobId: made.jobId ?? '', workspaceId });
+  return made.jobId ?? '';
+}
+
+async function spaceWithCredits(label: string) {
+  const owner = await createTestUser({ label });
+  const ws = await svc.from('workspaces').select('id').eq('owner_id', owner.id).single();
+  expect(ws.error).toBeNull();
+  const workspaceId = ws.data?.id ?? '';
+  const fund = await svc
+    .from('credit_ledger')
+    .insert({ workspace_id: workspaceId, bucket: 'purchased', kind: 'purchase', amount: 20 });
+  expect(fund.error).toBeNull();
+  return { workspaceId, ownerId: owner.id };
+}
+
+const randomSha = () => (randomUUID() + randomUUID()).replaceAll('-', '').slice(0, 64);
+
+describe('TR-MED-10 EC-META-05 réservation du détourage : un seul gagnant au même instant (vraie base)', () => {
+  it('8 générations, même photo, même espace : exactement un won, les 7 autres lost sur la réservation du gagnant', async () => {
+    const { workspaceId, ownerId } = await spaceWithCredits('cut-a');
+    const jobs = await Promise.all(Array.from({ length: 8 }, () => extraJob(workspaceId, ownerId)));
+    const sha = randomSha();
+    const now = new Date().toISOString();
+    const outcomes = await Promise.all(jobs.map((j) => claimCutout(svc, workspaceId, sha, j, now)));
+    expect(outcomes.filter((o) => o.outcome === 'won')).toHaveLength(1);
+    const lost = outcomes.filter((o) => o.outcome === 'lost');
+    expect(lost).toHaveLength(7);
+    for (const o of lost) expect(o).toMatchObject({ state: 'reserved', own: false });
+    // Une fois le détourage copié, la photo se redemande sans blocage.
+    expect(await completeCutout(svc, workspaceId, sha)).toBe(true);
+    expect((await claimCutout(svc, workspaceId, sha, jobs[0] ?? '', now)).outcome).toBe('won');
+  });
+
+  it('deux espaces avec la même photo : les deux gagnent', async () => {
+    const [a, b] = await Promise.all([spaceWithCredits('cut-b1'), spaceWithCredits('cut-b2')]);
+    const [ja, jb] = await Promise.all([
+      extraJob(a.workspaceId, a.ownerId),
+      extraJob(b.workspaceId, b.ownerId),
+    ]);
+    const sha = randomSha();
+    const now = new Date().toISOString();
+    const [ra, rb] = await Promise.all([
+      claimCutout(svc, a.workspaceId, sha, ja, now),
+      claimCutout(svc, b.workspaceId, sha, jb, now),
+    ]);
+    expect(ra.outcome).toBe('won');
+    expect(rb.outcome).toBe('won');
+  });
+
+  it('une génération d’un autre espace est refusée (introuvable), rien n’est réservé', async () => {
+    const a = await spaceWithCredits('cut-c1');
+    const b = await spaceWithCredits('cut-c2');
+    const foreign = await extraJob(b.workspaceId, b.ownerId);
+    await expect(
+      claimCutout(svc, a.workspaceId, randomSha(), foreign, new Date().toISOString()),
+    ).rejects.toMatchObject({
+      code: 'not_found',
+    });
   });
 });

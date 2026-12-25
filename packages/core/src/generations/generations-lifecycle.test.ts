@@ -1,5 +1,5 @@
 import { AppError } from '@pubeka/contracts';
-import { parseFalWebhookBody } from '@pubeka/media';
+import { FakeMediaProvider, parseFalWebhookBody } from '@pubeka/media';
 import { describe, expect, it } from 'vitest';
 import { acceptFallback } from './accept-fallback';
 import { cancelGeneration } from './cancel-generation';
@@ -252,6 +252,19 @@ describe('sweepStuck (reprise sans double effet, abandon)', () => {
     const report = await sweepStuck(s.service, s.deps);
     expect(report.collect).toHaveLength(1);
     expect((await collectResult(s.service, s.deps, report.collect[0]!)).kind).toBe('delivered');
+    expect(s.db.jobs.get(out.generationId)?.status).toBe('completed');
+  });
+
+  it('S22 développement : une scène sans webhook se termine par la reprise, avec le faux à achèvement automatique', async () => {
+    const s = setup();
+    const auto = new FakeMediaProvider({ now: s.clock.now, autoCompleteAfterS: 2 });
+    const deps = { ...s.deps, clients: { ...s.deps.clients, fal: auto } };
+    const out = await create(s, { count: 1 });
+    await submitAttempt(s.service, deps, out.attempts[0]!);
+    s.clock.advance({ minutes: 3 });
+    const report = await sweepStuck(s.service, deps);
+    expect(report.collect).toHaveLength(1);
+    expect((await collectResult(s.service, deps, report.collect[0]!)).kind).toBe('delivered');
     expect(s.db.jobs.get(out.generationId)?.status).toBe('completed');
   });
 

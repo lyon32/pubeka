@@ -9,6 +9,12 @@ import {
   attemptsOfJob,
   cancelGeneration,
   claimAttempt,
+  claimCutout,
+  completeCutout,
+  failCutout,
+  markCutoutSent,
+  markCutoutUncertain,
+  releaseCutout,
   claimExpiredVisuals,
   confirmVisualsDeleted,
   findAttemptById,
@@ -416,6 +422,92 @@ describe('S22 : design, coût du détourage, rendu (migration 0027)', () => {
       updateVisualRender(fake(ko('22023')).svc, 'v', 'w', 0, update),
     ).rejects.toMatchObject({
       code: 'validation_failed',
+    });
+  });
+});
+
+describe('réservation du détourage (migration 0028)', () => {
+  const sha = 'a'.repeat(64);
+  it('claimCutout envoie les paramètres tels quels et lit gagné / perdu (avec la requête déjà envoyée)', async () => {
+    const won = fake(ok({ outcome: 'won' }));
+    expect(await claimCutout(won.svc, 'w', sha, 'j', '2026-10-10T09:00:00Z')).toEqual({
+      outcome: 'won',
+    });
+    expect(won.calls[0]).toEqual({
+      fn: 'claim_cutout',
+      args: { p_workspace: 'w', p_sha: sha, p_job: 'j', p_now: '2026-10-10T09:00:00Z' },
+    });
+    const sent = fake(
+      ok({
+        outcome: 'lost',
+        state: 'sent',
+        own: false,
+        provider: 'fal',
+        request_id: 'r',
+        endpoint: 'e',
+      }),
+    );
+    expect(await claimCutout(sent.svc, 'w', sha, 'j', 'n')).toEqual({
+      outcome: 'lost',
+      state: 'sent',
+      own: false,
+      request: { provider: 'fal', requestId: 'r', endpoint: 'e' },
+    });
+    const reserved = fake(ok({ outcome: 'lost', state: 'reserved', own: true }));
+    expect(await claimCutout(reserved.svc, 'w', sha, 'j', 'n')).toEqual({
+      outcome: 'lost',
+      state: 'reserved',
+      own: true,
+      request: null,
+    });
+  });
+  it('claimCutout refuse une réponse illisible ou un état inconnu, et traduit les erreurs', async () => {
+    for (const bad of [
+      null,
+      'x',
+      [],
+      { outcome: 'lost', state: 'autre', own: false },
+      { outcome: 'lost', state: null, own: false },
+      { outcome: 'lost', own: false },
+      { outcome: 'lost', state: 'sent', own: false },
+    ]) {
+      await expect(claimCutout(fake(ok(bad)).svc, 'w', sha, 'j', 'n')).rejects.toMatchObject({
+        code: 'internal_error',
+      });
+    }
+    await expect(claimCutout(fake(ko('P0002')).svc, 'w', sha, 'j', 'n')).rejects.toMatchObject({
+      code: 'not_found',
+    });
+  });
+  it('les autres fonctions envoient les bons paramètres', async () => {
+    const f = fake(ok(true));
+    await markCutoutSent(
+      f.svc,
+      'w',
+      sha,
+      'j',
+      { provider: 'fal', requestId: 'r', endpoint: 'e' },
+      'n',
+    );
+    await markCutoutUncertain(f.svc, 'w', sha, 'j', 'n');
+    await releaseCutout(f.svc, 'w', sha, 'j');
+    await failCutout(f.svc, 'w', sha, 'n');
+    expect(await completeCutout(f.svc, 'w', sha)).toBe(true);
+    expect(f.calls.map((c) => c.fn)).toEqual([
+      'mark_cutout_sent',
+      'mark_cutout_uncertain',
+      'release_cutout',
+      'fail_cutout',
+      'complete_cutout',
+    ]);
+    expect(f.calls[0]?.args).toEqual({
+      p_workspace: 'w',
+      p_sha: sha,
+      p_job: 'j',
+      p_provider: 'fal',
+      p_request_id: 'r',
+      p_endpoint: 'e',
+      p_now: 'n',
     });
   });
 });
