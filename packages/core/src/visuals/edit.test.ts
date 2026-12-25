@@ -46,28 +46,31 @@ describe('TR-MED-03 modifier un calque : gratuit, sans fournisseur, sans IA', ()
     expect(layers.find((l) => l.role === 'price')).toMatchObject({ text: '25 000 F' });
   });
 
-  it('TR-MED-03 aucun format ne garde l’ancien texte', async () => {
-    const { s, visual, design, ctx, scenePath } = await deliveredVisual();
-    await createVisualFormat(ctx, design.deps, visual.id, '9:16');
-    await createVisualFormat(ctx, design.deps, visual.id, '1:1');
-    const before = readRenderPaths(s.db.visuals[0]?.renderPaths);
-    expect(Object.keys(before).sort()).toEqual(['1:1', '4:5', '9:16', 'cutout']);
+  // Un test par format : chaque rendu prend environ 0,5 s en CI, neuf rendus dans un seul test dépassaient la limite.
+  it.each(['4:5', '9:16', '1:1', '1.91:1'] as const)(
+    'TR-MED-03 aucun format ne garde l’ancien texte (%s)',
+    async (format) => {
+      const { s, visual, design, ctx, scenePath } = await deliveredVisual();
+      if (format !== '4:5') await createVisualFormat(ctx, design.deps, visual.id, format);
+      const before = readRenderPaths(s.db.visuals[0]?.renderPaths);
+      const keys = [...new Set(['4:5', format, 'cutout'])].sort();
+      expect(Object.keys(before).sort()).toEqual(keys);
 
-    await applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT);
+      await applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT);
 
-    const after = readRenderPaths(s.db.visuals[0]?.renderPaths);
-    expect(Object.keys(after).sort()).toEqual(['1:1', '4:5', '9:16', 'cutout']);
-    expect(after.cutout).toBe(before.cutout);
-    const spec = readVisualSpec(s.db.visuals[0]?.spec);
-    expect(spec.version === 1 && spec.rev).toBeGreaterThanOrEqual(1);
-    const scene = s.storage.files.get(scenePath);
-    const cutout = s.storage.files.get(after.cutout ?? '');
-    for (const format of ['4:5', '9:16', '1:1'] as const) {
-      // L'ancien fichier est supprimé, le nouveau est le rendu exact des NOUVEAUX calques.
-      expect(s.storage.files.has(before[format] ?? '')).toBe(false);
+      const after = readRenderPaths(s.db.visuals[0]?.renderPaths);
+      expect(Object.keys(after).sort()).toEqual(keys);
+      expect(after.cutout).toBe(before.cutout);
+      const spec = readVisualSpec(s.db.visuals[0]?.spec);
+      expect(spec.version === 1 && spec.rev).toBeGreaterThanOrEqual(1);
+      // Chaque ancien fichier est supprimé, chaque nouveau existe ; celui du format est le rendu exact des NOUVEAUX calques.
+      for (const key of keys.filter((k) => k !== 'cutout')) {
+        expect(s.storage.files.has(before[key] ?? '')).toBe(false);
+        expect(s.storage.files.has(after[key] ?? '')).toBe(true);
+      }
       const expected = await renderVisual({
-        scene: scene ?? new Uint8Array(),
-        cutout: cutout ?? null,
+        scene: s.storage.files.get(scenePath) ?? new Uint8Array(),
+        cutout: s.storage.files.get(after.cutout ?? '') ?? null,
         placement: { x: 0.5, y: 0.55, scale: 0.8, shadow: 'soft' },
         layoutId: 'hero_bottom_band',
         format,
@@ -79,8 +82,8 @@ describe('TR-MED-03 modifier un calque : gratuit, sans fournisseur, sans IA', ()
           Buffer.from(expected.png),
         ),
       ).toBe(true);
-    }
-  });
+    },
+  );
 
   it('TR-MED-03 instruction libre : classification sans appel image, sans crédit', async () => {
     const { s, visual, design, ctx } = await deliveredVisual();
