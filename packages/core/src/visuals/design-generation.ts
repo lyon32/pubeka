@@ -13,7 +13,7 @@ import {
 import { AppError } from '@pubeka/contracts';
 import type { ServiceCtx } from '../context';
 import { journalAgentRun } from '../agent-journal';
-import { generationRequestSchema, type GenerationRequest } from '../generations/generation-schemas';
+import { parseStoredRequest, type GenerationRequest } from '../generations/generation-schemas';
 import { enqueueSubmits, type DesignRef } from '../generations/tasks';
 import { cutoutPhoto, readPhoto, type CutoutFailure } from './cutout';
 import { readJobDesign, type DesignVisual, type JobDesign } from './job-design';
@@ -100,11 +100,9 @@ export async function designGeneration(
   const written = readJobDesign(await deps.db.getDesign(jobId, workspaceId));
   if (written !== null) return { kind: 'already', queued: await enqueuePrepared(deps, ref) };
 
-  const parsedRequest = generationRequestSchema.safeParse(
-    await deps.db.getRequest(jobId, workspaceId),
-  );
-  if (!parsedRequest.success) return fail(deps, ref, 'designer');
-  const request = parsedRequest.data;
+  const stored = parseStoredRequest(await deps.db.getRequest(jobId, workspaceId));
+  if (stored === null) return fail(deps, ref, 'designer');
+  const request = stored.request;
   // (b) Interrupteur : coupé, rien ne part (ni IA, ni détourage, ni scène).
   if (!deps.generationEnabled()) return fail(deps, ref, 'disabled');
 
@@ -135,6 +133,7 @@ export async function designGeneration(
     },
     answers: request.answers ?? [],
     visual_brief: request.visual_brief ?? null,
+    inspiration: stored.inspiration,
   });
   if (!parsedInput.success) return fail(deps, ref, 'designer');
   const summary = {

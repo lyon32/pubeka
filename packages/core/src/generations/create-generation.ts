@@ -7,8 +7,13 @@ import { toProviderStates } from '../media/provider-states';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { isDesignedCapability, isVideoCapability, parseProviderParams } from './generation-config';
 import { creditsFor, creditsMeta, planAttempts } from './generation-common';
-import { generationRequestSchema, type GenerationRequest } from './generation-schemas';
+import {
+  generationRequestSchema,
+  type GenerationRequest,
+  type Inspiration,
+} from './generation-schemas';
 import type { AttemptRef, GenerationDeps, ModelForGeneration } from './ports';
+import { loadSimilarSource } from './similar-source';
 
 export interface CreatedGeneration {
   generationId: string;
@@ -64,7 +69,7 @@ export async function createGeneration(
   assertWritable(ctx);
   const parsed = generationRequestSchema.safeParse(body);
   if (!parsed.success) throw new AppError('validation_failed');
-  const request: GenerationRequest = parsed.data;
+  let request: GenerationRequest = parsed.data;
   assertGenerationEnabled(deps);
   const workspaceId = ctx.workspace.id;
 
@@ -94,6 +99,26 @@ export async function createGeneration(
     throw new AppError('validation_failed', { meta: { reason: 'duration_not_allowed' } });
   }
 
+  // « Similaire » : le visuel source est contrôlé et lu AVANT toute réservation. Un rejeu (même clé) ne le relit pas : il rend la
+  // génération déjà créée, même si le visuel source a expiré entre-temps.
+  let inspiration: Inspiration | null = null;
+  if (request.similar_to_visual_id !== undefined && isDesignedCapability(request.capability)) {
+    const replay = await deps.db.jobIdByKey(workspaceId, idempotencyKey);
+    if (replay === null) {
+      const source = await loadSimilarSource(ctx, deps, request.similar_to_visual_id, request);
+      inspiration = source.inspiration;
+      const merged = generationRequestSchema.safeParse({
+        ...request,
+        ...(request.copy === undefined && source.copy !== undefined ? { copy: source.copy } : {}),
+        ...(source.productImagePath === undefined
+          ? {}
+          : { product_image_path: source.productImagePath }),
+      });
+      if (!merged.success) throw new AppError('validation_failed');
+      request = merged.data;
+    }
+  }
+
   const refs = [
     ...(request.reference_paths ?? []),
     ...(request.product_image_path === undefined ? [] : [request.product_image_path]),
@@ -120,7 +145,7 @@ export async function createGeneration(
     count: request.count,
     credits,
     attempts: plan,
-    request: { ...request },
+    request: { ...request, ...(inspiration === null ? {} : { inspiration }) },
     ...(request.page_id === undefined ? {} : { pageId: request.page_id }),
     ...(durationS === null ? {} : { durationS }),
   });
