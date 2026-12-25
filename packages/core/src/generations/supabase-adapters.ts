@@ -1,7 +1,7 @@
 // Branchement de `GenerationDb` et `GenerationStorage` sur Supabase (client service). Aucune règle métier ici.
 import { AppError } from '@pubeka/contracts';
 import type { ServiceClient } from '@pubeka/db';
-import { unwrap } from '@pubeka/db';
+import { creditBalances, unwrap } from '@pubeka/db';
 import { isProviderCode } from '@pubeka/media';
 import {
   bindDbCalls,
@@ -353,6 +353,10 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         filesDeleted: r.files_deleted_at !== null,
         renderPaths: stringPaths(r.render_paths),
       }));
+    },
+
+    async creditsAvailable(workspaceId) {
+      return (await creditBalances(svc, workspaceId)).total;
     },
 
     async creditsRefunded(jobId, workspaceId) {

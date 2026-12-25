@@ -101,6 +101,25 @@ describe('createGeneration · crédits et budget (EC-CRED-01, 02, 11)', () => {
     expect(s.db.balance).toBe(11);
   });
 
+  it('EC-CRED-01 solde insuffisant : meta.credits_missing donne le manque réel, au moins 1', async () => {
+    const s = setup();
+    s.db.balance = 11;
+    const error = await create(s).catch((e: unknown) => e);
+    expect(error instanceof AppError ? error.opts.meta : null).toEqual({
+      credits_needed: 12,
+      credits_available: 11,
+      credits_missing: 1,
+    });
+    // Solde relu après le refus et devenu suffisant (autre achat entre-temps) : jamais 0 ni négatif.
+    const stale = setup();
+    stale.db.balance = 11;
+    stale.db.onInsufficient = () => {
+      stale.db.balance = 500;
+    };
+    const late = await create(stale).catch((e: unknown) => e);
+    expect(late instanceof AppError ? late.opts.meta : null).toMatchObject({ credits_missing: 1 });
+  });
+
   it('même Idempotency-Key : la génération existante, une seule réservation (le 409 « corps différent » est dans api_idempotency_keys, route)', async () => {
     const s = setup();
     const a = await create(s, {}, 'same');

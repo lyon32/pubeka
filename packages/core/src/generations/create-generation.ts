@@ -6,7 +6,7 @@ import type { MemberCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { isDesignedCapability, isVideoCapability, parseProviderParams } from './generation-config';
-import { creditsFor, planAttempts } from './generation-common';
+import { creditsFor, creditsMeta, planAttempts } from './generation-common';
 import { generationRequestSchema, type GenerationRequest } from './generation-schemas';
 import type { AttemptRef, GenerationDeps, ModelForGeneration } from './ports';
 
@@ -126,7 +126,9 @@ export async function createGeneration(
   });
 
   if (result.outcome === 'insufficient') {
-    throw new AppError('insufficient_credits', { meta: { credits_needed: credits } });
+    throw new AppError('insufficient_credits', {
+      meta: creditsMeta(credits, await deps.db.creditsAvailable(workspaceId)),
+    });
   }
   if (result.outcome === 'budget') throw unavailable('budget_reached');
   if (result.outcome === 'unavailable' || result.jobId === null) throw unavailable('not_active');

@@ -165,6 +165,8 @@ export interface GenerationDb {
   getRequest(jobId: string, workspaceId: string): Promise<unknown>;
   routingRule(capability: string): Promise<RoutingInfo | null>;
   visualsOfJob(jobId: string, workspaceId: string): Promise<VisualRow[]>;
+  /** Solde total de l'espace (mensuel + bonus + achetés). */
+  creditsAvailable(workspaceId: string): Promise<number>;
   /** Crédits rendus pour cette génération (registre). */
   creditsRefunded(jobId: string, workspaceId: string): Promise<number>;
 }
@@ -227,6 +229,7 @@ export function bindDbCalls(
   | 'routingRule'
   | 'visualsOfJob'
   | 'creditsRefunded'
+  | 'creditsAvailable'
   | 'getDesign'
   | 'cutoutModel'
   | 'activeCutoutRefs'

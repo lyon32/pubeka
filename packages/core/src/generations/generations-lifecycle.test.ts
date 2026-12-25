@@ -161,6 +161,21 @@ describe('acceptFallback et offre (EC-CRED-09, TR-MED-08)', () => {
     expect(s.db.balance).toBe(2);
   });
 
+  it('bascule, solde insuffisant : meta.credits_missing compte l’ancienne réservation comme disponible', async () => {
+    const s = setup();
+    const out = await create(s, { count: 3 });
+    s.db.balance = 2;
+    s.clock.advance({ seconds: 61 });
+    const error = await acceptFallback(s.member(), s.deps, out.generationId).catch(
+      (e: unknown) => e,
+    );
+    expect(error instanceof AppError ? error.opts.meta : null).toEqual({
+      credits_needed: 15,
+      credits_available: 14,
+      credits_missing: 1,
+    });
+  });
+
   it('un résultat d’origine déjà reçu : 409 too_late', async () => {
     const s = setup();
     const out = await create(s, { count: 1 });

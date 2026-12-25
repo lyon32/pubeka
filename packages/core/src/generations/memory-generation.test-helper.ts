@@ -56,6 +56,8 @@ export class MemoryGenerationDb implements GenerationDb {
   usageLog: { provider: string; costUsd: number; failed: boolean }[] = [];
   context: DesignContext = { adLanguage: 'fr', profile: {}, kit: null };
   balance = 1000;
+  /** Test : appelé quand la base refuse faute de crédits (simule un achat entre le refus et la relecture du solde). */
+  onInsufficient: (() => void) | null = null;
   spentUsd: Record<string, number> = { fal: 0, higgsfield: 0 };
   budgetUsd = 15;
   balances: Record<string, { usd: number; at: string } | null> = { fal: null, higgsfield: null };
@@ -209,6 +211,9 @@ export class MemoryGenerationDb implements GenerationDb {
         .map((v) => ({ ...v, filesDeleted: v.deleted })),
     );
   }
+  creditsAvailable(_ws: string) {
+    return Promise.resolve(this.balance);
+  }
   creditsRefunded(jobId: string, ws: string) {
     const j = this.jobs.get(jobId);
     return Promise.resolve(j?.workspaceId === ws ? j.refunded : 0);
@@ -255,8 +260,10 @@ export class MemoryGenerationDb implements GenerationDb {
     );
     if (!this.budgetOk(model.providerCode, est))
       return Promise.resolve({ outcome: 'budget' as const, jobId: null });
-    if (this.balance < input.credits)
+    if (this.balance < input.credits) {
+      this.onInsufficient?.();
       return Promise.resolve({ outcome: 'insufficient' as const, jobId: null });
+    }
     const id = this.id('j');
     this.balance -= input.credits;
     this.jobs.set(id, {
