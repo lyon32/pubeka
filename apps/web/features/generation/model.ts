@@ -75,3 +75,43 @@ export const settledCount = (slots: readonly SlotLite[]): number =>
   slots.filter((s) => s.state !== 'waiting' && s.state !== 'running').length;
 /** Crédits rendus : la valeur du serveur, jamais une estimation. */
 export const refundedLabelCredits = (refunded: number | undefined): number => refunded ?? 0;
+
+/** Jours avant la suppression des fichiers (arrondi au dessus) ; null si le visuel n'a pas d'échéance. */
+export function daysLeft(expiresAt: string | null, now: Date): number | null {
+  if (expiresAt === null) return null;
+  const ms = new Date(expiresAt).getTime() - now.getTime();
+  return Math.max(0, Math.ceil(ms / 86_400_000));
+}
+
+export interface TextEdit {
+  role: string;
+  op: 'set_text';
+  value: string;
+}
+
+/** Modifications à envoyer : seulement les champs dont le texte a changé et n'est pas vide. */
+export function textEdits(
+  layers: readonly { role: string; text?: string | undefined }[],
+  values: Readonly<Record<string, string>>,
+): TextEdit[] {
+  return layers.flatMap((l) => {
+    const next = values[l.role]?.trim();
+    if (l.text === undefined || next === undefined || next === '' || next === l.text) return [];
+    return [{ role: l.role, op: 'set_text' as const, value: next }];
+  });
+}
+
+/** L'inverse exact d'une modification de texte : remet l'ancien texte (Annuler, 0 crédit, décision 3). */
+export function undoEdits(
+  before: readonly { role: string; text?: string | undefined }[],
+  applied: readonly TextEdit[],
+): TextEdit[] {
+  return applied.flatMap((e) => {
+    const old = before.find((l) => l.role === e.role)?.text;
+    return old === undefined ? [] : [{ role: e.role, op: 'set_text' as const, value: old }];
+  });
+}
+
+/** Un visuel d'avant les calques (spec 0) ou supprimé ne se modifie jamais. */
+export const isEditable = (v: { spec_version: 0 | 1; status: 'ready' | 'expired' }): boolean =>
+  v.spec_version === 1 && v.status === 'ready';

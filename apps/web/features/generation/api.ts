@@ -1,11 +1,11 @@
 'use client';
 // Appels du panneau « Créer un visuel », de l'attente et de l'atelier (API_SPEC médias). Réponses validées par Zod ;
 // l'état de la génération reste dans TanStack Query (LLD §7), jamais copié dans un état local.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { z } from 'zod';
 import { apiFetch } from '../../lib/api';
-import { pollDelay } from './model';
+import { pollDelay, URL_REFRESH_MS } from './model';
 
 export const LevelSchema = z.enum(['standard', 'high']);
 export const FORMATS = ['4:5', '9:16', '1:1', '1.91:1'] as const;
@@ -130,7 +130,7 @@ const base = (workspaceId: string): string => `/workspaces/${workspaceId}`;
 export const generationKey = (ws: string, id: string) => ['generation', ws, id] as const;
 export const balanceKey = (ws: string) => ['credit-balance', ws] as const;
 
-export function useMediaModels(useCase: 'product' | 'text') {
+export function useMediaModels(useCase: 'product' | 'text' | 'edit') {
   return useQuery({
     queryKey: ['media-models', useCase],
     queryFn: () =>
@@ -216,6 +216,109 @@ export function useChooseVisual(workspaceId: string, generationId?: string) {
       void client.invalidateQueries({ queryKey: ['visuals', workspaceId] });
       if (generationId !== undefined)
         void client.invalidateQueries({ queryKey: generationKey(workspaceId, generationId) });
+    },
+  });
+}
+
+export const VISUAL_FILTERS = ['chosen', 'used', 'expiring', 'video'] as const;
+export type VisualFilter = (typeof VISUAL_FILTERS)[number];
+
+const VisualListSchema = z.object({
+  data: z.array(VisualSchema),
+  next_cursor: z.string().nullable().optional(),
+});
+
+export function useVisuals(
+  workspaceId: string,
+  filter: VisualFilter | null,
+  includeExpired: boolean,
+) {
+  return useInfiniteQuery({
+    queryKey: ['visuals', workspaceId, filter, includeExpired],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const q = new URLSearchParams({ limit: '24' });
+      if (filter !== null) q.set('filter', filter);
+      if (includeExpired) q.set('include_expired', 'true');
+      if (pageParam !== null) q.set('cursor', pageParam);
+      return apiFetch(`${base(workspaceId)}/visuals?${q.toString()}`, VisualListSchema);
+    },
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    // Les adresses signées durent 15 min : on relit avant qu'elles meurent.
+    refetchInterval: URL_REFRESH_MS,
+  });
+}
+
+export const visualKey = (ws: string, id: string) => ['visual', ws, id] as const;
+
+export function useVisual(workspaceId: string, visualId: string) {
+  return useQuery({
+    queryKey: visualKey(workspaceId, visualId),
+    queryFn: () => apiFetch(`${base(workspaceId)}/visuals/${visualId}`, VisualSchema),
+    refetchInterval: URL_REFRESH_MS,
+    retry: false,
+  });
+}
+
+export const EditResultSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('layers'),
+    saved: z.boolean(),
+    overflow: z.array(
+      z.object({
+        role: z.string(),
+        reason: z.enum(['too_long', 'missing_glyph']),
+        min_font_px: z.number().optional(),
+        chars: z.array(z.string()).optional(),
+      }),
+    ),
+    visual: VisualSchema,
+  }),
+  z.object({ type: z.literal('question'), question: z.string() }),
+  z.object({ type: z.literal('scene'), instruction: z.string() }),
+]);
+export type EditResult = z.infer<typeof EditResultSchema>;
+
+export type EditBody =
+  | { layers: { role: string; op: 'set_text'; value: string }[] }
+  | { instruction: string }
+  | { instruction: string; scene: { model_id: string; level: 'standard' | 'high' } };
+
+/** 200 (calque, question, scène à confirmer) ou 202 (génération de scène) : le corps décide. */
+export function useEditVisual(workspaceId: string, visualId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { body: EditBody; key: string }) => {
+      const json = await apiFetch(
+        `${base(workspaceId)}/visuals/${visualId}/edit`,
+        z.union([EditResultSchema, GenerationSchema]),
+        {
+          method: 'POST',
+          body: vars.body,
+          headers: { 'idempotency-key': vars.key },
+        },
+      );
+      return json;
+    },
+    onSuccess: (r) => {
+      if ('type' in r && r.type === 'layers')
+        client.setQueryData(visualKey(workspaceId, visualId), r.visual);
+      void client.invalidateQueries({ queryKey: ['visuals', workspaceId] });
+      void client.invalidateQueries({ queryKey: balanceKey(workspaceId) });
+    },
+  });
+}
+
+export function useCreateFormat(workspaceId: string, visualId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (format: (typeof FORMATS)[number]) =>
+      apiFetch(`${base(workspaceId)}/visuals/${visualId}/formats`, VisualSchema, {
+        method: 'POST',
+        body: { format },
+      }),
+    onSuccess: (visual) => {
+      client.setQueryData(visualKey(workspaceId, visualId), visual);
     },
   });
 }

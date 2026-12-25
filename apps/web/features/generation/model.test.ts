@@ -4,6 +4,10 @@ import {
   cheaperAffordable,
   creditsAfter,
   creditsMissing,
+  daysLeft,
+  isEditable,
+  textEdits,
+  undoEdits,
   makeKeyKeeper,
   pollDelay,
   readyCount,
@@ -94,5 +98,39 @@ describe('TR-MEDIA-SLOTS : visuel affiché avant les autres', () => {
   it('crédits rendus : on ne compte que ce que le serveur annonce', () => {
     expect(refundedLabelCredits(undefined)).toBe(0);
     expect(refundedLabelCredits(4)).toBe(4);
+  });
+});
+
+describe('TR-MEDIA-EXPIRY : expiration affichée', () => {
+  const now = new Date('2026-12-25T12:00:00Z');
+  it('jours restants, arrondis au dessus ; null sans échéance', () => {
+    expect(daysLeft('2026-12-27T11:00:00Z', now)).toBe(2);
+    expect(daysLeft('2026-12-25T13:00:00Z', now)).toBe(1);
+    expect(daysLeft(null, now)).toBeNull();
+  });
+});
+
+describe('TR-MEDIA-EDIT : modification des textes', () => {
+  it('ne renvoie que les champs changés ; vide = rien à envoyer', () => {
+    const layers = [
+      { role: 'headline', text: 'Promo' },
+      { role: 'price', text: '5 000' },
+      { role: 'logo' },
+    ];
+    expect(textEdits(layers, { headline: 'Promo', price: '6 000' })).toEqual([
+      { role: 'price', op: 'set_text', value: '6 000' },
+    ]);
+    expect(textEdits(layers, { headline: 'Promo' })).toEqual([]);
+  });
+  it('Annuler renvoie l’inverse exact', () => {
+    const before = [{ role: 'price', text: '5 000' }];
+    expect(undoEdits(before, [{ role: 'price', op: 'set_text', value: '6 000' }])).toEqual([
+      { role: 'price', op: 'set_text', value: '5 000' },
+    ]);
+  });
+  it('v0 : jamais modifiable', () => {
+    expect(isEditable({ spec_version: 0, status: 'ready' })).toBe(false);
+    expect(isEditable({ spec_version: 1, status: 'ready' })).toBe(true);
+    expect(isEditable({ spec_version: 1, status: 'expired' })).toBe(false);
   });
 });
