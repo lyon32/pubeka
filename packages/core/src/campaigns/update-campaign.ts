@@ -9,7 +9,7 @@
 // et `interests` sont remplacés en entier. Les montants, la TVA et le taux de change sont recalculés ICI : jamais
 // repris du navigateur (SECURITY_NOTES §3.2, API_SPEC §1 « prix »).
 import { AppError } from '@pubeka/contracts';
-import type { TablesUpdate } from '@pubeka/db';
+import { useVisualInCampaign, type TablesUpdate } from '@pubeka/db';
 import { calendarDateIn } from '@pubeka/shared';
 import type { MemberCtx } from '../context';
 import { assertRole, assertWritable } from '../workspaces/guards';
@@ -27,6 +27,7 @@ import {
 import { checkCampaignFields } from './campaign-fields';
 import {
   CAMPAIGN_COLUMNS,
+  getCampaign,
   loadCampaignRow,
   toCampaignView,
   type CampaignRow,
@@ -47,6 +48,8 @@ export interface CampaignPatch {
   copy?: AdCopy | undefined;
   tracking?: Tracking | undefined;
   ab_test?: boolean | undefined;
+  /** Choisir le visuel IA (S23) ; `null` : retour à la photo. Seul champ avec `version`. */
+  visual_id?: string | null | undefined;
   version: number;
 }
 
@@ -83,6 +86,36 @@ async function assertPixelBelongs(
   }
 }
 
+/** Choix du visuel (S23) : tout se décide sous le verrou de la base ; ici, seulement la traduction des refus. */
+async function chooseVisual(
+  ctx: MemberCtx,
+  row: CampaignRow,
+  visualId: string | null,
+  version: number,
+): Promise<CampaignView> {
+  const result = await useVisualInCampaign(ctx.svc, {
+    workspaceId: ctx.workspace.id,
+    campaignId: row.id,
+    visualId,
+    now: ctx.now().toISOString(),
+    expectedVersion: version,
+  });
+  switch (result.outcome) {
+    case 'campaign_not_found':
+    case 'visual_not_found':
+      throw new AppError('not_found');
+    case 'gone':
+      throw new AppError('gone', { meta: { reason: `visual_${result.reason ?? 'deleted'}` } });
+    case 'campaign_not_editable':
+      throw conflict((await loadCampaignRow(ctx, row.id)).version, 'campaign_not_editable');
+    case 'stale_version':
+      throw conflict((await loadCampaignRow(ctx, row.id)).version, 'stale_version');
+    case 'done':
+    case 'noop':
+      return getCampaign(ctx, row.id);
+  }
+}
+
 export async function updateCampaign(
   ctx: MemberCtx,
   campaignId: string,
@@ -91,6 +124,25 @@ export async function updateCampaign(
   assertRole(ctx, ['owner', 'editor']);
   assertWritable(ctx);
   const row = await loadCampaignRow(ctx, campaignId);
+
+  if (patch.visual_id !== undefined) {
+    const others = Object.keys(patch).filter(
+      (key) =>
+        key !== 'version' && key !== 'visual_id' && patch[key as keyof CampaignPatch] !== undefined,
+    );
+    if (others.length > 0) {
+      throw new AppError('validation_failed', {
+        errors: [
+          {
+            field: 'visual_id',
+            code: 'invalid_value',
+            message: 'Le visuel se choisit seul : envoie les autres champs dans une autre requête.',
+          },
+        ],
+      });
+    }
+    return chooseVisual(ctx, row, patch.visual_id, patch.version);
+  }
 
   // EC-CAMP-09 : une campagne publiée dont la Page n'est plus dans la formule continue chez Meta, mais ne se modifie plus ici
   // (402 `page_limit_reached`). La pause reste permise (route `pause`).

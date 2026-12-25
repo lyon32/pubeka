@@ -337,3 +337,54 @@ describe('deux envois à la fois et réponses perdues', () => {
     expect((row().copy as { headline: string }).headline).toBe('Baskets à prix doux');
   });
 });
+
+describe('S23 : remplacer un visuel IA par une photo d’une campagne publiée', () => {
+  const VISUAL_AI = '00000000-0000-4000-8000-0000000000e1';
+  let metaCallsAtReplace: number[];
+
+  beforeEach(() => {
+    metaCallsAtReplace = [];
+    addPhoto();
+    Object.assign(row(), { visual_id: VISUAL_AI, visual_source_id: null });
+    s.w.db.rpcHandlers.set('replace_visual_with_photo', (args) => {
+      metaCallsAtReplace.push(s.fake.updates.length);
+      Object.assign(row(), { visual_id: null, visual_source_id: args.p_source });
+      return [{ outcome: 'done', released_visual_ids: [VISUAL_AI], version: 9 }];
+    });
+  });
+
+  it('Meta accepte d’abord ; la base est mise à jour après, en une transaction (replace_visual_with_photo)', async () => {
+    await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(s.fake.updates[0]?.creative).toMatchObject({ keepImage: false });
+    expect(metaCallsAtReplace).toEqual([1]);
+    expect(s.w.db.rpcCalls[0]).toMatchObject({
+      name: 'replace_visual_with_photo',
+      args: { p_workspace: W, p_campaign: s.id, p_source: PHOTO_2 },
+    });
+    expect(row()).toMatchObject({ visual_id: null, visual_source_id: PHOTO_2 });
+  });
+
+  it('échec en base après l’accord de Meta : journalisé, Meta n’est pas rappelé, la modification est rendue', async () => {
+    s.w.db.failNext.add('rpc:replace_visual_with_photo');
+    const view = await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(view.status).toBe('in_review');
+    expect(s.fake.updates).toHaveLength(1);
+    expect(s.w.db.rpcCalls).toHaveLength(1);
+    expect(row().modifying_since).toBeNull();
+  });
+
+  it('un rejeu répare : la base rattrape la photo déjà acceptée par Meta', async () => {
+    s.w.db.failNext.add('rpc:replace_visual_with_photo');
+    await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(row()).toMatchObject({ visual_id: VISUAL_AI });
+    await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(row()).toMatchObject({ visual_id: null, visual_source_id: PHOTO_2 });
+  });
+
+  it('sans visuel IA : l’écriture directe de la photo reste celle de S18b, aucun appel à la fonction', async () => {
+    Object.assign(row(), { visual_id: null });
+    await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(s.w.db.rpcCalls).toHaveLength(0);
+    expect(row().visual_source_id).toBe(PHOTO_2);
+  });
+});

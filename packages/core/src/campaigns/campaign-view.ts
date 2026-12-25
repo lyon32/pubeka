@@ -17,7 +17,7 @@ import { readPublicationError } from './publish/publication-error';
 export type CampaignView = components['schemas']['Campaign'];
 
 export const CAMPAIGN_COLUMNS =
-  'id, workspace_id, page_id, ad_account_id, analysis_id, name, platform, objective, destination, optimization_goal, geo, targeting, daily_budget_usd_cents, fx_rate_xaf, start_date, end_date, copy, tracking, visual_brief, ab_test, status, published_at, editable, chosen_proposal_version, version, paused_at, pause_reason, publish_error, visual_source_id';
+  'id, workspace_id, page_id, ad_account_id, analysis_id, name, platform, objective, destination, optimization_goal, geo, targeting, daily_budget_usd_cents, fx_rate_xaf, start_date, end_date, copy, tracking, visual_brief, ab_test, status, published_at, editable, chosen_proposal_version, version, paused_at, pause_reason, publish_error, visual_source_id, visual_id';
 
 export interface CampaignRow {
   id: string;
@@ -52,6 +52,8 @@ export interface CampaignRow {
   publish_error?: unknown;
   /** Photo choisie après le lancement (migration 0024) ; nulle : la première photo de l'analyse. */
   visual_source_id?: string | null;
+  /** Visuel IA choisi (migration 0029) ; exclusif de `visual_source_id`. */
+  visual_id?: string | null;
 }
 
 type Objective = NonNullable<CampaignView['objective']>;
@@ -137,6 +139,7 @@ export function toCampaignView(row: CampaignRow, costContext: CostContext): Camp
     copy: compact(readJson(copySchema, row.copy, {})),
     tracking: readJson(trackingSchema, row.tracking, null),
     visual_brief: row.visual_brief,
+    visual_id: row.visual_id ?? null,
     ab_test: row.ab_test,
     editable: row.editable && row.status === 'draft',
     chosen_proposal_version: row.chosen_proposal_version,

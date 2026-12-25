@@ -314,6 +314,109 @@ await check('S23 « chosen » : décocher reste possible sur un visuel supprimé
   return n === 1;
 });
 
+// --- 0030 : version attendue, remplacement par une photo après la publication, copie d'une campagne ---------------------------
+const photo = async (sp, type = 'image') =>
+  (await one(`insert into public.sources (workspace_id,type,file_path) values ($1,$2,'x.jpg') returning id`, [sp.ws, type])).id;
+const publish = async (c) => { for (const s of ['publishing', 'in_review', 'active']) await db.query(`update public.campaigns set status=$2 where id=$1`, [c, s]); };
+const useV = async (sp, c, v, ver, now = NOW) =>
+  (await svc(`select * from public.use_visual_in_campaign($1,$2,$3,$4,$5)`, [sp.ws, c, v, now, ver]))[0];
+const swap = async (sp, c, s, now = NOW) =>
+  (await svc(`select * from public.replace_visual_with_photo($1,$2,$3,$4)`, [sp.ws, c, s, now]))[0];
+
+await check('S23 0030 version attendue : une version périmée répond stale_version et n’écrit rien', async () => {
+  const sp = await space(); const v = await visual(sp); const c = await campaign(sp);
+  const ver = (await camp(c)).version;
+  const r = await useV(sp, c, v, ver + 5);
+  const after = await camp(c);
+  return r.outcome === 'stale_version' && r.version === null && after.visual_id === null && after.version === ver && (await vis(v)).used_in_campaign === false;
+});
+await check('S23 0030 version attendue : la bonne version passe, et sans version (nul) l’appel garde son sens', async () => {
+  const sp = await space(); const v1 = await visual(sp); const v2 = await visual(sp); const c = await campaign(sp);
+  const ver = (await camp(c)).version;
+  const a = await useV(sp, c, v1, ver);
+  const b = await useV(sp, c, v2, null);
+  return a.outcome === 'done' && b.outcome === 'done' && (await camp(c)).visual_id === v2;
+});
+await check('S23 0030 une seule signature de use_visual_in_campaign (pas de surcharge ambiguë pour PostgREST)', async () => {
+  const n = await one(`select count(*)::int n from pg_proc p join pg_namespace s on s.oid=p.pronamespace
+                        where p.proname='use_visual_in_campaign' and s.nspname in ('public','private')`);
+  return n.n === 2;
+});
+await check('S23 0030 la version attendue n’est pas écrasée par un appel authenticated (refus)', async () => {
+  const sp = await space(); const v = await visual(sp); const c = await campaign(sp);
+  return denied(() => as('authenticated', sp.owner, (tx) =>
+    tx.query(`select * from public.use_visual_in_campaign($1,$2,$3,$4,$5)`, [sp.ws, c, v, NOW, 1])));
+});
+
+await check('S23 0030 remplacer le visuel IA d’une campagne publiée par une photo : visuel, publicités et photo en une transaction', async () => {
+  const sp = await space(); const v = await visual(sp); const c = await campaign(sp); const s = await photo(sp);
+  await use(sp, c, v);
+  await db.query(`insert into public.ads (workspace_id, campaign_id, visual_id) values ($1,$2,$3),($1,$2,$3)`, [sp.ws, c, v]);
+  await publish(c);
+  const ver = (await camp(c)).version;
+  const r = await swap(sp, c, s);
+  const cp = await camp(c); const ads = await q(`select visual_id from public.ads where campaign_id=$1`, [c]);
+  const vv = await vis(v);
+  return r.outcome === 'done' && r.released_visual_ids.length === 1 && r.released_visual_ids[0] === v && r.version === ver + 1
+    && cp.visual_id === null && cp.visual_source_id === s && ads.every((a) => a.visual_id === null)
+    && vv.used_in_campaign === false && Date.parse(vv.files_expire_at) === Date.parse(NOW) + 7 * DAY;
+});
+await check('S23 0030 remplacer : idempotent (même photo = noop, version inchangée)', async () => {
+  const sp = await space(); const v = await visual(sp); const c = await campaign(sp); const s = await photo(sp);
+  await use(sp, c, v); await publish(c);
+  await swap(sp, c, s);
+  const ver = (await camp(c)).version;
+  const r = await swap(sp, c, s);
+  return r.outcome === 'noop' && (await camp(c)).version === ver;
+});
+await check('S23 0030 remplacer : le visuel encore utilisé par une autre campagne n’est pas libéré', async () => {
+  const sp = await space(); const v = await visual(sp); const c1 = await campaign(sp); const c2 = await campaign(sp); const s = await photo(sp);
+  await use(sp, c1, v); await use(sp, c2, v); await publish(c1);
+  const r = await swap(sp, c1, s);
+  const vv = await vis(v);
+  return r.outcome === 'done' && r.released_visual_ids.length === 0 && vv.used_in_campaign === true && (await camp(c2)).visual_id === v;
+});
+await check('S23 0030 remplacer : refus (campagne autre espace, photo autre espace ou non image) sans rien écrire', async () => {
+  const a = await space(); const b = await space(); const v = await visual(a); const c = await campaign(a); const sOther = await photo(b);
+  const sVideo = await photo(a, 'website');
+  await use(a, c, v); await publish(c);
+  const r1 = await swap(b, c, await photo(b));
+  const r2 = await swap(a, c, sOther);
+  const r3 = await swap(a, c, sVideo);
+  const cp = await camp(c);
+  return r1.outcome === 'campaign_not_found' && r2.outcome === 'source_not_found' && r3.outcome === 'source_not_found'
+    && cp.visual_id === v && cp.visual_source_id === null && (await vis(v)).used_in_campaign === true;
+});
+await check('S23 0030 remplacer : refusé à authenticated (propriétaire compris) et à anon', async () => {
+  const sp = await space(); const c = await campaign(sp); const s = await photo(sp);
+  const call = (role) => as(role, sp.owner, (tx) => tx.query(`select * from public.replace_visual_with_photo($1,$2,$3,$4)`, [sp.ws, c, s, NOW]));
+  return (await denied(() => call('authenticated'))) && (await denied(() => call('anon')));
+});
+
+await check('S23 0030 copie : un simple insert avec visual_id garde le visuel et le marque utilisé, même après sa libération', async () => {
+  const sp = await space(); const v = await visual(sp); const c = await campaign(sp);
+  await use(sp, c, v);
+  await db.query(`update public.visuals set used_in_campaign=false, files_expire_at=$2 where id=$1`, [v, at(7 * DAY)]); // libéré entre-temps
+  const copy = (await one(`insert into public.campaigns (workspace_id,name,created_by,visual_id) values ($1,'Copie',$2,$3) returning id`, [sp.ws, sp.owner, v])).id;
+  const vv = await vis(v);
+  return (await camp(copy)).visual_id === v && vv.used_in_campaign === true;
+});
+await check('S23 0030 copie : jamais d’un visuel réservé par le ménage, supprimé ou d’un autre espace', async () => {
+  const a = await space(); const b = await space();
+  const vr = await visual(a); const vd = await visual(a); const vo = await visual(b);
+  await db.query(`update public.visuals set files_purge_claimed_at=$2 where id=$1`, [vr, NOW]);
+  await db.query(`update public.visuals set files_deleted_at=$2 where id=$1`, [vd, NOW]);
+  const ins = (v) => () => db.query(`insert into public.campaigns (workspace_id,name,created_by,visual_id) values ($1,'Copie',$2,$3)`, [a.ws, a.owner, v]);
+  return (await fails(ins(vr), /23514|même espace/)) && (await fails(ins(vd), /23514|même espace/)) && (await fails(ins(vo), /23514|même espace/));
+});
+await check('S23 0030 copie puis libération : le visuel utilisé par la copie n’est pas libéré par le remplacement de l’original', async () => {
+  const sp = await space(); const v = await visual(sp); const c = await campaign(sp); const s = await photo(sp);
+  await use(sp, c, v); await publish(c);
+  await db.query(`insert into public.campaigns (workspace_id,name,created_by,visual_id) values ($1,'Copie',$2,$3)`, [sp.ws, sp.owner, v]);
+  const r = await swap(sp, c, s);
+  return r.outcome === 'done' && r.released_visual_ids.length === 0 && (await vis(v)).used_in_campaign === true;
+});
+
 // --- Solde (lecture existante, sans nouvelle fonction) ---------------------------------------------------------------------
 await check('S23 solde : tout membre (même lecteur) lit le solde de son espace, jamais celui d’un autre', async () => {
   const a = await space(); const b = await space();

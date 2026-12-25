@@ -17,8 +17,15 @@ import {
   type CampaignControlDeps,
 } from './campaign-control';
 import { publishRef } from './publish-types';
-import { META_AD_ACCOUNT, publishWorld, rowOf, type PublishWorld } from './publish.test-helper';
+import {
+  META_AD_ACCOUNT,
+  publishWorld,
+  rowOf,
+  SOURCE,
+  type PublishWorld,
+} from './publish.test-helper';
 
+const VISUAL_AI = '00000000-0000-4000-8000-0000000000e1';
 const TOKEN: PlatformToken = { accessToken: 'jeton-de-test', expiresAt: null };
 
 interface Live {
@@ -531,6 +538,47 @@ describe('relaunchCampaign — mode copy (F9 : un nouveau brouillon, compte comm
     );
     expect(view.start_date).toBeNull();
     expect(view.end_date).toBeNull();
+  });
+
+  it('S23 : la copie garde le visuel IA de l’original (et pas la photo, les deux sont exclusifs)', async () => {
+    const t = await live('ended');
+    Object.assign(rowOf(t.w.db, t.id), { visual_id: VISUAL_AI, visual_source_id: null });
+    const view = await relaunchCampaign(
+      t.w.ctx,
+      t.id,
+      { mode: 'copy', visual_mode: 'same' },
+      t.deps,
+    );
+    const copy = t.w.db.rows('campaigns').find((r) => r.id === view.id);
+    expect(copy).toMatchObject({ visual_id: VISUAL_AI, visual_source_id: null });
+    expect(view.visual_id).toBe(VISUAL_AI);
+  });
+
+  it('S23 : la copie d’une campagne à photo garde la photo, aucun visuel IA', async () => {
+    const t = await live('ended');
+    Object.assign(rowOf(t.w.db, t.id), { visual_id: null, visual_source_id: SOURCE });
+    const view = await relaunchCampaign(
+      t.w.ctx,
+      t.id,
+      { mode: 'copy', visual_mode: 'same' },
+      t.deps,
+    );
+    const copy = t.w.db.rows('campaigns').find((r) => r.id === view.id);
+    expect(copy).toMatchObject({ visual_id: null, visual_source_id: SOURCE });
+  });
+
+  it('S23 : visuel devenu indisponible (23514) : erreur claire, aucun repli sur la photo, rien n’est créé', async () => {
+    const t = await live('ended');
+    Object.assign(rowOf(t.w.db, t.id), { visual_id: VISUAL_AI, visual_source_id: null });
+    const before = t.w.db.rows('campaigns').length;
+    t.w.db.failNext.add('campaigns:insert');
+    t.w.db.failCodes['campaigns:insert'] = '23514';
+    const error = await failure(
+      relaunchCampaign(t.w.ctx, t.id, { mode: 'copy', visual_mode: 'same' }, t.deps),
+    );
+    expect(error.code).toBe('gone');
+    expect(error.opts.meta).toMatchObject({ reason: 'visual_expired', visual_id: VISUAL_AI });
+    expect(t.w.db.rows('campaigns')).toHaveLength(before);
   });
 
   it.each(['similar', 'change'] as const)(

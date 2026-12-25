@@ -513,6 +513,29 @@ describe('explication par le Modérateur (après un refus seulement)', () => {
     expect(report.flags).toContain('PROMPT_INJECTION_SUSPECTED');
   });
 
+  it('S23 : le Modérateur sait si l’image est une photo du client ou un visuel créé par Pubeka', async () => {
+    const photo = await refusedWorld();
+    const photoDeps = explainDeps();
+    await explainRejection(photo.s.ctxAt(20), photoDeps, {
+      rejectionId: String(rejections(photo.s)[0]?.id),
+      workspaceId: W,
+    });
+    expect(JSON.stringify(photoDeps.gateway.calls[0]?.messages)).toContain(
+      'Photo envoyée par le client',
+    );
+
+    const ai = await refusedWorld();
+    Object.assign(rowOf(ai.s.w.db, ai.s.id), { visual_id: '00000000-0000-4000-8000-0000000000e1' });
+    const aiDeps = explainDeps();
+    await explainRejection(ai.s.ctxAt(20), aiDeps, {
+      rejectionId: String(rejections(ai.s)[0]?.id),
+      workspaceId: W,
+    });
+    const sent = JSON.stringify(aiDeps.gateway.calls[0]?.messages);
+    expect(sent).not.toContain('Photo envoyée par le client');
+    expect(sent).toContain('créée par l’IA de Pubeka');
+  });
+
   it('le journal des agents garde un résumé, jamais les textes du client (R11)', async () => {
     const { s } = await refusedWorld({
       copy: { primary_text: 'Texte secret du client', headline: 'Titre' },
