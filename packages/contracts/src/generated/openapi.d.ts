@@ -2818,6 +2818,22 @@ export interface components {
             /** Format: uuid */
             similar_to_visual_id?: string;
             answers?: components["schemas"]["Answer"][];
+            /** @description Textes du client, posés tels quels par le code sur le visuel (jamais réécrits par l'IA). */
+            copy?: {
+                headline?: string;
+                price?: string;
+                cta_label?: string;
+                contact?: string;
+                promo?: string;
+            };
+            visual_brief?: string;
+            /**
+             * Format: uuid
+             * @description Modification de la scène d'un visuel existant (capacité c3_edit) : le produit et les calques restent intacts.
+             */
+            edit_of_visual_id?: string;
+            /** @description Consigne de modification de la scène, avec edit_of_visual_id. */
+            instruction?: string;
         };
         Generation: {
             /** Format: uuid */
