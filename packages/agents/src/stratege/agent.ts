@@ -9,6 +9,7 @@
 import { applyAgentConfig } from '../runtime/types';
 import type { AgentConfig, AgentDefinition, ChatMessage } from '../runtime/types';
 import { detectInjection, wrapUntrusted } from '../runtime/untrusted';
+import { claimsFromPromotions } from './claim-rules';
 import { buildCopyContext } from './copy-rules';
 import { STRATEGE_PROMPT_V3 } from './prompt-v3';
 import {
@@ -78,12 +79,21 @@ export function buildStrategeMessages(input: ParsedStrategeInput): ChatMessage[]
   ];
 }
 
+const YES = /^\s*(?:oui|yes)(?!\p{L})/iu;
+
 /** Contexte de contrôle R3 : tout ce que l'agent a le droit de citer (fiche, réponses, kit de marque). */
 export function strategeCopyContext(input: ParsedStrategeInput) {
   return buildCopyContext({
     language: input.output_language,
     address: input.ad_address,
     sources: [input.profile, input.answers.map((a) => [a.question, a.answer]), input.brand_kit],
+    // Une question de Pubeka (« Avez-vous une promotion ? ») ne prouve rien, sauf si le client répond oui.
+    statements: [
+      input.profile,
+      input.answers.map((a) => (YES.test(a.answer) ? [a.question, a.answer] : a.answer)),
+      input.brand_kit,
+    ],
+    givenClaims: claimsFromPromotions(input.profile.promotions),
   });
 }
 
