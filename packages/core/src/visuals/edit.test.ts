@@ -1,6 +1,7 @@
 import { AppError } from '@pubeka/contracts';
+import type * as Media from '@pubeka/media';
 import { renderVisual } from '@pubeka/media';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { collectResult } from '../generations/collect-result';
 import { deliver, submitAll } from '../generations/generation-flow.test-helper';
 import { OTHER_WS, WS } from '../generations/memory-generation.test-helper';
@@ -11,6 +12,21 @@ import { createVisualFormat } from './formats';
 import { startSceneEdit } from './scene-edit';
 import { deliveredVisual } from './visual-flow.test-helper';
 import { readLayers, readRenderPaths, readVisualSpec } from './visual-spec';
+
+// Le vrai rendu par défaut ; un test qui ne vérifie que la LOGIQUE le remplace par un rendu factice (`fakeRender`).
+vi.mock('@pubeka/media', async (original) => {
+  const real = await original<typeof Media>();
+  return { ...real, renderVisual: vi.fn(real.renderVisual) };
+});
+
+/** Rendu factice : le « fichier » contient le format et les calques reçus, donc on peut lire quel texte il porte. */
+const fakeRender: typeof renderVisual = ({ format, layers }) =>
+  Promise.resolve({
+    png: new TextEncoder().encode(JSON.stringify({ format, layers })),
+    overflow: [],
+    width: 1,
+    height: 1,
+  });
 
 const code = async (p: Promise<unknown>) => {
   try {
@@ -46,44 +62,50 @@ describe('TR-MED-03 modifier un calque : gratuit, sans fournisseur, sans IA', ()
     expect(layers.find((l) => l.role === 'price')).toMatchObject({ text: '25 000 F' });
   });
 
-  // Un test par format : chaque rendu prend environ 0,5 s en CI, neuf rendus dans un seul test dépassaient la limite.
-  it.each(['4:5', '9:16', '1:1', '1.91:1'] as const)(
-    'TR-MED-03 aucun format ne garde l’ancien texte (%s)',
-    async (format) => {
-      const { s, visual, design, ctx, scenePath } = await deliveredVisual();
-      if (format !== '4:5') await createVisualFormat(ctx, design.deps, visual.id, format);
-      const before = readRenderPaths(s.db.visuals[0]?.renderPaths);
-      const keys = [...new Set(['4:5', format, 'cutout'])].sort();
-      expect(Object.keys(before).sort()).toEqual(keys);
+  it('TR-MED-03 le fichier enregistré est le rendu exact des nouveaux calques (vrai rendu)', async () => {
+    const { s, visual, design, ctx, scenePath } = await deliveredVisual();
+    await applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT);
+    const after = readRenderPaths(s.db.visuals[0]?.renderPaths);
+    const expected = await renderVisual({
+      scene: s.storage.files.get(scenePath) ?? new Uint8Array(),
+      cutout: s.storage.files.get(after.cutout ?? '') ?? null,
+      placement: { x: 0.5, y: 0.55, scale: 0.8, shadow: 'soft' },
+      layoutId: 'hero_bottom_band',
+      format: '4:5',
+      layers: readLayers(s.db.visuals[0]?.layers),
+      brand: { primaryHex: '#1B4D3E', accentHex: '#E8A33D' },
+    });
+    expect(
+      Buffer.from(s.storage.files.get(after['4:5'] ?? '') ?? []).equals(Buffer.from(expected.png)),
+    ).toBe(true);
+  });
 
-      await applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT);
+  it('TR-MED-03 aucun format ne garde l’ancien texte : les 4 formats déjà créés sont tous refaits', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    vi.mocked(renderVisual).mockImplementation(fakeRender);
+    onTestFinished(() => void vi.mocked(renderVisual).mockReset());
+    for (const format of ['9:16', '1:1', '1.91:1'] as const)
+      await createVisualFormat(ctx, design.deps, visual.id, format);
+    const before = readRenderPaths(s.db.visuals[0]?.renderPaths);
+    const keys = ['1.91:1', '1:1', '4:5', '9:16', 'cutout'];
+    expect(Object.keys(before).sort()).toEqual(keys);
 
-      const after = readRenderPaths(s.db.visuals[0]?.renderPaths);
-      expect(Object.keys(after).sort()).toEqual(keys);
-      expect(after.cutout).toBe(before.cutout);
-      const spec = readVisualSpec(s.db.visuals[0]?.spec);
-      expect(spec.version === 1 && spec.rev).toBeGreaterThanOrEqual(1);
-      // Chaque ancien fichier est supprimé, chaque nouveau existe ; celui du format est le rendu exact des NOUVEAUX calques.
-      for (const key of keys.filter((k) => k !== 'cutout')) {
-        expect(s.storage.files.has(before[key] ?? '')).toBe(false);
-        expect(s.storage.files.has(after[key] ?? '')).toBe(true);
-      }
-      const expected = await renderVisual({
-        scene: s.storage.files.get(scenePath) ?? new Uint8Array(),
-        cutout: s.storage.files.get(after.cutout ?? '') ?? null,
-        placement: { x: 0.5, y: 0.55, scale: 0.8, shadow: 'soft' },
-        layoutId: 'hero_bottom_band',
-        format,
-        layers: readLayers(s.db.visuals[0]?.layers),
-        brand: { primaryHex: '#1B4D3E', accentHex: '#E8A33D' },
-      });
-      expect(
-        Buffer.from(s.storage.files.get(after[format] ?? '') ?? []).equals(
-          Buffer.from(expected.png),
-        ),
-      ).toBe(true);
-    },
-  );
+    await applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT);
+
+    const after = readRenderPaths(s.db.visuals[0]?.renderPaths);
+    expect(Object.keys(after).sort()).toEqual(keys);
+    expect(after.cutout).toBe(before.cutout);
+    const spec = readVisualSpec(s.db.visuals[0]?.spec);
+    expect(spec.version === 1 && spec.rev).toBeGreaterThanOrEqual(1);
+    for (const format of ['4:5', '9:16', '1:1', '1.91:1'] as const) {
+      // L'ancien fichier est supprimé ; le nouveau est celui de CE format, avec les nouveaux calques seulement.
+      expect(s.storage.files.has(before[format] ?? '')).toBe(false);
+      const file = Buffer.from(s.storage.files.get(after[format] ?? '') ?? []).toString();
+      expect(JSON.parse(file)).toEqual({ format, layers: readLayers(s.db.visuals[0]?.layers) });
+      expect(file).toContain('+237 6 99 00 11 22');
+      expect(file).not.toContain('+237 6 12 34 56 78');
+    }
+  });
 
   it('TR-MED-03 instruction libre : classification sans appel image, sans crédit', async () => {
     const { s, visual, design, ctx } = await deliveredVisual();
