@@ -148,6 +148,7 @@ export async function submitAttempt(
       input,
       webhookUrl: deps.webhookUrl(model.providerCode, ref),
       attemptId: ref.attemptId,
+      slot: attempt.slot,
     });
   } catch (error) {
     // Erreur de configuration levée avant tout appel réseau : rien n'est parti, refus certain. Toute autre exception : doute.

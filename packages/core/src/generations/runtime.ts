@@ -7,6 +7,7 @@ import {
   createFalClient,
   createFalWebhookVerifier,
   createHiggsfieldClient,
+  devScenario,
   FakeMediaProvider,
   type FakeRequest,
   type MediaFile,
@@ -63,8 +64,21 @@ let fakes: FakePair | undefined;
 // ne bouge que par les leviers du faux (`succeed`, `fail`, `start`, `buildWebhook`). Les mêmes instances servent la route et les tâches ;
 // l'option ne compte qu'à la première création.
 const CUTOUT_SUFFIX = '.cutout';
+// S23 : les modèles d'essai (`devScenario`) choisissent ce que devient chaque visuel, et le faux POSTE lui-même son webhook signé
+// vers la vraie route de CE processus (sans Trigger.dev, personne d'autre ne lirait le résultat). `app.localhost` ne se résout pas
+// dans Node : on rejoint la boucle locale, sur le port de l'adresse du webhook.
+function localWebhookUrl(webhookUrl: string): string {
+  const url = new URL(webhookUrl);
+  url.protocol = 'http:';
+  url.hostname = '127.0.0.1';
+  if (url.port === '') url.port = '5173';
+  return url.toString();
+}
+
 const DEV_COMPLETION = {
   autoCompleteAfterS: 2,
+  plan: devScenario,
+  deliver: { url: localWebhookUrl },
   fileFor: (r: FakeRequest): readonly MediaFile[] => [
     {
       url: `https://files.fake.test/${r.requestId}${r.attemptId.startsWith('cutout:') ? CUTOUT_SUFFIX : ''}.png`,
@@ -123,9 +137,13 @@ export function createMediaRuntime(
   let falVerifier: FalWebhookVerifier;
   let higgsfieldSecret: string | undefined;
   if (fake) {
-    // Par défaut : seulement sous `pnpm dev` (NODE_ENV=development). Les tests (vitest) et la CI gardent le faux piloté à la main.
+    // Par défaut : seulement sous `pnpm dev` (NODE_ENV=development), ou quand le parcours e2e (`next start`) le demande par
+    // PUBEKA_FAKE_MEDIA_AUTO=1. Les tests (vitest) et la CI gardent le faux piloté à la main. Jamais en production : ce bloc n'existe
+    // qu'avec des faux fournisseurs, et la garde plus haut les refuse.
     const pair = fakeMediaProviders({
-      autoComplete: options.devAutoComplete ?? process.env.NODE_ENV === 'development',
+      autoComplete:
+        options.devAutoComplete ??
+        (process.env.NODE_ENV === 'development' || process.env.PUBEKA_FAKE_MEDIA_AUTO === '1'),
     });
     clients.fal = pair.fal;
     clients.higgsfield = pair.higgsfield;

@@ -26,6 +26,8 @@ export interface FakeRequest {
   requestId: string;
   attemptId: string;
   endpoint: string;
+  /** Rang du visuel dans la génération (0 si l'appelant ne le dit pas). */
+  slot: number;
   webhookUrl: string;
   input: Readonly<Record<string, unknown>>;
   state: FakeRequestState;
@@ -66,7 +68,21 @@ export interface FakeMediaProviderOptions {
   autoCompleteAfterS?: number;
   /** Fichiers rendus par l'achèvement automatique (par défaut : une adresse `files.fake.test`). */
   fileFor?: (request: FakeRequest) => readonly MediaFile[];
+  /** Développement seulement : scénario de chaque requête (voir `devScenario`). Il l'emporte sur `autoCompleteAfterS`. */
+  plan?: (endpoint: string, slot: number) => FakePlan | undefined;
+  /**
+   * Développement seulement : au moment prévu, le faux POSTE lui-même son webhook signé (la vraie route le vérifie), car sans
+   * Trigger.dev personne d'autre ne lit le résultat. `url` donne l'adresse JOIGNABLE depuis ce processus (`app.localhost` ne se
+   * résout pas dans Node). Un échec de livraison est ignoré : la lecture du statut (`media.sweep`) rattrape.
+   */
+  deliver?: { url: (webhookUrl: string) => string; fetch?: typeof fetch };
 }
+
+/**
+ * Développement seulement : ce qu'une requête devient et quand (`afterS` : secondes depuis l'envoi, horloge injectée), ou `never`
+ * (reste en file). `undefined` : le comportement habituel.
+ */
+export type FakePlan = { afterS: number; outcome: 'succeeded' | 'failed' | 'nsfw' } | 'never';
 
 export interface SignedWebhook {
   headers: Headers;
@@ -86,6 +102,9 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
   private readonly startDelayS: number | null;
   private readonly autoCompleteAfterS: number | null;
   private readonly fileFor: ((request: FakeRequest) => readonly MediaFile[]) | undefined;
+  private readonly planFor: FakeMediaProviderOptions['plan'];
+  private readonly deliver: FakeMediaProviderOptions['deliver'];
+  private readonly plans = new Map<string, FakePlan>();
   private readonly flavor: FakeFlavor;
   private readonly idempotent: boolean;
   private scripted: ScriptedSubmit | null = null;
@@ -98,6 +117,8 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
     this.startDelayS = options.startDelayS ?? null;
     this.autoCompleteAfterS = options.autoCompleteAfterS ?? null;
     this.fileFor = options.fileFor;
+    this.planFor = options.plan;
+    this.deliver = options.deliver;
     this.flavor = options.flavor ?? 'fal';
     this.idempotent = options.idempotent ?? false;
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -259,6 +280,7 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
       requestId: randomUUID(),
       attemptId: args.attemptId,
       endpoint: args.endpoint,
+      slot: args.slot ?? 0,
       webhookUrl: args.webhookUrl ?? '',
       input: args.input,
       state: 'queued',
@@ -267,7 +289,38 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
       files: [],
     };
     this.requests.push(r);
+    const plan = this.planFor?.(r.endpoint, r.slot);
+    if (plan !== undefined) this.plans.set(r.requestId, plan);
+    this.scheduleDelivery(r, plan);
     return r;
+  }
+
+  private scheduleDelivery(r: FakeRequest, plan: FakePlan | undefined): void {
+    // Un détourage n'a pas d'adresse de webhook : son appelant lit le statut.
+    if (this.deliver === undefined || plan === 'never' || r.webhookUrl === '') return;
+    const afterS = plan?.afterS ?? this.autoCompleteAfterS;
+    if (afterS === null) return;
+    // Un peu après l'échéance : l'horloge lue par `advance` doit l'avoir dépassée.
+    setTimeout(() => void this.postWebhook(r, this.deliver), afterS * 1000 + 50).unref();
+  }
+
+  private async postWebhook(
+    r: FakeRequest,
+    deliver: FakeMediaProviderOptions['deliver'],
+  ): Promise<void> {
+    if (deliver === undefined) return;
+    this.advance(r);
+    if (!FINISHED.includes(r.state)) return;
+    const { headers, rawBody } = this.buildWebhook(r.requestId);
+    try {
+      await (deliver.fetch ?? fetch)(deliver.url(r.webhookUrl), {
+        method: 'POST',
+        headers,
+        body: rawBody,
+      });
+    } catch {
+      // Développement : la livraison est facultative, `media.sweep` lit le statut si elle manque.
+    }
   }
 
   private find(requestId: string): FakeRequest | undefined {
@@ -281,20 +334,38 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
   }
 
   private advance(r: FakeRequest): void {
+    const plan = this.plans.get(r.requestId);
+    if (plan !== undefined) {
+      if (
+        plan !== 'never' &&
+        (r.state === 'queued' || r.state === 'running') &&
+        this.now().getTime() - r.submittedAt.getTime() >= plan.afterS * 1000
+      ) {
+        r.state = plan.outcome;
+        if (plan.outcome === 'succeeded') r.files = this.filesOf(r);
+      }
+      return;
+    }
     if (
       this.autoCompleteAfterS !== null &&
       (r.state === 'queued' || r.state === 'running') &&
       this.now().getTime() - r.submittedAt.getTime() >= this.autoCompleteAfterS * 1000
     ) {
       r.state = 'succeeded';
-      r.files = this.fileFor?.(r) ?? [
-        { url: `https://files.fake.test/${r.requestId}.png`, contentType: 'image/png' },
-      ];
+      r.files = this.filesOf(r);
       return;
     }
     if (r.state !== 'queued' || this.startDelayS === null) return;
     if (this.now().getTime() - r.submittedAt.getTime() >= this.startDelayS * 1000)
       r.state = 'running';
+  }
+
+  private filesOf(r: FakeRequest): readonly MediaFile[] {
+    return (
+      this.fileFor?.(r) ?? [
+        { url: `https://files.fake.test/${r.requestId}.png`, contentType: 'image/png' },
+      ]
+    );
   }
 
   private falBody(r: FakeRequest): string {
