@@ -225,11 +225,19 @@ export async function listCampaignAds(
       }),
   );
   const photos = signed.flatMap(({ photo, url }) =>
-    url === null
+    url === null || photo.sourceId === null
       ? []
       : [{ source_id: photo.sourceId, url, current: photo.sourceId === inputs?.visual?.sourceId }],
   );
-  const photoUrl = photos.find((photo) => photo.current)?.url ?? null;
+  // Un visuel IA choisi est l'image de la pub : son rendu, pas la photo.
+  const chosen = inputs?.visual ?? null;
+  const isAi = chosen !== null && chosen.visualId !== null;
+  const aiUrl =
+    chosen === null || !isAi
+      ? null
+      : ((await ctx.svc.storage.from(chosen.bucket).createSignedUrl(chosen.filePath, PHOTO_TTL_S))
+          .data?.signedUrl ?? null);
+  const photoUrl = isAi ? aiUrl : (photos.find((photo) => photo.current)?.url ?? null);
   return {
     data: ads.map((ad) => ({
       id: ad.id,
