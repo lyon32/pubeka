@@ -289,7 +289,7 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         await svc
           .from('visuals')
           .select(
-            'id, workspace_id, generation_job_id, page_id, slot, kind, spec, layers, render_paths, scene_path, files_deleted_at, files_purge_claimed_at, files_expire_at',
+            'id, workspace_id, generation_job_id, page_id, slot, kind, spec, layers, render_paths, scene_path, files_deleted_at, files_purge_claimed_at, files_expire_at, chosen, used_in_campaign, created_at',
           )
           .eq('workspace_id', workspaceId)
           .eq('id', visualId)
@@ -310,6 +310,9 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         filesDeleted: row.files_deleted_at !== null,
         filesPurgeClaimed: row.files_purge_claimed_at !== null,
         filesExpireAt: row.files_expire_at,
+        chosen: row.chosen,
+        usedInCampaign: row.used_in_campaign,
+        createdAt: row.created_at,
       };
     },
 

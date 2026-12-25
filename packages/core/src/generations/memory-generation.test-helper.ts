@@ -788,6 +788,9 @@ export class MemoryGenerationDb implements GenerationDb {
       filesDeleted: v.deleted,
       filesPurgeClaimed: v.leaseUntil !== null,
       filesExpireAt: v.filesExpireAt,
+      chosen: v.chosen,
+      usedInCampaign: v.usedInCampaign,
+      createdAt: '2026-12-25T10:00:00.000Z',
     });
   }
   /** Même garde que 0027 : version attendue, espace, fichiers présents. Un seul appel à la fois (JavaScript est séquentiel ici). */

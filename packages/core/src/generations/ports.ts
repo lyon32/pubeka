@@ -100,6 +100,9 @@ export interface VisualRecord {
   /** Réservé par le ménage : les modifications répondent `gone`. */
   filesPurgeClaimed: boolean;
   filesExpireAt: string | null;
+  chosen: boolean;
+  usedInCampaign: boolean;
+  createdAt: string;
 }
 
 /** Ce que le Designer reçoit en plus de la demande (S22) : langue de la Page, fiche de l'activité, kit de marque. */
