@@ -8,6 +8,7 @@
     "PUBEKA_FAKE_PROVIDERS",
     "PUBEKA_JOB_DISPATCH"
   ],
+  "globalDependencies": ["api/**", "supabase/**"],
   "tasks": {
     "transit": {
       "dependsOn": ["^transit"]
@@ -62,7 +63,8 @@
         "TOKEN_ENCRYPTION_KEYS",
         "TOKEN_ENCRYPTION_ACTIVE_KEY_ID",
         "MAILPIT_URL",
-        "NEXT_PUBLIC_CAPTCHA_SITE_KEY"
+        "NEXT_PUBLIC_CAPTCHA_SITE_KEY",
+        "E2E_SHARD"
       ]
     },
     "e2e:full": {

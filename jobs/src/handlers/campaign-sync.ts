@@ -38,7 +38,7 @@ export type CampaignSyncStatusPayload = z.infer<typeof campaignSyncStatusPayload
 export const campaignSyncStatsPayloadSchema = z
   .strictObject({ campaignId: z.uuid().optional(), workspaceId: z.uuid().optional() })
   .refine((p) => (p.campaignId === undefined) === (p.workspaceId === undefined), {
-    message: 'campaignId et workspaceId vont ensemble',
+    error: 'campaignId et workspaceId vont ensemble',
   });
 export type CampaignSyncStatsPayload = z.infer<typeof campaignSyncStatsPayloadSchema>;
 

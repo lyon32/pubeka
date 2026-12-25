@@ -154,11 +154,16 @@ function RejectionContent({
   const fix = report?.fix ?? null;
   const fixField = fix === null ? null : asCopyField(fix.field);
   const sent = rejection.fixed;
-  // 202 reçu mais la tâche n'a pas (encore) fait accepter la campagne par Meta : « en cours », jamais « envoyée ». Une campagne en erreur
+  // 202 reçu mais Meta n'a pas (encore) reçu la correction (campagne republiée par la tâche) : « en cours », jamais « envoyée ». Une campagne en erreur
   // l'emporte (la carte d'erreur est affichée en haut et la correction reste proposée).
   const inProgress = !sent && apply.isSuccess && campaignStatus !== 'error';
 
   const editMyself = (): void => {
+    // La publicité refusée se modifie sur place (S18b) ; sinon (test A/B, republication ratée), on repart d'une copie.
+    if (campaignStatus === 'rejected' && !rejection.partial) {
+      router.push(`/campagnes/${campaignId}?onglet=settings`);
+      return;
+    }
     control.mutate(
       { action: 'copy', version: campaignVersion },
       {
@@ -308,7 +313,9 @@ function RejectionContent({
                 <p className="text-error font-semibold">
                   {failure === 'other' ? t('nothing_changed') : t(`error_${failure}`)}
                 </p>
-                {failure === 'other' ? null : (
+                {failure === 'other' ||
+                failure === 'uncertain' ||
+                failure === 'not_resumed' ? null : (
                   <p className="text-meta text-muted">{t('nothing_changed')}</p>
                 )}
               </div>

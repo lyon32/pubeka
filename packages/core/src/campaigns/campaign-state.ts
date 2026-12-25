@@ -31,7 +31,7 @@ export const CAMPAIGN_EVENTS = [
   'refuse', // refusée par la plateforme
   'pause',
   'resume',
-  'modify', // modification d'une campagne en diffusion : nouvelle vérification
+  'modify', // modification d'une campagne en diffusion ou refusée : nouvelle vérification
   'finish', // date de fin ou budget épuisé
   'stop', // paiement refusé, ou supprimée chez la plateforme
   'recover', // paiement corrigé
@@ -51,7 +51,8 @@ export const CAMPAIGN_TRANSITIONS = {
   in_review: { approve: 'active', refuse: 'rejected', pause: 'paused', stop: 'stopped' },
   active: { pause: 'paused', modify: 'in_review', finish: 'ended', stop: 'stopped' },
   paused: { resume: 'active', finish: 'ended', stop: 'stopped' },
-  rejected: { publish: 'publishing', stop: 'stopped' },
+  // `modify` (S18b, migration 0024) : la correction d'un refus modifie la publicité chez Meta, qui relance un examen.
+  rejected: { publish: 'publishing', stop: 'stopped', modify: 'in_review' },
   ended: {},
   stopped: { recover: 'active' },
   // Contrôle S18 (migration 0020) : Meta a reçu la campagne alors que Pubeka l'a marquée en erreur (republication refusée parce que

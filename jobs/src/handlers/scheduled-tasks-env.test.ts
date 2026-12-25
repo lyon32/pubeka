@@ -45,6 +45,19 @@ vi.mock('@pubeka/core', async (importOriginal) => {
       return Promise.resolve({ scanned: 1, rejections: state.rejections });
     },
     explainPendingRejections: done('explain', { explained: 1, failed: 0, skipped: 0 }),
+    sweepStuck: () => {
+      state.used.push('sweep');
+      return Promise.resolve({
+        submit: [],
+        collect: [],
+        design: [],
+        madeAmbiguous: 0,
+        abandoned: 0,
+        collecting: 0,
+        fallbacksOffered: 0,
+      });
+    },
+    purgeExpiredVisuals: done('cleanup', { purged: 0, failed: 0 }),
   };
 });
 
@@ -60,6 +73,11 @@ const META = {
   META_APP_ID: '123456789012345',
   META_APP_SECRET: 'ab'.repeat(16),
 };
+const MEDIA = {
+  ...SUPABASE,
+  NEXT_PUBLIC_APP_ENV: 'production',
+  NEXT_PUBLIC_APP_URL: 'https://app.pubeka.com',
+};
 const EXPLAIN = {
   ...SUPABASE,
   NEXT_PUBLIC_APP_ENV: 'production',
@@ -74,6 +92,8 @@ const MINIMAL: Record<string, { env: Record<string, string>; reaches: string }> 
   'campaign.sync-stats.hourly': { env: META, reaches: 'stats' },
   'campaign.sync-status.poll': { env: META, reaches: 'status' },
   'fx.refresh': { env: SUPABASE, reaches: 'fx' },
+  'media.cleanup': { env: MEDIA, reaches: 'cleanup' },
+  'media.sweep': { env: MEDIA, reaches: 'sweep' },
 };
 const REQUIRED = Object.entries(MINIMAL).flatMap(([id, { env }]) =>
   Object.keys(env).map((name) => ({ id, name })),

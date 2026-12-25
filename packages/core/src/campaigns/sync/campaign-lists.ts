@@ -11,7 +11,7 @@ import {
   type CampaignView,
 } from '../campaign-view';
 import { loadCostContext } from '../cost-context';
-import { loadPublishInputs } from '../publish/load-inputs';
+import { loadPhotos, loadPublishInputs } from '../publish/load-inputs';
 
 // ---- Liste ------------------------------------------------------------------------------------------------------------
 
@@ -185,12 +185,20 @@ export interface CampaignAdView {
   photo_url: string | null;
 }
 
+/** Une photo de l'analyse, proposée pour remplacer l'image de la publicité (S18b). */
+export interface CampaignPhotoView {
+  source_id: string;
+  /** Adresse signée (15 minutes). */
+  url: string;
+  current: boolean;
+}
+
 const PHOTO_TTL_S = 900;
 
 export async function listCampaignAds(
   ctx: MemberCtx,
   campaignId: string,
-): Promise<{ data: CampaignAdView[]; ab_test: boolean }> {
+): Promise<{ data: CampaignAdView[]; photos: CampaignPhotoView[]; ab_test: boolean }> {
   const campaign = await loadCampaignRow(ctx, campaignId);
   const ads = unwrap<
     { id: string; format: string | null; variant: string | null; status: string | null }[]
@@ -202,16 +210,26 @@ export async function listCampaignAds(
       .eq('campaign_id', campaignId)
       .order('id', { ascending: true }),
   );
-  let photoUrl: string | null = null;
-  if (ads.length > 0) {
-    const inputs = await loadPublishInputs(ctx.db, ctx.workspace.id, campaign, ctx.now());
-    if (inputs.visual !== null) {
-      const signed = await ctx.svc.storage
-        .from(inputs.visual.bucket)
-        .createSignedUrl(inputs.visual.filePath, PHOTO_TTL_S);
-      photoUrl = signed.error === null ? signed.data.signedUrl : null;
-    }
-  }
+  const inputs =
+    ads.length === 0
+      ? null
+      : await loadPublishInputs(ctx.db, ctx.workspace.id, campaign, ctx.now());
+  const signed = await Promise.all(
+    (inputs === null ? [] : await loadPhotos(ctx.db, ctx.workspace.id, inputs.sourceIds))
+      .filter((photo) => photo.expiresAt === null || photo.expiresAt > ctx.now())
+      .map(async (photo) => {
+        const url = await ctx.svc.storage
+          .from(photo.bucket)
+          .createSignedUrl(photo.filePath, PHOTO_TTL_S);
+        return { photo, url: url.error === null ? url.data.signedUrl : null };
+      }),
+  );
+  const photos = signed.flatMap(({ photo, url }) =>
+    url === null
+      ? []
+      : [{ source_id: photo.sourceId, url, current: photo.sourceId === inputs?.visual?.sourceId }],
+  );
+  const photoUrl = photos.find((photo) => photo.current)?.url ?? null;
   return {
     data: ads.map((ad) => ({
       id: ad.id,
@@ -220,6 +238,7 @@ export async function listCampaignAds(
       status: ad.status,
       photo_url: photoUrl,
     })),
+    photos,
     ab_test: campaign.ab_test,
   };
 }

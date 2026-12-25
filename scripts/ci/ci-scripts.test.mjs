@@ -1,6 +1,6 @@
 // Tests des scripts de CI (lancés par `pnpm test:routes-coverage` avec `node --test`).
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -100,4 +100,28 @@ test('ci:env : clés de la pile locale et secrets tirés au hasard', () => {
   assert.equal(buildTestEnv(null, { NEXT_PUBLIC_APP_URL: 'x' }).NEXT_PUBLIC_APP_URL, undefined);
   assert.equal(randomAlphanumeric(5).length, 5);
   assert.throws(() => buildTestEnv({ API_URL: 'x' }, {}), /PUBLISHABLE_KEY absent/);
+});
+
+test('chaque tâche qui démarre Supabase réserve d’abord tous ses ports (panne du port 54324)', () => {
+  const root = join(import.meta.dirname, '../..');
+  const config = readFileSync(join(root, 'supabase/config.toml'), 'utf8');
+  // Même les ports en commentaire : ils peuvent être activés. 32768 = début de la plage de sortie de Linux.
+  const ports = [...config.matchAll(/^(?:# )?\w*port = (\d+)/gm)]
+    .map((m) => Number(m[1]))
+    .filter((port) => port >= 32768);
+  assert.ok(ports.includes(54324));
+
+  const dir = join(root, '.github/workflows');
+  const jobs = readdirSync(dir)
+    .flatMap((file) => readFileSync(join(dir, file), 'utf8').split(/^(?= {2}[\w-]+:$)/m))
+    .filter((job) => /run: supabase start/.test(job));
+  assert.ok(jobs.length >= 3);
+  for (const job of jobs) {
+    const firstRun = job.match(/^ +(?:- )?(?:run|uses): (.*)$/m)?.[1] ?? '';
+    const range = firstRun.match(/^sudo sysctl -w net\.ipv4\.ip_local_reserved_ports=(\d+)-(\d+)$/);
+    assert.ok(range, `première étape attendue : réservation des ports, lue : ${firstRun}`);
+    for (const port of ports) {
+      assert.ok(port >= Number(range[1]) && port <= Number(range[2]), `port ${port} non réservé`);
+    }
+  }
 });

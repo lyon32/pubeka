@@ -80,6 +80,8 @@ jobs:
           fi
 
       - uses: ./.github/actions/setup
+      # Une faille a pu être publiée depuis la CI de ce commit : contrôle refait avant de toucher à la production.
+      - uses: ./.github/actions/security-scan
       - uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
         with:
           version: 2.118.0

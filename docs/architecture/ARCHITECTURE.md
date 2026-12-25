@@ -146,7 +146,7 @@ getStatus() · fetchStats(range) · fetchRejection()
 - **Statuts :** webhooks Meta + vérification planifiée ; affichés tels quels (« En vérification chez Meta », « En diffusion », « Refusée », « Arrêtée »).
 - **Statistiques :** copiées dans notre base **toutes les heures** + bouton « Actualiser maintenant » ; l'écran se met à jour seul (Supabase Realtime) (Q34).
 - **Version de l'API Meta :** vérification planifiée ; **alerte e-mail** avant l'arrêt d'une version utilisée (Q58).
-- **Refus :** déclenche l'agent Modérateur (explication + correction prête), republication sans consommer de quota.
+- **Refus :** déclenche l'agent Modérateur (explication + correction prête), correction de la même publicité sans consommer de quota.
 
 ---
 
@@ -196,9 +196,9 @@ VisualSpec (Designer) ──►│──► génération de la scène (modèle c
                          ▼
         rendu final 4:5 (+ 9:16, 1:1, 1.91:1 à la demande)
 ```
-- **Rendu des calques :** côté serveur, mise en page en SVG/HTML convertie en image (moteur à choisir : Satori + resvg ou sharp) avec la police Sora ; **jamais de texte dessiné par l'IA**.
+- **Rendu des calques :** côté serveur, mise en page en SVG/HTML convertie en image (**Satori + sharp**, décision D-3) avec la police Sora embarquée ; **jamais de texte dessiné par l'IA**.
 - **Changer un texte, un numéro, un logo** = nouveau rendu des calques, sans IA, instantané, 0 crédit.
-- **Autre format :** nouvelle mise en page ; si la scène manque de place → extension par IA (C4 : Luma Photon Flash Reframe chez fal, 🧪), incluse sans crédit.
+- **Autre format :** nouveau rendu, sans crédit : la scène est recadrée par le code et le produit, détouré à part, est reposé dans la zone du nouveau format. L'extension par IA (C4) n'est **pas branchée** (modèle non testé, 🧪) : à brancher seulement si la qualité d'un recadrage est jugée insuffisante, après un essai réel.
 - **Zones de texte** fixées par le code selon `layout_id` (pas par l'IA), avec zones de sécurité Stories (9:16).
 
 ### 8.3 Capacités et routage
@@ -222,6 +222,14 @@ VisualSpec (Designer) ──►│──► génération de la scène (modèle c
 | `agents` | selon la passerelle IA | — |
 | `meta-publish` | 5 (à mesurer ; limites de débit de Meta par compte publicitaire) | Meta (S16 : `campaign.publish`) |
 | `meta-sync` | 3 (lectures seulement ; séparée des publications) | Meta (S17 : `campaign.sync-status`, `campaign.sync-stats`) |
+| `agents` (`media.design`, S22) | celle de `agents` ; UN seul essai | Le Designer (texte) et le détourage, **avant** tout envoi de scène |
+| `media-collect` | 5 (copie des résultats dans notre stockage) | S21 : `media.collect` (3 essais espacés de 30 s à 2 min) |
+| `media-sweep` | 1 (jamais deux passes en même temps) | S21 : `media.sweep` (toutes les 2 min), `media.cleanup` (toutes les heures) |
+
+`media.design` (S22) précède `media.submit` pour une génération de visuel (C1, C2) : (a) relit le design, s'il existe elle passe à (f) ; (b) interrupteur et budget ; (c) le Designer ; (d) le détourage de la photo (coût compté dès l'envoi accepté, **jamais renvoyé** : résultat incertain = `uncertain`, génération abandonnée, crédits rendus) ; (e) écriture unique du design ; (f) mise en file des `media.submit`. Un `media.submit` d'une génération à design sans design est ignoré. La scène est générée **sans** la photo du produit ; `media.collect` pose le produit et les calques (sharp, satori : hors du paquet, `jobs/trigger.config.ts` et `next.config.ts`). Autre format = recadrage de la scène par le code (C4 non branché).
+
+`media.submit` part sur la file du fournisseur (`media-fal` ou `media-higgsfield`, choisie au lancement), `maxAttempts` 1. Limite de tâches planifiées de l'offre gratuite de Trigger.dev : 10 ([tarifs](https://trigger.dev/pricing)) ; il y en a 8 déclarées (`media.design` n'est pas planifiée) (fx.refresh, campaign.reconcile, campaign.lock-pause, campaign.sync-status, campaign.sync-stats, campaign.explain-rejections, media.sweep, media.cleanup).
+Interrupteur (S21) : tant que `PUBEKA_MEDIA_GENERATE` n'est pas `enabled`, aucune génération réelle ne part (ENV_SETUP).
 Interrupteur de sécurité (S16) : tant que `PUBEKA_META_PUBLISH` n'est pas `enabled`, `campaign.publish` refuse quand Meta est réel (SECURITY_NOTES, « Interrupteur de la publication réelle »).
 
 
@@ -438,7 +446,7 @@ Fonctions (Q17, Q27) :
 |---|---|---|
 | 1 | Modèles texte définitifs par agent | Banc de test (Higgsfield, fal et BytePlus pour les médias ; passerelle pour le texte) |
 | 2 | ✅ Outil de passerelle IA texte : **OpenRouter** (15/10/2026) | Décision D-2, ROADMAP §5. Reste ouverte : la **confidentialité des modèles gratuits** (§16) |
-| 3 | Moteur de rendu des calques | Essai Satori + resvg contre sharp sur 3 mises en page |
+| 3 | ✅ Moteur de rendu des calques : **Satori** (texte en tracés) **+ sharp** (image finale) (25/12/2026) | Décision D-3. Essai sur 3 mises en page : `sharp` seul remplace Sora sans erreur par une police du poste ; `resvg` donne le même rendu que `sharp`, plus lentement et avec un binaire de plus ([mesures](../suivi/S22.md)) |
 | 4 | Modèles médias visibles et crédits exacts | Tests un par un (C2, C1, C3, C4, puis vidéo) |
 | 5 | Plafond quotidien de générations | Après mesure des coûts réels |
 | 6 | Crédits Seedance si BytePlus est branché | Test vidéo BytePlus |

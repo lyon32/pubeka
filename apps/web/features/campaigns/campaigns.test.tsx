@@ -747,7 +747,7 @@ describe('Page de campagne — Pubs, Réglages, Historique', () => {
     expect(await screen.findByText('Baskets à prix doux')).toBeTruthy();
     expect(screen.getByText(/2\s?400\s?FCFA par jour/)).toBeTruthy();
     expect(screen.getByText(/Douala \(17 km\)/)).toBeTruthy();
-    expect(screen.getByText(/duplique-la/)).toBeTruthy();
+    expect(screen.getByText(/duplique la campagne/)).toBeTruthy();
   });
 
   it('Historique : événements du plus récent au plus ancien, un statut inconnu garde un libellé neutre', async () => {
@@ -760,6 +760,176 @@ describe('Page de campagne — Pubs, Réglages, Historique', () => {
       'Changement d’état',
     ]);
     expect(screen.getByText('Statut chez Meta : ACTIVE')).toBeTruthy();
+  });
+});
+
+describe('Réglages modifiables : la publicité est modifiée sans être recréée (S18b)', () => {
+  const photos = [
+    { source_id: 'f1', url: 'https://storage.test/1.jpg', current: true },
+    { source_id: 'f2', url: 'https://storage.test/2.jpg', current: false },
+  ];
+  const routes = (post: Handler, extra: Record<string, Handler | Handler[]> = {}) =>
+    ROUTES({ 'GET /c/ads': json({ ...ads, photos }), 'POST /c/update': post, ...extra });
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Modifier' }));
+    await screen.findByRole('form', { name: 'Modifier la publicité' });
+  };
+  const type = (label: string, value: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  };
+  const save = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  };
+  const sent = (calls: Call[]) => calls.filter((c) => c.path === '/c/update').map((c) => c.body);
+
+  it('un nom seul part tout de suite ; « Enregistrer » est inactif tant que rien ne change', async () => {
+    const calls = stubApi(routes(json(campaign({ name: 'Rentrée', version: 5 }))));
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    expect(isDisabled(screen.getByRole('button', { name: 'Enregistrer' }))).toBe(true);
+    type('Nom de la campagne', 'Rentrée');
+    save();
+    expect(await screen.findByText('Modifications enregistrées chez Meta')).toBeTruthy();
+    expect(sent(calls)).toEqual([{ version: 4, name: 'Rentrée' }]);
+  });
+
+  it('budget relevé et texte : une fenêtre dit la dépense ET le nouvel examen ; annuler n’envoie rien', async () => {
+    const calls = stubApi(routes(json(campaign({ status: 'in_review' }))));
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    type('Budget par jour', '6');
+    type('Titre', 'Nouveau titre');
+    save();
+    let dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/2\s?400\s?FCFA avant, 3\s?600\s?FCFA après/)).toBeTruthy();
+    expect(dialog.getByText(/Meta vérifie de nouveau ta pub/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Annuler' }));
+    expect(sent(calls)).toHaveLength(0);
+    save();
+    dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Envoyer à Meta' }));
+    await screen.findByText('Modifications enregistrées chez Meta');
+    expect(sent(calls)).toEqual([
+      {
+        version: 4,
+        daily_budget_usd_cents: 600,
+        copy: { headline: 'Nouveau titre' },
+        confirm_spend: true,
+        confirm_review: true,
+      },
+    ]);
+  });
+
+  it('photo : une autre photo de la campagne se choisit, avec confirmation du nouvel examen', async () => {
+    const calls = stubApi(routes(json(campaign({ status: 'in_review' }))));
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    fireEvent.click(screen.getByRole('radio', { name: /Photo 2/ }));
+    save();
+    fireEvent.click(await screen.findByRole('button', { name: 'Envoyer à Meta' }));
+    await screen.findByText('Modifications enregistrées chez Meta');
+    expect(sent(calls)).toEqual([{ version: 4, visual_source_id: 'f2', confirm_review: true }]);
+  });
+
+  it('valeurs refusées avant tout envoi : budget trop bas, titre trop long, zone vide', async () => {
+    const calls = stubApi(
+      routes(json({}), {
+        'GET /c': json(
+          campaign({ geo: { countries: [], cities: [{ name: 'Douala', radius_km: 9 }] } }),
+        ),
+      }),
+    );
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    type('Budget par jour', '0,50');
+    type('Titre', 'x'.repeat(41));
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer Douala' }));
+    save();
+    expect(screen.getByText('Le budget minimum est de 1 $ par jour.')).toBeTruthy();
+    expect(screen.getByText('40 caractères au maximum.')).toBeTruthy();
+    expect(screen.getByText('Garde au moins un pays ou une ville.')).toBeTruthy();
+    expect(sent(calls)).toHaveLength(0);
+  });
+
+  it('EC-META-05 : résultat incertain → l’écran ne promet rien, revient aux valeurs enregistrées et ne renvoie rien', async () => {
+    const calls = stubApi(
+      routes(problem('meta_error', 502, { applied: ['name'], uncertain: true })),
+    );
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    type('Nom de la campagne', 'N');
+    type('Budget par jour', '3');
+    save();
+    expect(
+      await screen.findByText(/Nous ne savons pas si la dernière demande est passée/),
+    ).toBeTruthy();
+    expect(screen.getByText('Déjà appliqué chez Meta : nom.')).toBeTruthy();
+    expect(screen.queryByText('Rien n’a changé sur ta campagne.')).toBeNull();
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(sent(calls)).toHaveLength(1);
+  });
+
+  it('refus net de Meta : la saisie est gardée, « rien n’a changé »', async () => {
+    stubApi(
+      routes(
+        problem('meta_error', 502, {
+          title: 'Budget changé trop souvent',
+          message: 'Attends une heure.',
+          applied: [],
+          uncertain: false,
+        }),
+      ),
+    );
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    type('Budget par jour', '3');
+    save();
+    expect(await screen.findByText('Budget changé trop souvent')).toBeTruthy();
+    expect(screen.getByText('Rien n’a changé sur ta campagne.')).toBeTruthy();
+    expect(screen.getByLabelText('Budget par jour')).toHaveProperty('value', '3');
+  });
+
+  it('test A/B : textes et photo ne se modifient pas ici', async () => {
+    stubApi(
+      routes(json({}), {
+        'GET /c/ads': json({
+          data: [ads.data[0], { ...ads.data[0], id: 'a2' }],
+          photos,
+          ab_test: true,
+        }),
+      }),
+    );
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    expect(screen.queryByLabelText('Titre')).toBeNull();
+    expect(screen.getByText(/Cette campagne teste deux pubs/)).toBeTruthy();
+  });
+
+  it('campagne terminée : pas de bouton « Modifier », dupliquer à la place', async () => {
+    stubApi(ROUTES({ 'GET /c': json(campaign({ status: 'ended' })) }));
+    mount(page(), 'fr', '?onglet=settings');
+    expect(await screen.findByText(/duplique-la/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull();
+  });
+
+  it('Historique : dit ce qui a été modifié', async () => {
+    stubApi(
+      ROUTES({
+        'GET /c/events': json({
+          data: [
+            {
+              id: 9,
+              created_at: '2026-10-24T09:00:00Z',
+              status: 'in_review',
+              source: 'user',
+              detail: { event: 'modify', reason: 'budget,copy' },
+            },
+          ],
+        }),
+      }),
+    );
+    mount(page(), 'fr', '?onglet=history');
+    expect(await screen.findByText('Publicité modifiée : budget, textes')).toBeTruthy();
   });
 });
 

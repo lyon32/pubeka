@@ -14,10 +14,10 @@
   "devDependencies": {
     "@pubeka/config": "workspace:*",
     "@types/node": "24.19.0",
-    "eslint": "10.11.0",
+    "eslint": "10.15.0",
     "trigger.dev": "4.9.5",
     "typescript": "6.0.3",
-    "vitest": "5.0.2"
+    "vitest": "5.0.5"
   },
   "dependencies": {
     "@pubeka/contracts": "workspace:*",

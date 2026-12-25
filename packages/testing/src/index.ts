@@ -8,3 +8,16 @@ export * from './factories/users';
 export * from './ids';
 export * from './routes';
 export * from './scenarios';
+// Les faux fournisseurs vivent dans @pubeka/media (activés aussi par PUBEKA_FAKE_PROVIDERS) ; ré-exportés ici pour les tests.
+export {
+  FakeMediaProvider,
+  fakeFalFetch,
+  fakeHiggsfieldFetch,
+  type FakeFlavor,
+  type FakeMediaProviderOptions,
+  type FakeRequest,
+  type FakeRequestState,
+  type MediaProviderControl,
+  type ScriptedSubmit,
+  type SignedWebhook,
+} from '@pubeka/media';

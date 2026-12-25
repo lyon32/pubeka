@@ -85,14 +85,17 @@ Préversions de PR : elles partagent le projet Supabase de développement avec l
 | Tâche | Contenu | Durée visée | Brouillon de PR |
 |---|---|---|---|
 | Monodépôt présent ? | arrête tout si `pnpm-workspace.yaml` manque | < 1 min | lancée |
-| Format, lint, typage, contrat | `format:check`, `lint`, `typecheck`, `openapi:lint`, `i18n:check`, `pnpm audit --prod` (critiques) | 6 min | lancée |
+| Format, lint, typage, contrat | `format:check`, `lint`, `typecheck`, `openapi:lint`, `i18n:check` | 6 min | lancée |
+| Failles et configurations | `pnpm audit` puis Trivy (§3.4), sur toutes les dépendances | 3 min | lancée |
 | Recherche de secrets | gitleaks sur tout l'historique | 1 min | lancée |
 | Migrations jamais modifiées | échoue si une migration existante est modifiée, renommée ou supprimée | < 1 min | lancée |
 | Tests unitaires, contrat et base | Vitest avec seuils de couverture (TESTING §4.1), PGlite, résumé de couverture dans la page de la tâche | 5 min | lancée |
 | Intégration | Supabase local, `test:int`, `test:routes-coverage` | 10 min | **ignorée** |
-| Parcours critiques P1 à P7 | build + démarrage sur le port 5173 + Playwright Chromium, 390 et 1280 px | 15 min | **ignorée** |
+| Parcours critiques P1 à P7 | build + démarrage sur le port 5173 + Playwright Chromium, répartis sur **4 machines** (`E2E_SHARD`), chacune avec sa base | 15 min | **ignorée** |
 | Build | `pnpm build` | 6 min | lancée |
 | **CI terminée** | réussit si aucune tâche n'a échoué ni été annulée | < 1 min | lancée |
+
+**Ports de Supabase réservés** : chaque tâche qui lance `supabase start` commence, avant toute connexion réseau, par `sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329`. Linux choisit les ports de sortie entre 32768 et 60999 ([documentation du noyau](https://docs.kernel.org/networking/ip-sysctl.html)) : une connexion ordinaire pouvait occuper 54324 (et encore environ 60 s après sa fermeture), d'où « address already in use ». Un nouveau port dans `supabase/config.toml` doit rester dans la plage réservée (test dans `scripts/ci/ci-scripts.test.mjs`).
 
 - Les tâches lourdes ne tournent pas sur un **brouillon** de PR ; elles se lancent dès que la PR passe « prête pour relecture ».
 - Une nouvelle poussée sur la même PR **annule** l'exécution en cours (économie de minutes).
@@ -105,10 +108,20 @@ Lance `node bench/run.mjs` avec les **vraies** clés (environnement GitHub `pube
 ### 3.3 `scheduled.yml` — chaque lundi à 06:00 UTC
 
 - Tous les parcours sur **Chromium, Firefox et WebKit** (TESTING §3.4).
-- `pnpm audit` sur toutes les dépendances (seuil « élevé »).
+- **Chaque jour à 05:00 UTC** : failles, secrets et mauvaises configurations (§3.4).
 - **Contrôle des vrais fournisseurs** (TESTING §2.7) avec les clés de test de l'environnement `pubeka-provider-tests`.
 
 Un échec envoie l'e-mail de notification habituel de GitHub. Les trois contrôles peuvent aussi être lancés à la main.
+
+### 3.4 Failles et configurations — bloquant partout
+
+Même contrôle (`.github/actions/security-scan`) à quatre moments : chaque pull request, chaque push sur `main`, chaque jour, et juste avant une mise en production.
+
+- `pnpm audit` : toute faille moyenne, haute ou critique bloque, **outils de développement compris**.
+- [Trivy](https://trivy.dev) 0.77.0 : failles de **toute** gravité, secrets et mauvaises configurations. Binaire officiel, empreinte SHA-256 vérifiée. L'action GitHub de Trivy n'est pas utilisée : ses étiquettes ont été détournées en mars 2026 ([alertes officielles](https://github.com/aquasecurity/trivy/security/advisories)).
+- **Exceptions** : seulement dans `.trivyignore.yaml`, avec une raison et une date de fin (`expired_at`). Passé la date, le contrôle bloque de nouveau.
+- **Règle des 14 jours** appliquée par pnpm (`minimumReleaseAge` dans `pnpm-workspace.yaml`), dépendances indirectes comprises.
+- Un contrôle planifié rouge se traite **avant** toute nouvelle fusion : c'est ce qui a manqué jusqu'au 25/12/2026.
 
 ---
 

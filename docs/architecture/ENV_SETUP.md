@@ -42,6 +42,7 @@ Les exemples montrent **la forme** de la valeur, jamais une vraie valeur.
 | `PUBEKA_JOB_DISPATCH` | `trigger` (normal) ou `inline` : les tâches s'exécutent dans le même processus, pour les tests d'intégration et les parcours (TESTING §6.1). **`inline` refusé en production.** 🔶 | W J | ○ | `trigger` · `inline` |
 | `PUBEKA_FAKE_PROVIDERS` | Remplace les services externes par de fausses implémentations (pas de coût, pas de réseau). **Refusée au démarrage si `NEXT_PUBLIC_APP_ENV=production`.** 🔶 | W J | ○ | `all` · ou liste : `meta,saspay,media,ai,email` |
 | `PUBEKA_META_PUBLISH` | **Interrupteur de sécurité de la publication RÉELLE** chez Meta (S16). Seule la valeur exacte `enabled` l'autorise ; absente, vide ou autre valeur : **désactivée** (par défaut, y compris en production : `env.ts` ne la force pas). Désactivée, `publish`, la tâche `campaign.publish`, `resume` et `relaunch` en mode `recover` (qui créent ou ACTIVENT une campagne, donc dépensent) refusent en `503 provider_unavailable` / `meta.reason: publish_disabled`, sans écriture, sans quota ni appel à Meta ; `pause` (qui arrête la dépense) et la lecture restent permises. **Pas exigée avec la fausse Meta** (`PUBEKA_FAKE_PROVIDERS` contenant `meta`, ou `all` : tests, développement, CI). À régler sur Vercel ET sur Trigger.dev (la tâche lit sa propre copie : absente côté Trigger.dev, la tâche refuse). Ne la mettre à `enabled` que quand on décide de publier pour de vrai. 🔶 | W J | ○ | `enabled` |
+| `PUBEKA_MEDIA_GENERATE` | **Interrupteur de sécurité des générations RÉELLES** (S21) : chaque envoi coûte de l'argent chez fal ou Higgsfield. Seule la valeur exacte `enabled` les autorise ; absente, vide ou autre : **désactivée** (par défaut, y compris en production). Désactivée, `POST /generations` et la bascule refusent en `503 provider_unavailable` / `meta.reason: generation_disabled` (aucun crédit réservé) et `media.submit` n'envoie rien (la génération est abandonnée, crédits rendus). **Pas exigée avec les faux fournisseurs** (`PUBEKA_FAKE_PROVIDERS` contenant `media`, ou `all`). À régler sur Vercel ET sur Trigger.dev. Clé d'un fournisseur absente : ses modèles sont « indisponibles » (`not_configured`), jamais un plantage. 🔶 | W J | ○ | `enabled` |
 
 ### 1.2 Supabase
 
@@ -166,6 +167,7 @@ Depuis S16b, chaque tâche ne valide que le sous-ensemble qu'elle lit (`packages
 | `campaign.reconcile` (toutes les 10 minutes) et `campaign.publish` (quand `PUBEKA_JOB_DISPATCH=trigger`) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `TOKEN_ENCRYPTION_KEYS` (IDENTIQUE à Vercel : sinon les jetons Meta ne se déchiffrent pas), `TOKEN_ENCRYPTION_ACTIVE_KEY_ID`, `META_APP_ID`, `META_APP_SECRET` ; facultatives : `META_LOGIN_CONFIG_ID`, `META_GRAPH_API_VERSION`, `PUBEKA_FAKE_PROVIDERS` (préproduction), `PUBEKA_META_PUBLISH` (voir ci-dessous). |
 | `campaign.lock-pause` (toutes les 10 minutes), `campaign.sync-status` (toutes les 15 minutes) et `campaign.sync-stats` (toutes les heures) | Les mêmes que `campaign.reconcile`, **sauf `PUBEKA_META_PUBLISH`**, qu'elles ne lisent jamais : lire et mettre en pause ne dépense rien. |
 | `campaign.explain-rejections` (toutes les 5 minutes) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `OPENROUTER_API_KEY` ; facultatives : `SUPABASE_URL`, `OPENROUTER_DATA_COLLECTION`, `AGENT_MODELS`, `PUBEKA_FAKE_PROVIDERS` (préproduction). Aucun secret de Meta. |
+| `media.submit`, `media.collect`, `media.sweep` (toutes les 2 minutes), `media.cleanup` (toutes les heures) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_APP_URL` (adresse de rappel des webhooks), `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY` ; facultatives : `SUPABASE_URL`, `FAL_KEY`, `HF_KEY`, `PUBEKA_MEDIA_GENERATE`, `PUBEKA_FAKE_PROVIDERS` (préproduction). **`media.design` (S22)** lit en plus `OPENROUTER_API_KEY`, `OPENROUTER_DATA_COLLECTION` et `AGENT_MODELS` (le Designer, comme `campaign.explain-rejections`) : à recopier sur Trigger.dev ; aucune nouvelle variable. Aucun secret de Meta ni de chiffrement ; les secrets de webhook (`HIGGSFIELD_WEBHOOK_SECRET`) restent sur Vercel (la route vérifie la signature). |
 | `analysis.run` | Inchangée : lit toute l'application (`getEnv()`) ; en préproduction elle s'exécute dans le serveur Vercel (`PUBEKA_JOB_DISPATCH=inline`). |
 
 `META_APP_ID` et `META_APP_SECRET` sont obligatoires avec le vrai Meta (sinon `provider_unavailable`). `PUBEKA_FAKE_PROVIDERS` est refusée en production ; ailleurs, si elle contient `meta` ou `all`, la tâche parle à la FAUSSE Meta et ne met rien en pause chez le vrai.
@@ -400,13 +402,13 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `turbo` | **2.11.4** | Lancement et cache des tâches du monodépôt |
 | `typescript` | **6.0.3** | ⚠️ pas 7.x : `typescript-eslint` exige TypeScript `< 6.1.0` |
 | `@types/node` | **24.19.0** | Suit Node 24, pas la dernière version publiée (26.x) |
-| `eslint` | **10.11.0** | Lint |
-| `typescript-eslint` | **8.70.1** | Règles TypeScript |
+| `eslint` | **10.15.0** | Lint |
+| `typescript-eslint` | **8.75.0** | Règles TypeScript |
 | `eslint-plugin-boundaries` | **7.2.0** | Frontières entre modules (LLD §3) |
 | `prettier` | **3.9.9** | Formatage |
 | `prettier-plugin-tailwindcss` | **0.8.1** | Tri des classes Tailwind |
-| `vitest` | **5.0.2** | Tests |
-| `@vitest/coverage-v8` | **5.0.2** | Couverture (même version que `vitest`) |
+| `vitest` | **5.0.5** | Tests |
+| `@vitest/coverage-v8` | **5.0.5** | Couverture (même version que `vitest`) |
 | `supabase` | **2.118.0** | CLI Supabase (base locale, migrations, types) |
 | `@redocly/cli` | **2.54.3** | Contrôle d'`openapi.yaml` |
 | `vercel` | **68.9.0** | CLI Vercel : construction et déploiement depuis la CI (CI_CD §4-5) |
@@ -461,7 +463,9 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `db` | `@supabase/supabase-js` | **2.117.2** | Accès à la base |
 | `db` | `@electric-sql/pglite` *(dev)* | **0.5.8** | Tests de sécurité de la base |
 | `media` | `@fal-ai/client` | **1.10.1** | Client fal |
-| `media` | moteur de rendu des calques | ❓ | Satori + resvg **ou** sharp (ARCHITECTURE §19, point 3) |
+| `media` | `satori` | **0.64.3** | Rendu des calques : texte en tracés (D-3, ARCHITECTURE §19 point 3) |
+| `media` | `sharp` | **0.35.5** | Rendu des calques : pose du produit, recadrage, image finale (même version que `apps/web`) |
+| `media` | `@fontsource/sora` *(dev)* | **5.3.0** | Source des `.woff` Sora embarqués (licence OFL) |
 | `media` | Higgsfield, BytePlus | — | Appels HTTP avec `fetch`, sans bibliothèque |
 | `agents` | client de la passerelle IA | — | OpenRouter (D-2) : appels HTTP avec `fetch`, sans bibliothèque ; `zod` 4.6.7 |
 | `notifications` | `resend` | **6.30.0** | Envoi des e-mails |

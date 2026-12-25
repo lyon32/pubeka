@@ -6,6 +6,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { useFirstAnswer } from '../../lib/use-first-answer';
 import { useConnections, usePages } from '../meta-connection/api';
 import { useAnalysis } from './api';
 import { BlockedPanel, FailedPanel } from './outcome-panels';
@@ -90,13 +91,8 @@ function SourcesEntry({
   onStarted: (analysisId: string) => void;
 }): ReactNode {
   const common = useTranslations('common');
-  const waiting = [useConnections(workspaceId), usePages(workspaceId)].some(
-    (query) => query.isLoading && query.failureCount === 0,
-  );
-  // Une fois l'étape affichée, elle le reste : une nouvelle lecture en arrière-plan ne la fait jamais disparaître.
-  const [shown, setShown] = useState(false);
-  if (!waiting && !shown) setShown(true);
-  if (waiting && !shown) {
+  const answered = useFirstAnswer([useConnections(workspaceId), usePages(workspaceId)]);
+  if (!answered) {
     return (
       <p role="status" className="text-muted">
         {common('loading')}

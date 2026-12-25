@@ -28,6 +28,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "coverage:summary": "node scripts/noop.mjs",
+    "test:hooks": "node --test .claude/hooks/hooks.test.mjs",
     "bench:test": "node --test bench/bench.test.mjs",
     "bench:replay": "node bench/run.mjs --replay",
     "ci:env": "node scripts/ci/write-test-env.mjs",
@@ -36,7 +37,7 @@
   "devDependencies": {
     "@pubeka/config": "workspace:*",
     "@types/node": "24.19.0",
-    "eslint": "10.11.0",
+    "eslint": "10.15.0",
     "prettier": "3.9.9",
     "prettier-plugin-tailwindcss": "0.8.1",
     "supabase": "2.118.0",

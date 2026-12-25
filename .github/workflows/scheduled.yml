@@ -1,13 +1,13 @@
-# Contrôles planifiés, une fois par semaine (lundi) sur main — TESTING §7.1, CI_CD §3.3.
-# Hebdomadaire et non quotidien : les minutes GitHub Actions d'un dépôt privé sont limitées (CI_CD §10).
-#  - tous les parcours sur Chromium, Firefox et WebKit ;
-#  - failles de toutes les dépendances ;
+# Contrôles planifiés sur main — TESTING §7.1, CI_CD §3.3.
+#  - CHAQUE JOUR : failles, secrets et mauvaises configurations (une faille se publie sans que le code change) ;
+#  - le lundi : tous les parcours sur Chromium, Firefox et WebKit ;
 #  - contrôle des VRAIS fournisseurs avec les clés de test (coûte un peu d'argent, TESTING §2.7).
 name: Contrôles planifiés
 
 on:
   schedule:
     - cron: '0 6 * * 1'    # chaque lundi, 06:00 UTC (07:00 à Douala)
+    - cron: '0 5 * * *'    # chaque jour, 05:00 UTC : failles seulement
   workflow_dispatch:
     inputs:
       providers:
@@ -30,7 +30,7 @@ env:
 jobs:
   e2e-full:
     name: Parcours complets (${{ matrix.browser }}, ${{ matrix.shard }}/2)
-    if: vars.PUBEKA_PIPELINE_ENABLED == 'true'
+    if: vars.PUBEKA_PIPELINE_ENABLED == 'true' && github.event.schedule != '0 5 * * *'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -40,6 +40,11 @@ jobs:
         # Deux moitiés en parallèle : WebKit entier prenait 58 min pour une limite de 60. Aucun parcours n'est retiré.
         shard: [1, 2]
     steps:
+      # Tout premier geste : Linux prend les ports de sortie dans 32768-60999, donc parfois 5432x, et Supabase ne peut plus
+      # y écouter (« address already in use »). Réservés, ils ne sont plus attribués automatiquement
+      # (https://docs.kernel.org/networking/ip-sysctl.html, ip_local_reserved_ports ; CI_CD §3).
+      - name: Réserver les ports de Supabase (54320 à 54329)
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -65,8 +70,8 @@ jobs:
           retention-days: 14
 
   audit:
-    name: Failles des dépendances (toutes)
-    if: vars.PUBEKA_PIPELINE_ENABLED == 'true'
+    name: Failles et configurations (audit, Trivy)
+    if: vars.PUBEKA_PIPELINE_ENABLED == 'true' && github.event.schedule != '0 6 * * 1'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -74,11 +79,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm audit --audit-level high
+      - uses: ./.github/actions/security-scan
 
   providers:
     name: Contrôle des vrais fournisseurs
-    if: vars.PUBEKA_PIPELINE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.providers)
+    if: vars.PUBEKA_PIPELINE_ENABLED == 'true' && (github.event.schedule == '0 6 * * 1' || inputs.providers)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: pubeka-provider-tests

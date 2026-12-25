@@ -20,6 +20,45 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/garde-commandes.mjs"
+            ],
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/garde-fichiers.mjs"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Skill|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/garde-outils.mjs"
+            ],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -30,6 +69,47 @@
             "type": "command",
             "command": "graphify hook-guard compact",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/reprise.mjs"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/verifie-fin.mjs"
+            ],
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/verifie-fin.mjs"
+            ],
+            "timeout": 600
           }
         ]
       }
@@ -44,6 +124,270 @@
     }
   },
   "enabledPlugins": {
-    "context-mode@context-mode": true
-  }
+    "context-mode@context-mode": true,
+    "marketing-skills@marketingskills": false,
+    "ui-ux-pro-max@ui-ux-pro-max-skill": false,
+    "react-native-best-practices@callstack-agent-skills": false,
+    "openseo@openseo": false,
+    "founder@skills-dir": false
+  },
+  "skillOverrides": {
+    "Agentic UX Design - Relationship-Centric Interfaces": "user-invocable-only",
+    "accessibility-compliance": "user-invocable-only",
+    "accesslint-audit": "user-invocable-only",
+    "accesslint-diff": "user-invocable-only",
+    "accesslint-scan": "user-invocable-only",
+    "aceternity-registry": "user-invocable-only",
+    "adaptive-communication": "user-invocable-only",
+    "add-x-tweet": "user-invocable-only",
+    "ai-debt-detector": "user-invocable-only",
+    "ai-search-gaps-to-social-campaign": "user-invocable-only",
+    "android-reverse-engineering": "user-invocable-only",
+    "animation-vocabulary": "user-invocable-only",
+    "api-design-principles": "user-invocable-only",
+    "app-icon": "user-invocable-only",
+    "apple-design": "user-invocable-only",
+    "architecture-decision-records": "user-invocable-only",
+    "audit": "user-invocable-only",
+    "auth-implementation-patterns": "user-invocable-only",
+    "before-you-build": "user-invocable-only",
+    "bencium-aeo": "user-invocable-only",
+    "bencium-code-conventions": "user-invocable-only",
+    "bencium-controlled-ux-designer": "user-invocable-only",
+    "bencium-impact-designer": "user-invocable-only",
+    "bencium-innovative-ux-designer": "user-invocable-only",
+    "bklit-playground": "user-invocable-only",
+    "bklit-ship": "user-invocable-only",
+    "bklit-studio": "user-invocable-only",
+    "bklit-studio-chart-performance": "user-invocable-only",
+    "block-no-verify-hook": "user-invocable-only",
+    "brand-landingpage": "user-invocable-only",
+    "changelog-automation": "user-invocable-only",
+    "client-onboarding-proposal": "user-invocable-only",
+    "code-review-excellence": "user-invocable-only",
+    "composition-patterns": "user-invocable-only",
+    "cwb-app-icon": "user-invocable-only",
+    "cwb-local-build": "user-invocable-only",
+    "cwb-ship": "user-invocable-only",
+    "cwb-theming": "user-invocable-only",
+    "debugging-strategies": "user-invocable-only",
+    "dependency-upgrade": "user-invocable-only",
+    "deploy-to-vercel": "user-invocable-only",
+    "deployment-pipeline-design": "user-invocable-only",
+    "design-audit": "user-invocable-only",
+    "design-system-patterns": "user-invocable-only",
+    "diff": "user-invocable-only",
+    "eas-app-stores": "user-invocable-only",
+    "eas-hosting": "user-invocable-only",
+    "eas-observe": "user-invocable-only",
+    "eas-simulator": "user-invocable-only",
+    "eas-update-insights": "user-invocable-only",
+    "eas-workflows": "user-invocable-only",
+    "embedded-captions": "user-invocable-only",
+    "emil-design-eng": "user-invocable-only",
+    "emilkowalski-motion": "user-invocable-only",
+    "error-handling-patterns": "user-invocable-only",
+    "expo-app-clip": "user-invocable-only",
+    "expo-brownfield": "user-invocable-only",
+    "expo-data-fetching": "user-invocable-only",
+    "expo-dev-client": "user-invocable-only",
+    "expo-dom": "user-invocable-only",
+    "expo-examples": "user-invocable-only",
+    "expo-migrate-module": "user-invocable-only",
+    "expo-module": "user-invocable-only",
+    "expo-native-ui": "user-invocable-only",
+    "expo-project-structure": "user-invocable-only",
+    "expo-router": "user-invocable-only",
+    "expo-tailwind-setup": "user-invocable-only",
+    "expo-ui": "user-invocable-only",
+    "expo-upgrade": "user-invocable-only",
+    "expo-web-to-native": "user-invocable-only",
+    "faceless-explainer": "user-invocable-only",
+    "figma": "user-invocable-only",
+    "figma-code-connect-components": "user-invocable-only",
+    "figma-create-design-system-rules": "user-invocable-only",
+    "figma-create-new-file": "user-invocable-only",
+    "figma-generate-design": "user-invocable-only",
+    "figma-generate-library": "user-invocable-only",
+    "figma-implement-design": "user-invocable-only",
+    "figma-use": "user-invocable-only",
+    "find-animation-opportunities": "user-invocable-only",
+    "find-skills": "user-invocable-only",
+    "fixing-motion-performance": "user-invocable-only",
+    "general-video": "user-invocable-only",
+    "git-advanced-workflows": "user-invocable-only",
+    "github-actions-templates": "user-invocable-only",
+    "gsap-frameworks": "user-invocable-only",
+    "gsap-performance": "user-invocable-only",
+    "gsap-plugins": "user-invocable-only",
+    "gsap-react": "user-invocable-only",
+    "gsap-scrolltrigger": "user-invocable-only",
+    "gsap-timeline": "user-invocable-only",
+    "gsap-utils": "user-invocable-only",
+    "harness-engineering": "user-invocable-only",
+    "higgsfield-brandkit": "user-invocable-only",
+    "higgsfield-faceless-video": "user-invocable-only",
+    "higgsfield-generate": "user-invocable-only",
+    "higgsfield-marketplace-cards": "user-invocable-only",
+    "higgsfield-product-photoshoot": "user-invocable-only",
+    "higgsfield-soul-id": "user-invocable-only",
+    "higgsfield-video-explainer": "user-invocable-only",
+    "higgsfield-websites": "user-invocable-only",
+    "higgsfield-youtube-thumbnail": "user-invocable-only",
+    "human-architect-mindset": "user-invocable-only",
+    "hungarian-humanizer": "user-invocable-only",
+    "hyperframes": "user-invocable-only",
+    "hyperframes-animation": "user-invocable-only",
+    "hyperframes-audio": "user-invocable-only",
+    "hyperframes-cli": "user-invocable-only",
+    "hyperframes-core": "user-invocable-only",
+    "hyperframes-creative": "user-invocable-only",
+    "hyperframes-keyframes": "user-invocable-only",
+    "hyperframes-registry": "user-invocable-only",
+    "hyperframes-studio": "user-invocable-only",
+    "improve-animations": "user-invocable-only",
+    "improve-ui": "user-invocable-only",
+    "insurgent-campaign": "user-invocable-only",
+    "interaction-design": "user-invocable-only",
+    "javascript-testing-patterns": "user-invocable-only",
+    "kokonutui-inspiration": "user-invocable-only",
+    "local-build": "user-invocable-only",
+    "local-gmb-visibility": "user-invocable-only",
+    "media-use": "user-invocable-only",
+    "mobile-app-ui-design": "user-invocable-only",
+    "modern-javascript-patterns": "user-invocable-only",
+    "motion-graphics": "user-invocable-only",
+    "music-to-video": "user-invocable-only",
+    "negentropy-lens": "user-invocable-only",
+    "nextjs-app-router-patterns": "user-invocable-only",
+    "openapi-spec-generation": "user-invocable-only",
+    "pick-ui-library": "user-invocable-only",
+    "postgresql-table-design": "user-invocable-only",
+    "pr-open": "user-invocable-only",
+    "pr-to-video": "user-invocable-only",
+    "product-launch-video": "user-invocable-only",
+    "prototype": "user-invocable-only",
+    "react-best-practices": "user-invocable-only",
+    "react-modernization": "user-invocable-only",
+    "react-native-architecture": "user-invocable-only",
+    "react-native-design": "user-invocable-only",
+    "react-native-skills": "user-invocable-only",
+    "react-state-management": "user-invocable-only",
+    "react-view-transitions": "user-invocable-only",
+    "real-sfx": "user-invocable-only",
+    "relationship-design": "user-invocable-only",
+    "remotion-best-practices": "user-invocable-only",
+    "remotion-to-hyperframes": "user-invocable-only",
+    "renaissance-architecture": "user-invocable-only",
+    "responsive-design": "user-invocable-only",
+    "review-animations": "user-invocable-only",
+    "scan": "user-invocable-only",
+    "seo": "user-invocable-only",
+    "seo-ads": "user-invocable-only",
+    "seo-agency-landing-page": "user-invocable-only",
+    "seo-ahrefs": "user-invocable-only",
+    "seo-ai-search-share-of-voice": "user-invocable-only",
+    "seo-ai-social-report": "user-invocable-only",
+    "seo-api": "user-invocable-only",
+    "seo-audit": "user-invocable-only",
+    "seo-backlink-gap": "user-invocable-only",
+    "seo-backlinks": "user-invocable-only",
+    "seo-backlinks-profile": "user-invocable-only",
+    "seo-bing": "user-invocable-only",
+    "seo-cluster": "user-invocable-only",
+    "seo-competitor-gap-analysis": "user-invocable-only",
+    "seo-competitor-pages": "user-invocable-only",
+    "seo-content": "user-invocable-only",
+    "seo-content-audit": "user-invocable-only",
+    "seo-content-brief": "user-invocable-only",
+    "seo-dataforseo": "user-invocable-only",
+    "seo-drift": "user-invocable-only",
+    "seo-ecommerce": "user-invocable-only",
+    "seo-firecrawl": "user-invocable-only",
+    "seo-flow": "user-invocable-only",
+    "seo-gaps-to-social-campaign": "user-invocable-only",
+    "seo-geo": "user-invocable-only",
+    "seo-google": "user-invocable-only",
+    "seo-hreflang": "user-invocable-only",
+    "seo-image-gen": "user-invocable-only",
+    "seo-images": "user-invocable-only",
+    "seo-keyword-cluster": "user-invocable-only",
+    "seo-keyword-niche": "user-invocable-only",
+    "seo-local": "user-invocable-only",
+    "seo-maps": "user-invocable-only",
+    "seo-page": "user-invocable-only",
+    "seo-plan": "user-invocable-only",
+    "seo-profound": "user-invocable-only",
+    "seo-programmatic": "user-invocable-only",
+    "seo-schema": "user-invocable-only",
+    "seo-seranking": "user-invocable-only",
+    "seo-sitemap": "user-invocable-only",
+    "seo-subdomain": "user-invocable-only",
+    "seo-sxo": "user-invocable-only",
+    "seo-technical-audit": "user-invocable-only",
+    "seo-unlighthouse": "user-invocable-only",
+    "session-guard": "user-invocable-only",
+    "shadcn-ui-inspiration": "user-invocable-only",
+    "ship": "user-invocable-only",
+    "site-audit-to-social-distribution": "user-invocable-only",
+    "slideshow": "user-invocable-only",
+    "sql-optimization-patterns": "user-invocable-only",
+    "tailwind-design-system": "user-invocable-only",
+    "talking-head-recut": "user-invocable-only",
+    "theming": "user-invocable-only",
+    "typescript-advanced-types": "user-invocable-only",
+    "typography": "user-invocable-only",
+    "ui-typography": "user-invocable-only",
+    "unit-tests": "user-invocable-only",
+    "unslop-inspiration": "user-invocable-only",
+    "vanity-engineering-review": "user-invocable-only",
+    "vercel-cli-with-tokens": "user-invocable-only",
+    "vercel-composition-patterns": "user-invocable-only",
+    "vercel-optimize": "user-invocable-only",
+    "vercel-react-best-practices": "user-invocable-only",
+    "vercel-react-native-skills": "user-invocable-only",
+    "vercel-react-view-transitions": "user-invocable-only",
+    "visual-design-foundations": "user-invocable-only",
+    "visual-edit-precision": "user-invocable-only",
+    "wcag-audit-patterns": "user-invocable-only",
+    "web-component-design": "user-invocable-only",
+    "web-design-guidelines": "user-invocable-only",
+    "wiki-llms-text": "user-invocable-only",
+    "wiki-llms-txt": "user-invocable-only"
+  },
+  "deniedMcpServers": [
+    {
+      "serverName": "MCP_DOCKER"
+    },
+    {
+      "serverName": "motionsites"
+    },
+    {
+      "serverName": "scrapegraph"
+    },
+    {
+      "serverName": "serpapi"
+    },
+    {
+      "serverName": "dataforseo"
+    },
+    {
+      "serverName": "openai"
+    },
+    {
+      "serverName": "ga4"
+    },
+    {
+      "serverName": "rea"
+    },
+    {
+      "serverName": "shadcn"
+    },
+    {
+      "serverName": "jina"
+    },
+    {
+      "serverName": "plugin:openseo:openseo"
+    }
+  ]
 }

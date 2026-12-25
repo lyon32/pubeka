@@ -824,6 +824,43 @@ paths:
         '424': { $ref: '#/components/responses/FailedDependency' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /workspaces/{workspaceId}/campaigns/{campaignId}/update:
+    parameters:
+      - { $ref: '#/components/parameters/WorkspaceId' }
+      - { $ref: '#/components/parameters/CampaignId' }
+      - { $ref: '#/components/parameters/IdempotencyKey' }
+    post:
+      tags: [ Campagnes ]
+      operationId: modifyPublishedCampaign
+      summary: Modifier une publicité déjà lancée, sans la recréer
+      description: |
+        Propriétaire ou éditeur, espace modifiable, Page dans la formule, `Idempotency-Key` obligatoire. États permis : `in_review`,
+        `active`, `paused`, `rejected` (sinon `409`, `meta.reason: not_modifiable` ; un brouillon se modifie par `PATCH`). Objectif,
+        destination, Page, compte publicitaire et date de début ne se modifient pas : dupliquer la campagne.
+        Une valeur identique est ignorée ; rien à changer : `400`. Textes, image ou zone : Meta réexamine la publicité, la campagne passe
+        en `in_review` (elle reste `paused` si elle l'était) et exige `confirm_review: true`. Budget relevé ou fin repoussée :
+        `confirm_spend: true`. Sans la confirmation : `400` sur ce champ.
+        Meta est appelé d'abord, une partie à la fois ; chaque partie acceptée est enregistrée aussitôt. En cas d'échec, `meta.applied`
+        liste ce qui est appliqué (`name`, `budget`, `end_date`, `geo`, `copy`, `visual`) et `meta.uncertain` dit si le résultat est
+        inconnu : le statut est relu chez Meta, jamais renvoyé d'office (EC-META-05).
+        409 : version périmée (`stale_version`), autre modification en cours (`modification_in_progress`), textes ou image d'un test A/B
+        (`multiple_ads`), taux de change indisponible (`fx_not_available`). 410 : photo expirée. 503 : publication réelle désactivée.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PublishedCampaignUpdate' } } }
+      responses:
+        '200': { description: Modifiée chez Meta, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/PaymentRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '424': { $ref: '#/components/responses/FailedDependency' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /workspaces/{workspaceId}/campaigns/{campaignId}/relaunch:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -1031,19 +1068,23 @@ paths:
       summary: Appliquer la correction et republier (sans quota)
       description: |
         Propriétaire ou éditeur, espace modifiable, `Idempotency-Key` obligatoire. Remplace le texte refusé par la correction du
-        Modérateur puis republie la MÊME campagne : aucun quota de campagnes n'est décompté (EC-CAMP-07). Comme toute publication, la
-        route ne parle pas à Meta : elle passe la campagne en « publication » et lance la tâche `campaign.publish` ; elle est bloquée
+        Modérateur : aucun quota de campagnes n'est décompté (EC-CAMP-07). La publicité refusée est MODIFIÉE chez Meta (même publicité,
+        campagne en `in_review`, S18b) ; seulement si Meta l'a supprimée ou archivée, la campagne est republiée (`publishing`, tâche
+        `campaign.publish`). En cas d'échec chez Meta, `meta.uncertain` dit si le résultat est inconnu. La route est bloquée
         (503 `provider_unavailable`, `meta.reason = publish_disabled`) tant que la publication réelle n'est pas activée.
         409 : refus déjà corrigé, rapport pas encore prêt (`rejection_not_explained`), produit interdit ou correction non applicable en un
         clic (visuel, page de destination : `fix_not_applicable`), refus partiel d'un test A/B dont l'autre publicité continue
         (`partial_rejection`), campagne qui n'est pas refusée (`invalid_transition`), campagne que Meta ne montre plus refusée (`no_longer_rejected` : le statut est relu chez Meta avant toute écriture ; 502 `meta_error` si la lecture échoue), clé d'idempotence déjà utilisée par une autre publication (`idempotency_key_reused`). Si l'ancienne campagne est encore chez Meta au moment de la tâche, rien n'est créé : la campagne passe en `error` avec `publication_error.reason` = `previous_campaign_still_live`, `previous_campaign_unreadable` ou `previous_campaign_not_removed`, le refus reste ouvert et peut être corrigé de nouveau.
       responses:
-        '202': { description: Republiée, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
+        '202': { description: Corrigée et renvoyée à Meta, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '402': { $ref: '#/components/responses/PaymentRequired' }
+        '424': { $ref: '#/components/responses/FailedDependency' }
+        '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   # ------------------------------------------------------------------ Médias
@@ -1067,14 +1108,18 @@ paths:
       tags: [ Médias ]
       operationId: createGeneration
       summary: Lancer une génération (crédits réservés) — asynchrone
+      description: "Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). 503 provider_unavailable : fournisseur en pause, modèle non actif ou sans la capacité demandée, budget du mois atteint ou aucun secours. Le coût estimé est calculé par la base (jamais fourni par l'appelant) ; au moins un crédit par visuel."
       parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/GenerationRequest' } } }
       responses:
         '202': { description: En file d'attente, content: { application/json: { schema: { $ref: '#/components/schemas/Generation' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '402': { $ref: '#/components/responses/PaymentRequired' }
-        '422': { $ref: '#/components/responses/Unprocessable' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1088,6 +1133,9 @@ paths:
       summary: État (position dans la file, visuels prêts, bascule proposée)
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Generation' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /workspaces/{workspaceId}/generations/{generationId}/cancel:
     parameters:
@@ -1097,8 +1145,12 @@ paths:
       tags: [ Médias ]
       operationId: cancelGeneration
       summary: Annuler (possible tant que le traitement n'a pas commencé ; crédits rendus)
+      description: "Le statut de chaque tentative envoyée est lu chez le fournisseur d'abord. Une tentative commencée, en cours d'envoi ou ambiguë : 409 conflict, aucune annulation n'est envoyée. Génération déjà annulée : 200, rien n'est rendu une seconde fois. Autre espace : 404 not_found. Rôle insuffisant : 403 role_insufficient."
       responses:
         '200': { description: Annulée, content: { application/json: { schema: { $ref: '#/components/schemas/Generation' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /workspaces/{workspaceId}/generations/{generationId}/fallback:
@@ -1110,10 +1162,15 @@ paths:
       tags: [ Médias ]
       operationId: acceptFallback
       summary: Accepter le modèle équivalent proposé (après 60 s d'attente)
+      description: "Une libération de l'ancienne réservation et une réservation au prix du modèle de secours dans une seule transaction : si le solde ne suffit pas, rien n'est rendu (402 insufficient_credits). 409 conflict : un résultat d'origine est déjà arrivé, la génération est terminée, ou la bascule n'a jamais été proposée (fallback_offered faux). Bascule déjà acceptée : 202 avec la génération. 503 provider_unavailable : fournisseur de secours en pause, modèle de secours non actif ou sans la capacité, ou budget du mois atteint. 400 validation_failed : moins d'un crédit par visuel."
       responses:
         '202': { description: Relancée sur le modèle de secours, content: { application/json: { schema: { $ref: '#/components/schemas/Generation' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '402': { $ref: '#/components/responses/PaymentRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /workspaces/{workspaceId}/visuals:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
@@ -1440,12 +1497,17 @@ paths:
       tags: [ Webhooks ]
       operationId: providerWebhook
       summary: Fin de génération (fournisseurs médias) ou événements e-mail (Resend)
-      description: Signature vérifiée selon le fournisseur ; identifiant de requête associé à une seule génération (pas de double facturation).
+      description: "Signature vérifiée sur le corps brut avant toute lecture du JSON ; absente ou fausse : 401 webhook_signature_invalid (Higgsfield non signé : refusé aussi). La tentative est retrouvée par l'identifiant de requête du corps, sinon par le paramètre attempt de l'adresse de rappel ; un identifiant de requête n'est rattaché qu'à une seule génération (pas de double facturation). Le résultat est enregistré puis la copie du fichier est lancée en arrière-plan : la réponse ne dépend jamais du téléchargement. Deux livraisons du même résultat : 200, un seul effet. Tentative inconnue : 404 chez fal (fal réessaie environ une heure) et 503 chez Higgsfield (un 4xx est définitif chez eux, un 5xx est relancé pendant 2 h). byteplus et resend : 404 jusqu'à leur session."
       security: [ { webhookSignature: [] } ]
+      parameters:
+        - { name: attempt, in: query, required: false, schema: { type: string, format: uuid }, description: "Identifiant de la tentative d'envoi, posé dans l'adresse de rappel avant l'envoi au fournisseur." }
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
         '200': { description: Traité (ou déjà traité) }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   # ------------------------------------------------------------------ Administration (aal2 obligatoire ; 404 sinon)
   /admin/users:
@@ -2200,6 +2262,26 @@ components:
         ab_test: { type: boolean }
         version: { type: integer, minimum: 1, description: Version lue ; périmée → 409 conflict avec meta.current_version }
       required: [ version ]
+    PublishedCampaignUpdate:
+      type: object
+      additionalProperties: false
+      required: [ version ]
+      properties:
+        version: { type: integer, minimum: 1, description: Version lue ; périmée → 409 conflict avec meta.current_version }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        daily_budget_usd_cents: { type: integer, minimum: 1, maximum: 1000000, description: "Centimes de dollar. Sous 100 (1 $) : 422 budget_too_low." }
+        end_date: { type: string, format: date }
+        geo: { $ref: '#/components/schemas/CampaignGeo' }
+        copy:
+          type: object
+          additionalProperties: false
+          properties:
+            primary_text: { type: string, maxLength: 125 }
+            headline: { type: string, maxLength: 40 }
+            description: { type: [ string, 'null' ], maxLength: 30 }
+        visual_source_id: { type: string, format: uuid, description: "Une photo de la campagne (`photos` de `listCampaignAds`)." }
+        confirm_spend: { type: boolean }
+        confirm_review: { type: boolean }
     AdCopy:
       type: object
       properties:
@@ -2370,9 +2452,16 @@ components:
         photo_url: { type: [ string, 'null' ], format: uri }
     CampaignAdList:
       type: object
-      required: [ data, ab_test ]
+      required: [ data, photos, ab_test ]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/CampaignAd' } }
+        photos:
+          type: array
+          description: Photos de la campagne encore disponibles, pour changer l'image (S18b). Adresses signées, 15 minutes.
+          items:
+            type: object
+            required: [ source_id, url, current ]
+            properties: { source_id: { type: string, format: uuid }, url: { type: string }, current: { type: boolean } }
         ab_test: { type: boolean }
     WorkspaceOverview:
       type: object
@@ -2503,6 +2592,19 @@ components:
         reference_paths: { type: array, maxItems: 10, items: { type: string, maxLength: 300 } }
         similar_to_visual_id: { type: string, format: uuid }
         answers: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/Answer' } }
+        copy:
+          type: object
+          additionalProperties: false
+          description: Textes du client, posés tels quels par le code sur le visuel (jamais réécrits par l'IA).
+          properties:
+            headline: { type: string, minLength: 1, maxLength: 120 }
+            price: { type: string, minLength: 1, maxLength: 120 }
+            cta_label: { type: string, minLength: 1, maxLength: 120 }
+            contact: { type: string, minLength: 1, maxLength: 120 }
+            promo: { type: string, minLength: 1, maxLength: 120 }
+        visual_brief: { type: string, maxLength: 500 }
+        edit_of_visual_id: { type: string, format: uuid, description: "Modification de la scène d'un visuel existant (capacité c3_edit) : le produit et les calques restent intacts." }
+        instruction: { type: string, maxLength: 500, description: "Consigne de modification de la scène, avec edit_of_visual_id." }
     Generation:
       type: object
       required: [ id, status, model_id, credits_reserved ]
@@ -2512,6 +2614,7 @@ components:
         model_id: { type: string }
         credits_reserved: { type: integer }
         credits_refunded: { type: integer }
+        error_code: { type: [ string, 'null' ], description: "Code neutre quand status = failed ou partial (ex. provider_unavailable) : jamais un texte du fournisseur." }
         queue_position: { type: [ integer, 'null' ] }
         eta_seconds: { type: [ integer, 'null' ] }
         fallback_offer: { type: [ object, 'null' ], properties: { model_id: { type: string }, display_name: { type: string }, credits: { type: integer } } }

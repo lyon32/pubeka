@@ -236,7 +236,8 @@ Obligatoire (`Idempotency-Key`) sur les actions qui **dépensent de l'argent, de
 | `POST …/generations/{id}/fallback` | Deux relances sur le modèle de secours |
 | `POST …/visuals/{id}/edit` | Deux modifications de scène facturées |
 | `POST …/campaigns/{id}/publish` | Deux campagnes créées chez Meta, quota décompté deux fois |
-| `POST …/rejections/{id}/apply-fix` | Deux republications |
+| `POST …/campaigns/{id}/update` | Deux modifications chez Meta (la version lue bloque aussi la seconde) |
+| `POST …/rejections/{id}/apply-fix` | Deux corrections |
 
 Règles :
 
@@ -423,17 +424,18 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | POST | `{ws}/campaigns/{id}/proposals/{version}/choose` | Retenir une proposition (corps `{ version }` : version du brouillon lue ; périmée → 409 `conflict`) |
 | POST 🔑 | `{ws}/campaigns/{id}/publish` | Publier (202) |
 | POST | `{ws}/campaigns/{id}/pause` · `/resume` | Pause, reprise |
+| POST 🔑 | `{ws}/campaigns/{id}/update` | Modifier une publicité lancée sans la recréer (S18b ; corps `{ version, … }`, `confirm_spend` et `confirm_review` ; 409 `not_modifiable`, `stale_version`, `modification_in_progress`, `multiple_ads` ; échec partiel : `meta.applied`, `meta.uncertain`) |
 | POST | `{ws}/campaigns/pause-all` | Met TOUTES les publicités de l'espace en pause chez Meta (✱ : permis en grâce et verrouillé ; propriétaire et éditeur ; `Idempotency-Key`, corps `{}` ; Meta d'abord et confirmé par relecture ; 10 campagnes au plus par requête, `maxDuration` 120 s ; réponse `{ paused, failed[], rate_limited, more }`) — S19b |
 | POST | `{ws}/campaigns/resume-all` | « Reprendre mes pubs » : reprend SEULEMENT les campagnes mises en pause par le verrouillage (`pause_reason: billing_lock`) ; espace actif, `Idempotency-Key`, interrupteur `PUBEKA_META_PUBLISH` (503 `publish_disabled`) ; 10 campagnes au plus par requête ; réponse `{ resumed, failed[], remaining, rate_limited, more }` — S19b |
 | POST | `{ws}/campaigns/{id}/relaunch` | Relancer en nouveau brouillon |
 | GET | `{ws}/campaigns/{id}/stats` | Statistiques (onglet Résultats ; montants en dollars, en monnaie locale avec un taux de moins de 48 h) |
 | POST | `{ws}/campaigns/{id}/stats/refresh` | Actualiser maintenant (202 ; 429 `rate_limited` avec `Retry-After` si moins de 5 minutes) |
 | GET | `{ws}/campaigns/{id}/events` | Historique (onglet Historique) |
-| GET | `{ws}/campaigns/{id}/ads` | Publicités et visuel (onglet Pubs) |
+| GET | `{ws}/campaigns/{id}/ads` | Publicités, visuel et photos disponibles (onglets Pubs et Réglages) |
 | GET | `{ws}/overview` | Tableau de bord et bandeau du haut |
 | GET | `{ws}/campaigns/{id}/rejections` | Refus de la campagne et leur rapport (le plus récent d'abord) |
 | GET | `{ws}/campaigns/{id}/rejections/{rid}` | Rapport du Modérateur |
-| POST 🔑 | `{ws}/campaigns/{id}/rejections/{rid}/apply-fix` | Corriger et republier sans quota (202 ; 409 `rejection_not_explained`, `fix_not_applicable`, `partial_rejection`, `already_fixed`) |
+| POST 🔑 | `{ws}/campaigns/{id}/rejections/{rid}/apply-fix` | Corriger la même publicité sans quota, republiée seulement si elle n'existe plus chez Meta (202 ; 409 `rejection_not_explained`, `fix_not_applicable`, `partial_rejection`, `already_fixed`) |
 
 ### Médias
 

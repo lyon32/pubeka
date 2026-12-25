@@ -1,7 +1,7 @@
 // Tests de l'enveloppe `api()` (LLD §6.1, TESTING §3.2) : ordre des contrôles, réponses
 // d'erreur au format Problem Details, idempotence, limites, flux. Dépendances simulées.
 import { AppError } from '@pubeka/contracts';
-import type { DbClient, ServiceClient } from '@pubeka/db';
+import { createServiceClient, createUserClient } from '@pubeka/db';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApi, MAX_BODY_BYTES, type ApiDeps, type Authentication } from './api';
@@ -13,8 +13,10 @@ const WS = '22222222-2222-4222-8222-222222222222';
 const OTHER_WS = '33333333-3333-4333-8333-333333333333';
 const KEY = '44444444-4444-4444-8444-444444444444';
 const USER = { id: 'u1', email: 'awa@example.com', locale: 'fr' as const, timezone: 'UTC' };
-const db = {} as DbClient;
-const svc = {} as ServiceClient;
+// Vrais clients, clés factices : aucun appel réseau n'est fait dans ce fichier.
+const url = 'http://127.0.0.1:54321';
+const db = createUserClient({ url, publishableKey: 'sb_publishable_factice' });
+const svc = createServiceClient({ url, secretKey: ['sb', 'secret', 'factice'].join('_') });
 
 class MemoryIdempotency implements IdempotencyStore {
   readonly rows = new Map<string, { args: IdempotencyArgs; response?: StoredResponse }>();

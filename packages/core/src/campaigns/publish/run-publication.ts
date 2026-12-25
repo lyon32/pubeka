@@ -19,7 +19,6 @@ import { AppError, type ErrorCode } from '@pubeka/contracts';
 import { publishDisabledError, type MetaPublishGate } from './publish-switch';
 import { check, unwrap, type ServiceClient } from '@pubeka/db';
 import {
-  assertValidCampaign,
   isAmbiguousMetaFailure,
   nameHasReference,
   toAppError,
@@ -31,18 +30,9 @@ import {
 import { createLogger } from '@pubeka/shared';
 import type { ServiceCtx } from '../../context';
 import { pagePlanOf } from '../../meta/plan';
-import {
-  copySchema,
-  geoSchema,
-  readJson,
-  targetingSchema,
-  trackingSchema,
-} from '../campaign-schemas';
-import { loadAccountCurrency } from './account-rate';
-import { buildPublishSpec } from './build-spec';
+import { buildCampaignSpec } from './campaign-spec';
 import { failPublication } from './fail-publication';
 import { loadPublishInputs, type PublishInputs } from './load-inputs';
-import { resolveLocations } from './locations';
 import { assertPageInPlan } from './page-guard';
 import { assertMetaReady } from './publish-campaign';
 import { loadPublishRow } from './publish-row';
@@ -108,77 +98,16 @@ function accountOf(inputs: PublishInputs): string {
   return inputs.adAccount.metaAdAccountId;
 }
 
-async function ownerCountry(svc: ServiceClient, workspaceId: string): Promise<string | null> {
-  const ws = unwrap<{ owner_id: string } | null>(
-    await svc.from('workspaces').select('owner_id').eq('id', workspaceId).maybeSingle(),
-  );
-  if (ws === null) return null;
-  const profile = unwrap<{ country_code: string | null } | null>(
-    await svc.from('profiles').select('country_code').eq('id', ws.owner_id).maybeSingle(),
-  );
-  return profile?.country_code ?? null;
-}
-
-/** Adresse signée de la photo : Meta la télécharge pendant la création (hôte du stockage de Pubeka seulement, anti-SSRF). */
-async function signedPhotoUrl(run: Run): Promise<string> {
-  const visual = run.inputs.visual;
-  if (visual === null) {
-    throw new AppError('validation_failed', {
-      errors: [
-        { field: 'visual', code: 'required', message: 'Ajoute une photo : la pub en a besoin.' },
-      ],
-    });
-  }
-  const signed = await run.svc.storage
-    .from(visual.bucket)
-    .createSignedUrl(visual.filePath, run.deps.mediaUrlTtlSeconds ?? 3600);
-  if (signed.error !== null) {
-    // Fichier supprimé entre la route et la tâche : le même 410 que la route (EC-CAMP-06).
-    throw new AppError('gone', { meta: { reason: 'visual_expired' }, cause: signed.error });
-  }
-  return signed.data.signedUrl;
-}
-
-async function buildSpec(run: Run) {
-  const { row, inputs } = run;
-  if (inputs.page === null || inputs.adAccount === null) throw new AppError('meta_not_connected');
-  const account = await loadAccountCurrency(run.svc, inputs.adAccount.currency, run.ctx.now());
-  const geo = readJson(geoSchema, row.geo, {});
-  const locations = await resolveLocations(
-    run.deps.connector,
-    run.token,
-    geo,
-    await ownerCountry(run.svc, row.workspace_id),
-  );
-  const spec = buildPublishSpec({
-    campaign: {
-      name: row.name,
-      objective: row.objective,
-      destination: row.destination,
-      optimization_goal: row.optimization_goal,
-      geo,
-      targeting: readJson(targetingSchema, row.targeting, {}),
-      daily_budget_usd_cents: row.daily_budget_usd_cents,
-      start_date: row.start_date,
-      end_date: row.end_date,
-      copy: readJson(copySchema, row.copy, {}),
-      tracking: readJson(trackingSchema, row.tracking, null),
-    },
-    ref: row.publish_ref ?? '',
-    page: inputs.page,
-    adAccount: inputs.adAccount,
-    account,
-    website: inputs.business.website,
-    mediaUrl: await signedPhotoUrl(run),
-    locations,
+const buildSpec = (run: Run) =>
+  buildCampaignSpec({
+    svc: run.svc,
+    connector: run.deps.connector,
+    token: run.token,
+    row: run.row,
+    inputs: run.inputs,
+    now: run.ctx.now(),
+    image: { ttlSeconds: run.deps.mediaUrlTtlSeconds ?? 3600 },
   });
-  try {
-    assertValidCampaign(spec);
-  } catch (error) {
-    throw toAppError(error);
-  }
-  return spec;
-}
 
 const refsOf = (
   campaign: Pick<RemoteCampaign, 'campaignId' | 'adsetId' | 'adId' | 'creativeId'>,

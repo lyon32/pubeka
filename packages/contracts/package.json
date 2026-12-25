@@ -17,11 +17,11 @@
     "@pubeka/config": "workspace:*",
     "@redocly/cli": "2.54.3",
     "@types/node": "24.19.0",
-    "@vitest/coverage-v8": "5.0.2",
-    "eslint": "10.11.0",
+    "@vitest/coverage-v8": "5.0.5",
+    "eslint": "10.15.0",
     "openapi-typescript": "7.13.0",
     "typescript": "6.0.3",
-    "vitest": "5.0.2",
+    "vitest": "5.0.5",
     "yaml": "2.9.1"
   },
   "dependencies": {

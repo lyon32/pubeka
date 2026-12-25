@@ -33,7 +33,7 @@ const fakeProviders = z
     (v) =>
       v === 'all' ||
       v.split(',').every((p) => (FAKE_PROVIDERS as readonly string[]).includes(p.trim())),
-    { message: 'all, ou une liste parmi meta,saspay,media,ai,email' },
+    { error: 'all, ou une liste parmi meta,saspay,media,ai,email' },
   );
 
 const jsonObject = z.string().refine(
@@ -45,7 +45,7 @@ const jsonObject = z.string().refine(
       return false;
     }
   },
-  { message: 'objet JSON' },
+  { error: 'objet JSON' },
 );
 
 const encryptionKeys = z.string().refine(
@@ -63,7 +63,7 @@ const encryptionKeys = z.string().refine(
       return false;
     }
   },
-  { message: 'objet JSON { identifiant: clé de 32 octets en base64 }' },
+  { error: 'objet JSON { identifiant: clé de 32 octets en base64 }' },
 );
 
 /** Champs de l'environnement : repris tels quels par les sous-ensembles des tâches de fond (`job-env.ts`). */
@@ -84,6 +84,8 @@ export const ENV_FIELDS = {
   // Interrupteur de la publication RÉELLE chez Meta : seule la valeur exacte `enabled` l'autorise. Non forcé ici, y compris en
   // production : il reste désactivé tant que le chef de projet ne le règle pas (ENV_SETUP §1.1).
   PUBEKA_META_PUBLISH: z.string().optional(),
+  // Interrupteur des générations RÉELLES (chaque envoi coûte chez fal ou Higgsfield) : seule la valeur exacte `enabled` l'autorise.
+  PUBEKA_MEDIA_GENERATE: z.string().optional(),
   // 1.2 Supabase
   NEXT_PUBLIC_SUPABASE_URL: url,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().startsWith('sb_publishable_'),

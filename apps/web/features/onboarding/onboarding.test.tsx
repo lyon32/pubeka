@@ -64,7 +64,7 @@ describe('écran de la première configuration', () => {
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('3');
   });
 
-  it('[Plus tard] seulement aux étapes 4 et 5', () => {
+  it('[Plus tard] seulement aux étapes 4 et 5', async () => {
     renderStep('essai');
     expect(screen.queryByRole('button', { name: 'Plus tard' })).toBeNull();
     cleanup();
@@ -74,9 +74,43 @@ describe('écran de la première configuration', () => {
       vi.fn(() => Promise.resolve(Response.json({ data: [] }))),
     );
     renderStep('meta');
-    fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Plus tard' }));
     expect(router.push).toHaveBeenCalledWith('/bienvenue/marque');
   });
+
+  // Défaut vu sur Firefox (P1) : le panneau chargé en retard poussait [Plus tard] vers le bas pendant le clic, qui était perdu.
+  it.each(['meta', 'marque'] as const)(
+    'étape %s : [Plus tard] n’apparaît qu’avec le panneau placé au-dessus, jamais avant',
+    async (step) => {
+      let answer: (response: Response) => void = () => undefined;
+      const fetchMock = vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      renderStep(step);
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalled();
+      });
+      expect(screen.queryByRole('button', { name: 'Plus tard' })).toBeNull();
+      answer(Response.json({ data: [], quotas: { pages_active: 0, pages_limit: 1 } }));
+      expect(await screen.findByRole('button', { name: 'Plus tard' })).toBeTruthy();
+    },
+  );
+
+  it.each(['meta', 'marque'] as const)(
+    'étape %s : une panne du serveur n’empêche pas de passer l’étape',
+    async (step) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.reject(new TypeError('réseau coupé'))),
+      );
+      renderStep(step);
+      expect(await screen.findByRole('button', { name: 'Plus tard' })).toBeTruthy();
+    },
+  );
 
   it('étape pays : refuse de continuer sans pays, puis enregistre pays, ville et monnaie', async () => {
     let sent: { method?: string | undefined; body: string } | null = null;

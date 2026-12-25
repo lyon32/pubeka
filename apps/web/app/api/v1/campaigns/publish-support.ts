@@ -11,6 +11,7 @@ import { GET as estimateRoute } from '../workspaces/[workspaceId]/campaigns/[cam
 import { POST as pauseRoute } from '../workspaces/[workspaceId]/campaigns/[campaignId]/pause/route';
 import { POST as publishRoute } from '../workspaces/[workspaceId]/campaigns/[campaignId]/publish/route';
 import { POST as relaunchRoute } from '../workspaces/[workspaceId]/campaigns/[campaignId]/relaunch/route';
+import { POST as updateRoute } from '../workspaces/[workspaceId]/campaigns/[campaignId]/update/route';
 import { POST as resumeRoute } from '../workspaces/[workspaceId]/campaigns/[campaignId]/resume/route';
 import {
   campaignParams,
@@ -323,6 +324,25 @@ export const resume = (s: SeededWorkspace, who: Who, campaignId: string) =>
   control(resumeRoute, 'resume', s, who, campaignId);
 export const relaunch = (s: SeededWorkspace, who: Who, campaignId: string, body: unknown) =>
   control(relaunchRoute, 'relaunch', s, who, campaignId, body);
+
+export function update(
+  s: SeededWorkspace,
+  who: Who,
+  campaignId: string,
+  body: unknown,
+  key: string | null = randomUUID(),
+): Promise<Response> {
+  const id = s.workspace.id;
+  return updateRoute(
+    call(
+      'POST',
+      `/workspaces/${id}/campaigns/${campaignId}/update`,
+      { ...who.headers, ...(key === null ? {} : { 'idempotency-key': key }) },
+      body,
+    ),
+    campaignParams(id, campaignId),
+  );
+}
 
 export function estimate(s: SeededWorkspace, who: Who, campaignId: string): Promise<Response> {
   const id = s.workspace.id;

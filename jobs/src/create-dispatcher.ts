@@ -14,6 +14,11 @@ import { campaignPublishHandler } from './handlers/campaign-publish';
 import { campaignReconcileHandler } from './handlers/campaign-reconcile';
 import { campaignSyncStatsHandler, campaignSyncStatusHandler } from './handlers/campaign-sync';
 import { fxRefreshHandler } from './handlers/fx-refresh';
+import { mediaCleanupHandler } from './handlers/media-cleanup';
+import { mediaCollectHandler } from './handlers/media-collect';
+import { mediaDesignHandler } from './handlers/media-design';
+import { mediaSubmitHandler } from './handlers/media-submit';
+import { mediaSweepHandler } from './handlers/media-sweep';
 import { systemPingHandler } from './handlers/system-ping';
 
 /** Gestionnaires disponibles en mode `inline` : un par tâche, la même logique que sous Trigger.dev. */
@@ -27,6 +32,11 @@ export const inlineHandlers = [
   registerHandler(campaignExplainHandler),
   registerHandler(campaignSyncStatusHandler),
   registerHandler(campaignSyncStatsHandler),
+  registerHandler(mediaDesignHandler),
+  registerHandler(mediaSubmitHandler),
+  registerHandler(mediaCollectHandler),
+  registerHandler(mediaSweepHandler),
+  registerHandler(mediaCleanupHandler),
 ];
 
 export type DispatcherEnv = Pick<

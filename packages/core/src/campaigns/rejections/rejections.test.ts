@@ -6,6 +6,7 @@ import { AppError } from '@pubeka/contracts';
 import { FakeMetaConnector, MetaGraphError, type PlatformCampaignRefs } from '@pubeka/platforms';
 import { describe, expect, it } from 'vitest';
 import { NOW, OTHER_W, W } from '../campaigns.test-helper';
+import { publishCampaign } from '../publish/publish-campaign';
 import { applyRejectionFix } from './apply-fix';
 import { explainPendingRejections, explainRejection, type ExplainDeps } from './explain-rejection';
 import { fakeModerateurOutput } from './fake-moderateur';
@@ -592,14 +593,17 @@ async function explainedWorld(options: Parameters<typeof refusedWorld>[0] = {}) 
   return { ...made, id };
 }
 
-describe('apply-fix — republication sans quota (EC-CAMP-07)', () => {
-  it('EC-CAMP-07 : remplace le texte, republie la même campagne et ne touche à aucun quota', async () => {
+describe('apply-fix — correction de la MÊME publicité, sans quota (EC-CAMP-07, S18b)', () => {
+  it('EC-CAMP-07 : remplace le texte de la même publicité chez Meta, sans la recréer ni toucher à un quota', async () => {
     const { s, id } = await explainedWorld();
     const before = rowOf(s.w.db, s.id);
     const quotaBefore = before.quota_state;
+    const { meta_campaign_id: metaCampaign } = before;
+    const adBefore = { ...s.w.db.rows('ads')[0] };
+    const created = s.fake.createAttempts;
     s.w.hooks.events.length = 0;
     const view = await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
-    expect(view.status).toBe('publishing');
+    expect(view.status).toBe('in_review');
     const after = rowOf(s.w.db, s.id);
     expect((after.copy as { primary_text: string }).primary_text).toContain(
       'Découvrez nos produits',
@@ -609,9 +613,16 @@ describe('apply-fix — republication sans quota (EC-CAMP-07)', () => {
     expect(s.w.hooks.count('beforeSpend')).toBe(0);
     expect(s.w.hooks.count('afterAccepted')).toBe(0);
     expect(s.w.hooks.count('release')).toBe(0);
-    // Le refus n'est « corrigé » que quand la TÂCHE a fait accepter la nouvelle campagne par Meta (pas à la route).
-    expect(rejections(s)[0]?.fixed_and_republished).toBe(false);
-    expect(s.w.jobs.jobs.filter((j) => j.taskId === 'campaign.publish')).toHaveLength(2);
+    expect(rejections(s)[0]?.fixed_and_republished).toBe(true);
+    // Même campagne, même publicité, nouvelle création : rien n'est supprimé ni recréé, aucune tâche de publication.
+    expect(after.meta_campaign_id).toBe(metaCampaign);
+    const ad = s.w.db.rows('ads')[0];
+    expect(ad?.meta_ad_id).toBe(adBefore.meta_ad_id);
+    expect(ad?.meta_creative_id).not.toBe(adBefore.meta_creative_id);
+    expect(s.fake.createAttempts).toBe(created);
+    expect(s.fake.campaigns.get(String(metaCampaign))?.deleted).toBe(false);
+    expect(s.w.jobs.jobs.filter((j) => j.taskId === 'campaign.publish')).toHaveLength(1);
+    expect(after.modifying_since).toBeNull();
   });
 
   it('EC-CAMP-07 : même si un point d’accroche de quota refuserait, la republication passe', async () => {
@@ -621,14 +632,14 @@ describe('apply-fix — republication sans quota (EC-CAMP-07)', () => {
     s.w.hooks.events.length = 0;
     s.w.hooks.refuseWith = new AppError('campaign_quota_reached', { meta: { upgrade_to: 'pro' } });
     const view = await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
-    expect(view.status).toBe('publishing');
+    expect(view.status).toBe('in_review');
     expect(s.w.hooks.count('beforeSpend')).toBe(0);
   });
 
   it('la tâche remplace l’ancienne campagne refusée chez Meta par une neuve, sans quota', async () => {
-    const { s, id } = await explainedWorld();
+    const { s } = await explainedWorld();
     const oldCampaign = String(rowOf(s.w.db, s.id).meta_campaign_id);
-    await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
+    await republish(s);
     const createdBefore = s.fake.createAttempts;
     const outcome = await runPublication(
       { requestId: 'req_FIX', svc: s.w.db.asService(), now: () => NOW },
@@ -652,15 +663,14 @@ describe('apply-fix — republication sans quota (EC-CAMP-07)', () => {
     const { s, id } = await explainedWorld();
     await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
     const again = await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
-    expect(again.status).toBe('publishing');
-    expect(s.w.jobs.jobs.filter((j) => j.taskId === 'campaign.publish')).toHaveLength(2);
-    expect(rowOf(s.w.db, s.id).publish_attempt).toBe(2);
+    expect(again.status).toBe('in_review');
+    expect(s.fake.updates).toHaveLength(1);
+    expect(s.w.jobs.jobs.filter((j) => j.taskId === 'campaign.publish')).toHaveLength(1);
   });
 
   it('une autre clé sur un refus déjà corrigé : 409 already_fixed', async () => {
     const { s, id } = await explainedWorld();
     await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
-    expect((await runTask(s)).outcome).toBe('accepted');
     const error = await failure(
       applyRejectionFix(
         s.w.ctx,
@@ -830,6 +840,22 @@ const refsOfOld = (campaignId: string) => ({
   creativeId: null,
 });
 
+/**
+ * Republication COMPLÈTE d'une campagne refusée (nouvelle campagne chez Meta) : le chemin gardé pour une publicité qui n'existe plus chez
+ * Meta. La correction d'un refus, elle, modifie la publicité (S18b) ; les protections de ce chemin restent prouvées ici.
+ */
+const republish = (s: SyncWorld, key = KEY_B) =>
+  publishCampaign(
+    s.w.ctx,
+    s.id,
+    {
+      idempotencyKey: key,
+      acceptLiability: false,
+      copy: { ...(rowOf(s.w.db, s.id).copy as object), primary_text: 'Texte corrigé.' },
+    },
+    s.w.deps,
+  );
+
 async function republishing() {
   const made = await explainedWorld();
   const oldMeta = String(rowOf(made.s.w.db, made.s.id).meta_campaign_id);
@@ -837,13 +863,7 @@ async function republishing() {
     .rows('ads')
     .filter((a) => a.campaign_id === made.s.id)
     .map((a) => ({ ...a }));
-  await applyRejectionFix(
-    made.s.w.ctx,
-    made.s.id,
-    made.id,
-    { idempotencyKey: KEY_B },
-    fixDeps(made.s),
-  );
+  await republish(made.s);
   return { ...made, oldMeta, oldAds };
 }
 
@@ -974,10 +994,10 @@ describe('B1 — la nouvelle campagne n’est créée que si l’ancienne est re
 describe('A1 — une republication après refus ne retient jamais de quota', () => {
   for (const quota of ['none', 'released', 'counted'] as const) {
     it(`quota_state « ${quota} » inchangé, aucun point d’accroche appelé, y compris après la tâche`, async () => {
-      const { s, id } = await explainedWorld();
+      const { s } = await explainedWorld();
       rowOf(s.w.db, s.id).quota_state = quota;
       s.w.hooks.events.length = 0;
-      await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
+      await republish(s);
       expect(rowOf(s.w.db, s.id).quota_state).toBe(quota);
       const calls: string[] = [];
       const outcome = await runTask(s, s.fake, {
@@ -1350,13 +1370,32 @@ describe('N1 — une ancienne campagne SUPPRIMÉE chez Meta ne bloque jamais la 
     expect(error.opts.meta).toMatchObject({ reason: 'no_longer_rejected' });
   });
 
-  it('route et tâche sont alignées : une ancienne campagne en pause chez Meta est acceptée des deux côtés', async () => {
+  it('publicité refusée ET en pause chez Meta : elle est corrigée, puis remise en route une seule fois', async () => {
     const { s, id } = await explainedWorld();
-    const old = String(rowOf(s.w.db, s.id).meta_campaign_id);
-    s.fake.simulateRemoteStatus(refsOfOld(old), { status: 'paused', rawStatus: 'PAUSED' });
+    const old = s.fake.campaigns.get(String(rowOf(s.w.db, s.id).meta_campaign_id));
+    if (old === undefined) throw new Error('campagne absente');
+    old.status = 'paused';
+    const resumed = s.fake.resumeAttempts;
     const view = await applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s));
-    expect(view.status).toBe('publishing');
-    expect((await runTask(s)).outcome).toBe('accepted');
+    expect(view.status).toBe('in_review');
+    expect(s.fake.resumeAttempts).toBe(resumed + 1);
+  });
+
+  it('EC-META-05 : correction refusée ou incertaine chez Meta → la campagne reste refusée, le refus ouvert, un seul envoi', async () => {
+    for (const uncertain of [true, false]) {
+      const { s, id } = await explainedWorld();
+      const copy = JSON.stringify(rowOf(s.w.db, s.id).copy);
+      if (uncertain) s.fake.simulateUpdateTimeout({ applied: false, confirmed: false });
+      else s.fake.simulateUpdateRefusal(new AppError('meta_payment_method_missing'));
+      const error = await failure(
+        applyRejectionFix(s.w.ctx, s.id, id, { idempotencyKey: KEY_B }, fixDeps(s)),
+      );
+      expect(error.opts.meta).toMatchObject({ applied: [], uncertain });
+      expect(s.fake.updates).toHaveLength(1);
+      expect(rowOf(s.w.db, s.id)).toMatchObject({ status: 'rejected', modifying_since: null });
+      expect(JSON.stringify(rowOf(s.w.db, s.id).copy)).toBe(copy);
+      expect(rejections(s)[0]?.fixed_and_republished).toBe(false);
+    }
   });
 });
 

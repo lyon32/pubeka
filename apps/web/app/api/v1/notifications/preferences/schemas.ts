@@ -13,6 +13,6 @@ export const PutPreferencesSchema = z.strictObject({
     )
     .max(NOTIFICATION_TYPES.length)
     .refine((list) => new Set(list.map((p) => p.type)).size === list.length, {
-      message: 'Un type ne peut apparaître qu’une fois.',
+      error: 'Un type ne peut apparaître qu’une fois.',
     }),
 });

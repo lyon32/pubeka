@@ -6,6 +6,8 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import type { Locale } from '@pubeka/i18n';
+import { useFirstAnswer } from '../../lib/use-first-answer';
+import { useBrandKit, useConnections, usePages } from '../meta-connection/api';
 import { BrandKitPanel } from '../meta-connection/brand-kit-form';
 import { ConnectionPanel, useMetaReadiness } from '../meta-connection/connection-panel';
 import type { ConnectNotice } from '../meta-connection/notice';
@@ -231,6 +233,8 @@ function MetaStep({
   const t = useTranslations('onboarding');
   const common = useTranslations('common');
   const ready = useMetaReadiness(workspace.id);
+  // Les boutons arrivent avec le panneau placé au-dessus d'eux : il ne les décale plus pendant un clic.
+  const answered = useFirstAnswer([useConnections(workspace.id)]);
   return (
     <div className="flex flex-col gap-5">
       <ConnectionPanel
@@ -239,19 +243,21 @@ function MetaStep({
         variant="onboarding"
         notice={notice}
       />
-      <div className="flex flex-col gap-3 sm:flex-row-reverse">
-        <Button
-          type="button"
-          disabled={!ready.canContinue}
-          onClick={onNext}
-          className="w-full sm:w-auto"
-        >
-          {ready.hasWarnings ? t('meta.continue_anyway') : common('continue')}
-        </Button>
-        <Button type="button" variant="quiet" onClick={onNext} className="w-full sm:w-auto">
-          {common('later')}
-        </Button>
-      </div>
+      {answered ? (
+        <div className="flex flex-col gap-3 sm:flex-row-reverse">
+          <Button
+            type="button"
+            disabled={!ready.canContinue}
+            onClick={onNext}
+            className="w-full sm:w-auto"
+          >
+            {ready.hasWarnings ? t('meta.continue_anyway') : common('continue')}
+          </Button>
+          <Button type="button" variant="quiet" onClick={onNext} className="w-full sm:w-auto">
+            {common('later')}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -265,17 +271,23 @@ function BrandStep({
   onNext: () => void;
 }): ReactNode {
   const common = useTranslations('common');
+  const pages = usePages(workspace.id);
+  const page = pages.data?.data.find((p) => p.active);
+  // Même règle qu'à l'étape Meta : la Page, puis son kit de marque, s'affichent au-dessus de [Plus tard].
+  const answered = useFirstAnswer([pages, useBrandKit(workspace.id, page?.id ?? null)]);
   return (
     <div className="flex flex-col gap-5">
       <BrandKitPanel workspaceId={workspace.id} role={workspace.role} compact onSaved={onNext} />
-      <Button
-        type="button"
-        variant="quiet"
-        onClick={onNext}
-        className="w-full sm:w-auto sm:self-start"
-      >
-        {common('later')}
-      </Button>
+      {answered ? (
+        <Button
+          type="button"
+          variant="quiet"
+          onClick={onNext}
+          className="w-full sm:w-auto sm:self-start"
+        >
+          {common('later')}
+        </Button>
+      ) : null}
     </div>
   );
 }

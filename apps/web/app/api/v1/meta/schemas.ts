@@ -10,7 +10,7 @@ export const PageUpdateSchema = z
     ad_address: z.enum(['vous', 'tu']).optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
-    message: 'Au moins un champ est attendu',
+    error: 'Au moins un champ est attendu',
   });
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;

@@ -4,7 +4,9 @@ Lu au début de **chaque** session. Court par principe : le détail est dans `do
 
 **Pubeka** est un SaaS qui crée des publicités en ligne en quelques clics grâce à l'IA. Meta Ads aujourd'hui, Google et TikTok « bientôt ». Conçu d'abord pour l'Afrique : paiement Mobile Money par SasPay, francs CFA, français et anglais. Il remplace complètement AdFacile. Domaine : `pubeka.com` (application : `app.pubeka.com`). N'utiliser que ce nom : l'ancien nom de travail est abandonné.
 
-**État du dépôt (10/10/2026)** : la documentation est complète ; le monodépôt n'est **pas encore créé** (session S01). Le code AdFacile (`src/`, `backend/`) est encore présent : c'est une **référence** pour porter le connecteur Meta (S10), à supprimer en S12. Ne pas le modifier, ne pas s'en inspirer pour autre chose.
+**État du dépôt** : [`docs/ROADMAP.md`](docs/ROADMAP.md) §2. Monodépôt en service depuis S01, code AdFacile retiré en S12.
+
+**Comment on travaille** : [`docs/dev-agentique.md`](docs/dev-agentique.md) (boucle, contrôles automatiques, mémoire) et [`docs/equipe-agents.md`](docs/equipe-agents.md) (postes).
 
 ---
 
@@ -12,20 +14,20 @@ Lu au début de **chaque** session. Court par principe : le détail est dans `do
 
 1. La personne te donne une session : « Session SNN ». Lis sa fiche dans [`docs/ROADMAP.md`](docs/ROADMAP.md) §3 : **But**, **Lire**, **Livrables**, **Fait quand**, **Hors périmètre**.
 2. **Aucune session donnée ?** Demande laquelle. Ne choisis pas toi-même, ne commence pas « au plus utile ». **Exception : le mode continu** ([ROADMAP §8](docs/ROADMAP.md#8-mode-continu--enchaîner-les-sessions-jusquà-la-fin)), où le chef de projet prend la session suivante **dans l'ordre strict** (S01, S02, S03…), sans jamais en sauter une.
-3. Avant de coder : les sessions de « Après » sont fusionnées, et les décisions ❓ de la fiche sont prises. Sinon, **arrête-toi** et dis ce qui manque.
+3. Avant de coder : les sessions de « Après » sont fusionnées (⏳ compte comme fusionnée), et les décisions ❓ de la fiche sont prises. Sinon, **arrête-toi** et dis ce qui manque.
 4. Tu ne modifies **que** les chemins du tableau §5 pour ta session (plus ses tests et la documentation qu'elle cite). Ce que tu remarques ailleurs va dans la description de la PR, pas dans le code.
 5. Branche `feat/sNN-<sujet>`, une pull request, la CI au vert. **On ne coche une session ✅ dans ROADMAP §2 que si « CI terminée » est vert et chaque « Fait quand » prouvé** ; chaque coche a son entrée dans [`docs/JOURNAL.md`](docs/JOURNAL.md).
 
 ---
 
-### Preuve réelle en attente (S14, S15) — règle de la personne, 17/10/2026
+### Preuve réelle en attente (S14, S15, S16, S18, S18b) — règle de la personne, 17/10/2026
 
-**S14 et S15 n’ont jamais été testées avec un vrai modèle.** Ne les coche jamais dans `docs/ROADMAP.md` §2 et n’écris jamais « ✅ » pour elles dans `docs/JOURNAL.md` (leurs entrées restent « ⏳ code fusionné, test réel en attente ») tant que l’analyse réelle d’un site (S14) et la proposition réelle (S15) ne sont pas prouvées avec des crédits OpenRouter ; elles se testent **ensemble**. **Avant de lancer toute nouvelle session, demande à la personne si les crédits sont disponibles.** Décisions du même jour : **tous les pays d’Afrique** sont pris en charge, **chacun avec sa monnaie et son taux de change réel du marché** (aucun taux unique codé en dur), **TVA retirée pour le moment** (aucun calcul ni affichage).
+**S14 et S15 n’ont jamais été testées avec un vrai modèle, ni S16, S18 et S18b avec le vrai Meta ou un vrai modèle.** Ne les coche jamais dans `docs/ROADMAP.md` §2 et n’écris jamais « ✅ » pour elles dans `docs/JOURNAL.md` (leurs entrées restent « ⏳ code fusionné, test réel en attente ») tant que l’analyse réelle d’un site (S14) et la proposition réelle (S15) ne sont pas prouvées avec des crédits OpenRouter ; elles se testent **ensemble**. **Elles ne bloquent pas la suite** (décision du 24/12/2026) : on continue la feuille de route, et S14, S15, S16, S18 et S18b restent ⏳ jusqu’à leur preuve réelle, faite ensemble. Décisions du même jour : **tous les pays d’Afrique** sont pris en charge, **chacun avec sa monnaie et son taux de change réel du marché** (aucun taux unique codé en dur), **TVA retirée pour le moment** (aucun calcul ni affichage).
 
 ## 2. Toujours
 
 - **Lire avant d'écrire** : la fiche de session, [CONVENTIONS](docs/architecture/CONVENTIONS.md), [LLD §2-3](docs/architecture/LLD.md), puis chaque document de « Lire ».
-- **Charger la compétence (skill) adaptée avant de coder** (§6). Un écran : `frontend-design` **d'abord**, toujours.
+- **Une compétence seulement si elle est utile** (§6). Un écran : `frontend-design` **d'abord**.
 - **Le contrat d'abord** : nouvelle route → `api/openapi.yaml` puis `pnpm openapi:lint` ; nouvelle table ou fonction SQL → **nouvelle** migration `supabase/migrations/NNNN_sujet.sql` avec sa RLS et ses tests PGlite.
 - **Une route = `api({ … }, handler)` + un cas d'usage de `packages/core`.** Toute la logique métier est dans `core` (LLD §5, §6.1).
 - **Valider chaque entrée** avec un schéma Zod strict ; renvoyer chaque erreur par `AppError(code)` avec un code de la **liste fermée** (API_SPEC §4) ; le format est Problem Details (API_SPEC §3).
@@ -134,51 +136,23 @@ La session est finie quand **tout** ce qui suit est vrai, avec la preuve dans la
 
 ---
 
-## 6. Compétences (skills) à appeler
+## 6. Compétences et outils : liste fermée
 
-**Règle n° 1 : nommer le domaine de la tâche, appeler la compétence, puis seulement coder.** Jamais l'inverse, y compris pour une « petite » modification (un bouton, une marge, une requête) : c'est là qu'on s'écarte des conventions. Une tâche mixte appelle plusieurs compétences. Aucune ligne ne correspond : appeler `find-skills`.
+**Règle n° 1 : le moins possible.** Une compétence ou un outil MCP ne s'utilise que s'il change ce que tu vas faire. Liste unique : `.claude/hooks/outils-autorises.json` ([pourquoi](docs/dev-agentique.md#4-outils--liste-fermée)). Pour Pubeka, la personne autorise cette liste et les 9 agents du dépôt **sans demande préalable** (24/12/2026) ; tout le reste demande son accord.
 
-Deux sources : les compétences **du dépôt** (`.claude/skills/`, disponibles pour tout agent qui clone le projet) et celles **installées sur le poste** de la personne. Si une compétence n'est pas disponible dans ton environnement, suis les documents de `docs/`.
+| Tâche | Compétence |
+|---|---|
+| Écran ou composant | `frontend-design` d'abord, puis au besoin `impeccable`, `baseline-ui`, `fixing-accessibility`, `shadcn` — **sans jamais toucher aux couleurs** (§3) |
+| Base de données | `postgresql`, `database-migration` |
+| Code testé, défaut | `test-driven-development`, `debugging-and-error-recovery` |
+| Bibliothèque ou service externe | `source-driven-development` |
+| Argent, sécurité, migration risquée | `doubt-driven-development` |
+| Parcours | `e2e-testing-patterns` |
+| Prompts des agents du produit | `prompt-engineering-patterns` |
+| Plan, sobriété, textes | `spec-kit-methode`, `ponytail-sobriete`, `writing-guidelines` |
+| Monodépôt, site public | `turborepo`, `gsap-core`, `seo-technical` |
 
-Compétences du dépôt utiles à Pubeka : `turborepo` (monodépôt, S01), `shadcn` (composants shadcn, S08), `test-driven-development`, `debugging-and-error-recovery`, `source-driven-development` (vérifier la documentation d'une bibliothèque avant de l'utiliser), `doubt-driven-development` (décisions à fort enjeu : sécurité, paiement, migration). **Ne pas utiliser** `pr-open`, `unit-tests`, `bklit-*` ni `add-x-tweet` : elles viennent d'un autre projet (bklit-ui) et lancent des outils qui n'existent pas ici.
-
-
-| Quand                                         | Compétence                                                                                                                             |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Fonction floue, plusieurs approches possibles | `superpowers:brainstorming`, puis `superpowers:writing-plans`                                                                           |
-| Exécuter un plan écrit                      | `superpowers:executing-plans`                                                                                                           |
-| Écrire du code testé                        | `superpowers:test-driven-development`, `javascript-testing-patterns`, `e2e-testing-patterns`                                            |
-| Un défaut, un test qui échoue               | `superpowers:systematic-debugging`, `debugging-strategies`                                                                              |
-| Avant de dire « c'est fait »                | `superpowers:verification-before-completion`                                                                                            |
-| Fin de session, pull request                  | `superpowers:finishing-a-development-branch`, `superpowers:requesting-code-review`, `code-review-excellence`      |
-| **Tout écran ou composant**                  | **`frontend-design`** (obligatoire), puis `typography`, `tailwind-design-system`, `design-system-patterns`, `responsive-design`, `interaction-design` — **sans jamais toucher aux couleurs** (§3) |
-| **Retirer le « look IA »** (après `frontend-design`, avant « fini ») | `impeccable`, `emil-design-eng`, `baseline-ui` (du dépôt : pas de dégradés ni de violet, couleurs et jetons existants), puis `improve-ui` (audit en lecture seule) — **ils améliorent le rendu (espacement, hiérarchie, typographie, états, mouvement), jamais les couleurs ni l'identité** (§3) |
-| Composants shadcn                             | `shadcn` (du dépôt)                                                                                                                     |
-| Monodépôt, Turborepo                          | `turborepo` (du dépôt)                                                                                                                  |
-| Accessibilité, mouvement                     | `accessibility-compliance`, puis `accesslint-audit`, `wcag-audit-patterns`, `fixing-accessibility`, `fixing-motion-performance` (du dépôt) |
-| Next.js, React, état                         | `nextjs-app-router-patterns`, `react-best-practices`, `react-state-management`, `composition-patterns`, `typescript-advanced-types`     |
-| Base de données                              | `postgresql`, `database-migration`, `sql-optimization-patterns`                                                                         |
-| API, erreurs, connexion                       | `api-design-principles`, `openapi-spec-generation`, `error-handling-patterns`, `auth-implementation-patterns`                           |
-| Prompts des agents                            | `prompt-engineering-patterns`                                                                                                           |
-| Animations du site public                     | `gsap-core`, `gsap-react`, `gsap-scrolltrigger`, `gsap-performance`, `improve-animations`                                               |
-| Git avancé, historique                        | `git-advanced-workflows`                                                                                                                |
-| Référencement du site public                | `seo-technical`, `seo-schema`, `seo-hreflang`, `seo-sitemap`                                                                            |
-| CI, déploiement                              | `github-actions-templates`, `deployment-pipeline-design`, `deploy-to-vercel`, `vercel-cli-with-tokens`                                  |
-| Mise à jour de dépendances                  | `dependency-upgrade`                                                                                                                    |
-| Textes de l'interface                         | `writing-guidelines`                                                                                                                    |
-| Une décision 🔶 devient définitive          | `architecture-decision-records`                                                                                                         |
-
-
-### Compléments installés : ECC (plugin `affaan-m/ECC`)
-
-Installé par la personne. **Facultatif**, à utiliser **si le besoin se présente**, jamais par défaut. Les règles de ce fichier priment toujours.
-
-- **Utile en relecture** (ils lisent, ils ne remplacent ni le contrôleur ni la CI) : `ecc:security-reviewer` (chiffrement, webhooks, paiement, SSRF), `ecc:database-reviewer` (migrations, RLS), `ecc:silent-failure-hunter` (erreurs avalées), `ecc:typescript-reviewer`, `ecc:react-reviewer`, `ecc:build-error-resolver` (build qui échoue, correctif minimal).
-- **Pas pour écrire du code métier** hors du périmètre de la session (§5), ni pour contourner une règle (§3).
-- **Ne pas lancer** les commandes de workflow qui prennent la main sur le mode continu (`ecc:orch-*`, `ecc:prp-*`, `ecc:multi-*`, `ecc:loop-*`, `ecc:feature-dev`).
-- **`ecc:astra-review` est interdit** : il envoie le code à un service tiers (OpenAI).
-- **Ne pas activer** ses hooks ni modifier `~/.claude/settings.json` sans l'accord de la personne.
-- **Le résultat d'un agent ECC est un avis.** Ce qui touche l'argent, la sécurité ou les données se vérifie dans les documents (ROADMAP §8.2).
+**Interdit** : `ecc:astra-review` (envoie le code à un tiers), les compétences `bklit-*`, `pr-open`, `unit-tests` et `add-x-tweet` (autre projet).
 ---
 
 ## 7. Où trouver quoi

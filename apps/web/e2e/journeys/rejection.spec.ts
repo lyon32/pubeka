@@ -3,61 +3,13 @@
 // Meta et le rapport du Modérateur sont posés en base locale : le serveur de test n'expose aucune commande pour faire refuser une
 // pub par la fausse Meta ; l'enregistrement du refus, l'explication et la republication sont prouvés par les tests d'intégration.
 // Sans défilement horizontal (TR-PLT-01), accessible (axe). Textes d'essai (le produit n'en contient aucun).
-import { expect, test, type Page } from '@playwright/test';
-import { overflowsHorizontally, reachPreview, serviceRest, axeAnalyze } from './support';
-
-async function checkScreen(
-  page: Page,
-  name: string,
-  info: { project: { name: string } },
-  theme: string,
-) {
-  expect(await overflowsHorizontally(page)).toBe(false);
-  await page.screenshot({
-    path: `../../test-results/captures/${name}-valeurs-essai-${info.project.name}-${theme}.png`,
-    fullPage: true,
-  });
-  const results = await axeAnalyze(page);
-  expect(results.violations.map((v) => `${v.id} : ${v.nodes[0]?.target.join(' ') ?? ''}`)).toEqual(
-    [],
-  );
-}
-
-interface PublishedCampaign {
-  id: string;
-  workspaceId: string;
-  adId: string | null;
-  primaryText: string;
-}
-
-/** Publie la campagne par l'assistant (fausse Meta), puis la lit en base pour y poser le refus. */
-async function publishThroughWizard(
-  page: Page,
-  theme: 'light' | 'dark',
-): Promise<PublishedCampaign> {
-  const startedAt = new Date(Date.now() - 5_000).toISOString();
-  await reachPreview(page, theme);
-  await page.getByRole('button', { name: 'Continuer vers la publication' }).click();
-  await page.getByRole('button', { name: 'Publier la campagne' }).click();
-  await page.getByRole('button', { name: 'J’ai compris' }).click();
-  await expect(page.getByText('Ta campagne est envoyée à Meta')).toBeVisible({ timeout: 60_000 });
-  const rows = (await (
-    await serviceRest(
-      `campaigns?status=eq.in_review&created_at=gte.${startedAt}&order=created_at.desc&limit=1&select=id,workspace_id,copy`,
-    )
-  ).json()) as { id: string; workspace_id: string; copy: { primary_text?: string } }[];
-  const campaign = rows[0];
-  if (campaign === undefined) throw new Error('Campagne publiée introuvable en base.');
-  const ads = (await (
-    await serviceRest(`ads?campaign_id=eq.${campaign.id}&select=id&limit=1`)
-  ).json()) as { id: string }[];
-  return {
-    id: campaign.id,
-    workspaceId: campaign.workspace_id,
-    adId: ads[0]?.id ?? null,
-    primaryText: campaign.copy.primary_text ?? '',
-  };
-}
+import { expect, test } from '@playwright/test';
+import {
+  checkScreen,
+  publishThroughWizard,
+  serviceRest,
+  type PublishedCampaign,
+} from './published';
 
 /** Pose le refus de Meta (campagne « refusée ») et le rapport du Modérateur déjà rédigé. */
 async function seedRejection(campaign: PublishedCampaign, report: Record<string, unknown>) {
@@ -118,12 +70,14 @@ test('refus de Meta : bandeau, rapport du Modérateur, confirmation, et refus de
   await expect(page.getByText(suggested)).toBeVisible();
   await checkScreen(page, 'refus-rapport', info, 'light');
 
-  // Appliquer : confirmation d'abord (elle dit que corriger RECRÉE la campagne chez Meta), puis la route relit le statut chez Meta.
+  // Appliquer : confirmation d'abord (elle dit que la pub est modifiée, pas recréée), puis la route relit le statut chez Meta.
   // Ici le refus est posé en base alors que la fausse Meta montre la campagne « en vérification » : c'est exactement le cas d'un appel
   // gagné chez Meta. La correction est donc REFUSÉE (409) et rien ne change, ni chez Meta, ni dans Pubeka. Le chemin de succès
-  // (statut refusé chez Meta → republication sans quota) est prouvé par les tests d'intégration avec la fausse Meta pilotée.
+  // (statut refusé chez Meta → même publicité modifiée, sans quota) est prouvé par les tests d'intégration avec la fausse Meta pilotée.
   await page.getByRole('button', { name: 'Appliquer la correction et republier' }).click();
-  await expect(page.getByRole('dialog').getByText(/recrée ta campagne chez Meta/)).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByText(/Elle n’est pas recréée et garde ses résultats/),
+  ).toBeVisible();
   await checkScreen(page, 'refus-confirmation', info, 'light');
   await page.getByRole('dialog').getByRole('button', { name: 'Republier' }).click();
   await expect(page.getByText(/ne montre plus cette campagne comme refusée/)).toBeVisible({

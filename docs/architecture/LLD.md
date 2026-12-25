@@ -482,8 +482,12 @@ export function shouldOfferFallback(job: { queued_at: Date; started_at: Date | n
 export async function createGeneration(ctx: MemberCtx, input: GenerationRequest): Promise<Generation>;
 export async function cancelGeneration(ctx: MemberCtx, generationId: string): Promise<Generation>;
 export async function acceptFallback(ctx: MemberCtx, generationId: string): Promise<Generation>;
-export async function onProviderResult(svc: ServiceCtx, evt: ProviderResultEvent): Promise<void>;   // appelé par le webhook
-export async function sweepStuckGenerations(svc: ServiceCtx, now: Date): Promise<number>;           // tâche planifiée
+export async function designGeneration(svc: ServiceCtx, deps: VisualDeps, ref: DesignRef): Promise<DesignOutcome>;       // media.design (S22) : Designer + détourage, avant tout envoi
+export async function submitAttempt(svc: ServiceCtx, deps: GenerationDeps, ref: AttemptRef): Promise<SubmitAttemptOutcome>;  // media.submit
+export async function resolveWebhookAttempt(deps, provider, webhook, urlAttemptId): Promise<AttemptRef | null>;             // request_id du corps signé d'abord
+export async function onProviderResult(deps: GenerationDeps, ref: AttemptRef, webhook: WebhookResult): Promise<ProviderResultOutcome>; // enregistre seulement
+export async function collectResult(svc: ServiceCtx, deps: GenerationDeps, ref: AttemptRef): Promise<CollectOutcome>;           // media.collect : copie
+export async function sweepStuck(svc: ServiceCtx, deps: GenerationDeps): Promise<SweepReport>;                               // media.sweep
 
 // Machine d'état (generation-state.ts) — toute autre transition lève.
 const GENERATION_TRANSITIONS = {
@@ -493,7 +497,7 @@ const GENERATION_TRANSITIONS = {
 } as const satisfies Record<JobStatus, readonly JobStatus[]>;
 ```
 
-`onProviderResult`, dans l'ordre : retrouver le job par `provider_requests` (sinon on ignore) → si le job est déjà terminé, ne rien faire → copier le fichier dans le stockage privé → rendre les calques → créer les `visuals` → calculer le statut final → consommer les crédits des visuels réussis et libérer ceux des échecs → notifier. Chaque étape peut être rejouée sans double effet.
+Webhook : signature sur le corps brut → `resolveWebhookAttempt` (le `request_id` du corps signé d'abord, l'adresse `attempt` seulement pour un envoi sans identifiant) → `onProviderResult` **enregistre** le résultat (aucun téléchargement) → `media.collect` est mis en file → réponse. `collectResult`, dans l'ordre : copier les fichiers dans le stockage privé (TR-DON-04) → créer les `visuals` (`finish_attempt`) → statut final (`finalize_generation`) : consommer les crédits des visuels livrés, libérer le reste. Chaque étape peut être rejouée sans double effet. Les calques (S22) se posent après la copie et **avant** `finish_attempt` (`deliverRendered`) : une exception de rendu compte comme un échec de la copie. Modifications (`core/visuals`) : `applyLayerEdit` (texte, couleur, retrait, logo : 0 crédit, 0 appel), `classifyEdit` (Designer en mode edit, texte seulement), `startSceneEdit` (passe par `createGeneration`, c3_edit), `createVisualFormat` (recadrage, gratuit). Chaque écriture est gardée par `spec.rev` (`update_visual_render`) ; rendu écrit sur un chemin propre à la version.
 
 ### 6.8 Cycle d'une campagne — `packages/core/src/campaigns/`
 
@@ -511,20 +515,28 @@ const CAMPAIGN_TRANSITIONS = {
   in_review:  ['active', 'rejected', 'paused', 'stopped'],   // `stopped` : supprimée chez Meta ou paiement refusé pendant la vérification (S17, EC-META-08)
   active:     ['paused', 'ended', 'stopped', 'in_review'],   // une modification peut relancer la vérification
   paused:     ['active', 'ended', 'stopped'],
-  rejected:   ['publishing', 'stopped'],                     // republication après correction
+  rejected:   ['in_review', 'publishing', 'stopped'],        // 0024 : pub refusée modifiée ; `publishing` seulement si elle n'existe plus chez Meta
   error:      ['publishing', 'draft', 'in_review', 'active', 'paused'],   // 0020 : Meta a reçu la campagne malgré l'erreur de republication : son vrai statut remonte
   ended:      [],
   stopped:    ['active'],                                    // `recover` : le client relance après avoir payé chez Meta
 } as const satisfies Record<CampaignStatus, readonly CampaignStatus[]>;
 ```
 
-Table finale : **22 transitions** sur 9 états × 12 événements (108 paires, 86 interdites ; la migration 0020 ajoute `error → in_review | active | paused`, S18 : une republication refusée laisse la campagne en erreur alors qu'elle peut vivre chez Meta, le vrai statut doit remonter et le client doit pouvoir la mettre en pause), répétées dans le déclencheur SQL `private.guard_campaign_status` (migration 0010, remplacée par la migration 0016 qui ajoute `in_review → stopped`, décision de S17 : une pub supprimée chez Meta pendant la vérification passe à `stopped`, historique conservé). Décisions du 16/10/2026 : `stopped → active` existe (événement `recover`), déclenché par la **relance du client** (route `relaunch`, S16) après qu'il a réglé sa facture ou alimenté ses fonds chez Meta ; ce n'est pas une détection automatique, S17 se borne à afficher l'état arrêté et à guider le client. `rejected → publishing` : une campagne refusée repart vers « Publication ».
+Table finale : **23 transitions** sur 9 états × 12 événements (108 paires, 85 interdites ; la migration 0024 ajoute `rejected → in_review`, S18b : la publicité refusée est modifiée et repart en vérification ; la migration 0020 ajoute `error → in_review | active | paused`, S18 : une republication refusée laisse la campagne en erreur alors qu'elle peut vivre chez Meta, le vrai statut doit remonter et le client doit pouvoir la mettre en pause), répétées dans le déclencheur SQL `private.guard_campaign_status` (migration 0010, remplacée par la migration 0016 qui ajoute `in_review → stopped`, décision de S17 : une pub supprimée chez Meta pendant la vérification passe à `stopped`, historique conservé). Décisions du 16/10/2026 : `stopped → active` existe (événement `recover`), déclenché par la **relance du client** (route `relaunch`, S16) après qu'il a réglé sa facture ou alimenté ses fonds chez Meta ; ce n'est pas une détection automatique, S17 se borne à afficher l'état arrêté et à guider le client. `rejected → publishing` : une campagne refusée repart vers « Publication ».
 
 `publishCampaign`, dans l'ordre :
 1. Contrôles : rôle, espace modifiable, Page active dans la formule, connexion Meta valide, responsabilité acceptée (première fois).
 2. **Dans une transaction** : verrou sur la campagne, `draft → publishing`, quota décompté (`usage_counters`). Quota atteint → `AppError('campaign_quota_reached')`, rien n'est modifié.
 3. Tâche `campaign.publish` lancée avec l'identifiant (réponse 202).
-4. La tâche appelle le connecteur Meta. Succès → `in_review`. Échec définitif → `error` et **quota rendu**. Une republication après refus (`applyRejectionFix`) ne décompte pas de quota.
+4. La tâche appelle le connecteur Meta. Succès → `in_review`. Échec définitif → `error` et **quota rendu**. La correction d'un refus (`applyRejectionFix`) ne décompte pas de quota.
+
+`modifyPublishedCampaign` (S18b, `campaigns/modify/`) modifie une publicité lancée SANS la recréer. Modifiables : nom, budget par jour, date de fin, zone, textes, image (une photo de la campagne, `campaigns.visual_source_id`). Figés (dupliquer) : objectif, destination, Page, compte publicitaire, date de début. Dans l'ordre :
+1. Contrôles : rôle, espace modifiable, interrupteur `PUBEKA_META_PUBLISH`, état (`in_review`, `active`, `paused`, `rejected`), Page dans la formule, version lue, valeurs, confirmations `confirm_spend` et `confirm_review` (exigées par le serveur). Toute la modification est préparée avant le premier envoi.
+2. Réservation : `campaigns.modifying_since` est posé par une écriture gardée par la version ; une autre modification reçoit `409`. Abandonnée depuis plus de 5 minutes, elle ne bloque plus.
+3. Meta, une étape à la fois : nom, puis budget, date de fin et zone, puis textes et image (une création publicitaire ne se modifie pas : une nouvelle est rattachée à la même publicité). Chaque étape acceptée est enregistrée aussitôt. Réponse perdue : le connecteur relit Meta, rien n'est renvoyé (EC-META-05) ; l'erreur porte `meta.applied` et `meta.uncertain`.
+4. Textes, image ou zone : `active` ou `rejected` → `in_review` ; `paused` reste en pause. La réservation est toujours levée.
+
+`applyRejectionFix` passe par le même chemin quand la publicité refusée existe encore chez Meta ; supprimée ou archivée, la campagne est republiée par la tâche.
 
 ### 6.9 Abonnement et montants — `packages/billing/src/`
 
@@ -646,7 +658,7 @@ export interface PlatformConnector {
   listPages(token: PlatformToken): Promise<PlatformPage[]>;
   healthCheck(token: PlatformToken, adAccountId: string, pageId: string): Promise<HealthCheckItem[]>;
   createCampaign(token: PlatformToken, spec: PublishSpec): Promise<PlatformCampaignRefs>;
-  updateCampaign(token: PlatformToken, refs: PlatformCampaignRefs, patch: PublishPatch): Promise<void>;
+  updateCampaign(token: PlatformToken, refs: PlatformCampaignRefs, patch: PublishPatch): Promise<PlatformUpdateResult>;   // création rattachée, s'il y en a une nouvelle
   pause(token: PlatformToken, refs: PlatformCampaignRefs): Promise<void>;
   resume(token: PlatformToken, refs: PlatformCampaignRefs): Promise<void>;
   getStatus(token: PlatformToken, refs: PlatformCampaignRefs): Promise<PlatformStatus>;
@@ -660,15 +672,19 @@ export interface PlatformConnector {
 ### 6.15 Rendu des calques — `packages/media/src/layers/render.ts`
 
 ```ts
-export async function renderVisual(args: {
-  scene: Uint8Array;                    // image de scène (+ produit détouré déjà composé)
-  layoutId: LayoutId;                   // bibliothèque fermée, ex. 'hero_bottom_band_v1'
+export function renderVisual(input: {
+  scene: Uint8Array;                    // scène livrée (4:5), SANS le produit
+  cutout: Uint8Array | null;            // produit détouré (PNG avec alpha), posé par renderVisual
+  placement: ProductPlacement | null;   // x, y, scale (part de la zone du produit), shadow
+  layoutId: LayoutId;                   // bibliothèque fermée, ex. 'hero_bottom_band' (sans suffixe de version)
   format: '4:5' | '9:16' | '1:1' | '1.91:1';
-  layers: Layer[];                      // titre, prix, numéro, logo, bouton (du VisualSpec)
-  brand: BrandKit;
-}): Promise<{ png: Uint8Array; overflow: LayerOverflow[] }>;
-// Le texte est TOUJOURS posé ici, jamais par l'IA. `overflow` signale un texte trop long pour sa zone.
-// Moteur ❓ (Satori + resvg ou sharp, ARCHITECTURE §19 point 3) : caché derrière cette signature.
+  layers: Layer[];                      // titre, prix, contact, promo, bouton, logo (du VisualSpec)
+  brand: RenderBrand;                   // couleurs du kit (#RRGGBB) et octets du logo
+}): Promise<{ png: Uint8Array; overflow: LayerOverflow[]; width: number; height: number }>;
+// Le texte est TOUJOURS posé ici, jamais par l'IA. `overflow` signale un texte trop long (`too_long`, jamais sous la
+// taille minimale de la zone) ou un caractère absent de Sora (`missing_glyph`). Le produit n'est jamais redessiné :
+// un seul redimensionnement uniforme du détourage (TR-MED-02). `layoutSpec(id, format)` donne les zones.
+// Moteur : Satori (texte en tracés) + sharp (image finale), ARCHITECTURE §19 point 3 : caché derrière cette signature.
 ```
 
 ### 6.16 Contexte des cas d'usage — `packages/core/src/context.ts`

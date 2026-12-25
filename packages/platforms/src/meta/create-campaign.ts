@@ -135,12 +135,141 @@ function minimumInAccount(account: AccountCurrency): { minAccountMinor?: number 
 }
 
 /** Les médias à téléverser : un seul pour image/vidéo, plusieurs pour le carrousel et le format flexible. */
-function mediaItemsOf(spec: PublishSpec): readonly MediaItem[] {
+export function mediaItemsOf(spec: PublishSpec): readonly MediaItem[] {
   const { mediaType, mediaItems, mediaUrl } = spec.creative;
   if (mediaType === 'carousel' || mediaType === 'flexible') return mediaItems ?? [];
   if (mediaUrl && (mediaType === 'image' || mediaType === 'video'))
     return [{ url: mediaUrl, type: mediaType }];
   return [];
+}
+
+/** Ce que la destination impose à la création publicitaire. Lève avant tout appel si la destination est inutilisable. */
+export interface CreativeContext {
+  objective: string;
+  adAccountId: string;
+  destination: ReturnType<typeof resolveDestination>;
+  identity: ReturnType<typeof instagramIdentity>;
+  callButton: ReturnType<typeof phoneCallToAction> | null;
+}
+
+export function creativeContext(spec: PublishSpec): CreativeContext {
+  const objective = normalizeObjective(spec.objective);
+  // Tout ce qui peut être refusé sans appeler Meta l'est avant le premier appel : mieux vaut le dire
+  // tout de suite que laisser des objets orphelins chez Meta.
+  const destination = resolveDestination({ ...spec, objective }, spec.page);
+  return {
+    objective,
+    adAccountId: spec.adAccountId.startsWith('act_') ? spec.adAccountId : `act_${spec.adAccountId}`,
+    destination,
+    identity: instagramIdentity(destination.destination_type, spec.page),
+    callButton:
+      destination.destination_type === 'PHONE_CALL' ? phoneCallToAction(spec.phoneNumber) : null,
+  };
+}
+
+/**
+ * Le corps de la création publicitaire, le même à la création d'une campagne et à sa modification (S18b).
+ * `inline` : Meta impose de déclarer cette création DANS la publicité (bandeau de messagerie, format flexible).
+ */
+export async function buildCreativePayload(
+  graph: GraphClient,
+  accessToken: string,
+  spec: PublishSpec,
+  context: CreativeContext,
+  uploaded: UploadedMedia[],
+): Promise<{
+  creativePayload: Record<string, unknown>;
+  assetGroups: ReturnType<typeof buildCreativeMedia>['creative_asset_groups_spec'];
+  inline: boolean;
+}> {
+  const { destination, objective, adAccountId } = context;
+  const page = spec.page;
+
+  // Le lien et le bouton viennent de la destination résolue : c'est ce qui garantit qu'une création de
+  // messagerie ne se retrouve pas dans un ensemble de publicités de messagerie avec un bouton de site web.
+  const creativeLink = destination.isMessaging
+    ? destination.link
+    : (spec.creative.link ?? spec.websiteUrl);
+  const callToAction: CallToAction | undefined = destination.isMessaging
+    ? destination.call_to_action
+    : (context.callButton ?? {
+        type: spec.creative.callToAction ?? 'LEARN_MORE',
+        value: { link: creativeLink },
+      });
+
+  const media = buildCreativeMedia({
+    mediaType: spec.creative.mediaType,
+    uploaded,
+    items: mediaItemsOf(spec),
+    pageId: page.id,
+    identity: context.identity,
+    message: spec.creative.message ?? '',
+    headline: spec.creative.headline ?? '',
+    description: spec.creative.description ?? '',
+    link: creativeLink,
+    callToAction,
+    bodies: spec.creative.bodies ?? [],
+    titles: spec.creative.titles ?? [],
+    objective,
+  });
+  const objectStorySpec = media.object_story_spec;
+  // Partie « texte » commune à link_data et video_data.
+  const story = objectStorySpec.link_data ?? objectStorySpec.video_data;
+
+  // Le lien d'affichage était saisi dans le formulaire, montré dans l'aperçu, puis jamais transmis. Chez
+  // Meta, c'est `caption`.
+  if (spec.creative.displayLink && objectStorySpec.link_data) {
+    objectStorySpec.link_data.caption = spec.creative.displayLink;
+  }
+
+  // Message d'accueil de la conversation : la première chose que voit la personne en ouvrant la
+  // discussion. Sans lui, Meta affiche un texte générique.
+  if (destination.isMessaging && spec.creative.welcomeMessage && story) {
+    story.page_welcome_message = spec.creative.welcomeMessage;
+  }
+
+  const creativePayload: Record<string, unknown> = {
+    name: spec.adName ?? `${spec.campaignName} - Creative`,
+    object_story_spec: objectStorySpec,
+
+    // Publicités multi-annonceurs : la publicité peut apparaître aux côtés d'autres dans la même unité,
+    // et le visuel être recadré. Depuis le 19 août 2024, Meta y inscrit d'office toute publicité qui ne
+    // précise pas ce champ. Le champ est donc toujours transmis, avec la valeur décidée par l'utilisateur.
+    contextual_multi_ads: {
+      enroll_status: spec.multiAdvertiserAds === false ? 'OPT_OUT' : 'OPT_IN',
+    },
+
+    // Numéro WhatsApp de la Page dans l'identité, pour tous les objectifs et toutes les destinations.
+    ...whatsappIdentity(await findWhatsAppIdentity(graph, adAccountId, accessToken, page.id)),
+  };
+
+  // Paramètres d'URL (UTM) : sans eux, impossible pour l'utilisateur de savoir d'où vient son trafic.
+  if (spec.creative.urlTags) creativePayload.url_tags = spec.creative.urlTags;
+
+  // Exigé par Meta dès que la publicité vise plusieurs applications de messagerie : sans lui, la
+  // création est refusée (sous-code 2446493). Le format flexible y fusionne ses médias et textes.
+  const destinationFeed = destination.isMessaging ? destination.asset_feed_spec : null;
+  let assetFeed: Record<string, unknown> | undefined =
+    destinationFeed || media.asset_feed_spec
+      ? { ...destinationFeed, ...media.asset_feed_spec }
+      : undefined;
+
+  // Bandeau de messagerie sur une publicité qui mène vers un site web. Meta impose alors que la création
+  // soit passée **en ligne** dans POST /ads — la déclarer séparément échoue avec « (#3) Application does
+  // not have the capability ». Ventes en est exclue : Meta ne propose pas ce bandeau sur cet objectif.
+  const extensions =
+    destination.isMessaging || objective === 'OUTCOME_SALES'
+      ? null
+      : buildMessageExtensions(spec.websiteMessageApps);
+  if (extensions) assetFeed = { ...assetFeed, ...extensions };
+  if (assetFeed) creativePayload.asset_feed_spec = assetFeed;
+
+  // Le format flexible (Ventes) se déclare avec la publicité : la création est passée en ligne dans POST /ads.
+  return {
+    creativePayload,
+    assetGroups: media.creative_asset_groups_spec,
+    inline: Boolean(extensions ?? media.creative_asset_groups_spec),
+  };
 }
 
 export async function createFullCampaign(
@@ -163,18 +292,9 @@ export async function createFullCampaign(
   // Monnaie et taux utilisables : refus immédiat (aucun objet créé) plutôt qu'un budget faux chez Meta.
   usdCentsToAccountMinor(PUBEKA_MIN_DAILY_USD_CENTS, account);
 
-  const objective = normalizeObjective(spec.objective);
-  const adAccountId = spec.adAccountId.startsWith('act_')
-    ? spec.adAccountId
-    : `act_${spec.adAccountId}`;
+  const context = creativeContext(spec);
+  const { objective, adAccountId, destination } = context;
   const page = spec.page;
-
-  // Tout ce qui peut être refusé sans appeler Meta l'est avant le premier appel : mieux vaut le dire
-  // tout de suite que laisser des objets orphelins chez Meta.
-  const destination = resolveDestination({ ...spec, objective }, page);
-  const identiteInstagram = instagramIdentity(destination.destination_type, page);
-  const boutonAppel =
-    destination.destination_type === 'PHONE_CALL' ? phoneCallToAction(spec.phoneNumber) : null;
   if (spec.targeting.locations.length === 0) {
     throw new MetaValidationError('Au moins une localisation est requise');
   }
@@ -282,89 +402,15 @@ export async function createFullCampaign(
       uploaded.push(await uploadMediaItem(graph, adAccountId, accessToken, item, deps.upload));
     }
 
-    // Le lien et le bouton viennent de la destination résolue : c'est ce qui garantit qu'une création de
-    // messagerie ne se retrouve pas dans un ensemble de publicités de messagerie avec un bouton de site web.
-    const creativeLink = destination.isMessaging
-      ? destination.link
-      : (spec.creative.link ?? spec.websiteUrl);
-    const callToAction: CallToAction | undefined = destination.isMessaging
-      ? destination.call_to_action
-      : (boutonAppel ?? {
-          type: spec.creative.callToAction ?? 'LEARN_MORE',
-          value: { link: creativeLink },
-        });
-
-    const media = buildCreativeMedia({
-      mediaType,
+    const { creativePayload, assetGroups, inline } = await buildCreativePayload(
+      graph,
+      accessToken,
+      spec,
+      context,
       uploaded,
-      items,
-      pageId: page.id,
-      identity: identiteInstagram,
-      message: spec.creative.message ?? '',
-      headline: spec.creative.headline ?? '',
-      description: spec.creative.description ?? '',
-      link: creativeLink,
-      callToAction,
-      bodies: spec.creative.bodies ?? [],
-      titles: spec.creative.titles ?? [],
-      objective,
-    });
-    const objectStorySpec = media.object_story_spec;
-    // Partie « texte » commune à link_data et video_data.
-    const story = objectStorySpec.link_data ?? objectStorySpec.video_data;
-
-    // Le lien d'affichage était saisi dans le formulaire, montré dans l'aperçu, puis jamais transmis. Chez
-    // Meta, c'est `caption`.
-    if (spec.creative.displayLink && objectStorySpec.link_data) {
-      objectStorySpec.link_data.caption = spec.creative.displayLink;
-    }
-
-    // Message d'accueil de la conversation : la première chose que voit la personne en ouvrant la
-    // discussion. Sans lui, Meta affiche un texte générique.
-    if (destination.isMessaging && spec.creative.welcomeMessage && story) {
-      story.page_welcome_message = spec.creative.welcomeMessage;
-    }
-
-    const creativePayload: Record<string, unknown> = {
-      name: spec.adName ?? `${spec.campaignName} - Creative`,
-      object_story_spec: objectStorySpec,
-
-      // Publicités multi-annonceurs : la publicité peut apparaître aux côtés d'autres dans la même unité,
-      // et le visuel être recadré. Depuis le 19 août 2024, Meta y inscrit d'office toute publicité qui ne
-      // précise pas ce champ. Le champ est donc toujours transmis, avec la valeur décidée par l'utilisateur.
-      contextual_multi_ads: {
-        enroll_status: spec.multiAdvertiserAds === false ? 'OPT_OUT' : 'OPT_IN',
-      },
-
-      // Numéro WhatsApp de la Page dans l'identité, pour tous les objectifs et toutes les destinations.
-      ...whatsappIdentity(await findWhatsAppIdentity(graph, adAccountId, accessToken, page.id)),
-    };
-
-    // Paramètres d'URL (UTM) : sans eux, impossible pour l'utilisateur de savoir d'où vient son trafic.
-    if (spec.creative.urlTags) creativePayload.url_tags = spec.creative.urlTags;
-
-    // Exigé par Meta dès que la publicité vise plusieurs applications de messagerie : sans lui, la
-    // création est refusée (sous-code 2446493). Le format flexible y fusionne ses médias et textes.
-    const destinationFeed = destination.isMessaging ? destination.asset_feed_spec : null;
-    let assetFeed: Record<string, unknown> | undefined =
-      destinationFeed || media.asset_feed_spec
-        ? { ...destinationFeed, ...media.asset_feed_spec }
-        : undefined;
-
-    // Bandeau de messagerie sur une publicité qui mène vers un site web. Meta impose alors que la création
-    // soit passée **en ligne** dans POST /ads — la déclarer séparément échoue avec « (#3) Application does
-    // not have the capability ». Ventes en est exclue : Meta ne propose pas ce bandeau sur cet objectif.
-    const extensions =
-      destination.isMessaging || objective === 'OUTCOME_SALES'
-        ? null
-        : buildMessageExtensions(spec.websiteMessageApps);
-    if (extensions) assetFeed = { ...assetFeed, ...extensions };
-    if (assetFeed) creativePayload.asset_feed_spec = assetFeed;
-
-    // Le format flexible (Ventes) se déclare avec la publicité : la création est passée en ligne dans POST /ads.
-    const enLigne = Boolean(extensions ?? media.creative_asset_groups_spec);
+    );
     let creativeId: string | null = null;
-    if (!enLigne) {
+    if (!inline) {
       creativeId = createdId(
         await graph.post(`${adAccountId}/adcreatives`, creativePayload, auth),
         'la création',
@@ -381,9 +427,7 @@ export async function createFullCampaign(
           name: spec.adName ?? `${spec.campaignName} - Ad`,
           adset_id: adsetId,
           creative: creativeId ? { creative_id: creativeId } : creativePayload,
-          ...(media.creative_asset_groups_spec
-            ? { creative_asset_groups_spec: media.creative_asset_groups_spec }
-            : {}),
+          ...(assetGroups ? { creative_asset_groups_spec: assetGroups } : {}),
           status: 'PAUSED',
         },
         auth,
