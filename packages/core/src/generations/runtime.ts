@@ -18,6 +18,7 @@ import {
   type WebhookVerification,
 } from '@pubeka/media';
 import type { Env } from '@pubeka/shared';
+import { fakeScenePng } from './fake-images';
 import { createFileFetcher } from './fetch-result-file';
 import { mediaGenerateAllowed, usesFakeMedia } from './media-switch';
 import type { FileFetcher, GenerationDeps } from './ports';
@@ -67,8 +68,9 @@ export function resetFakeMediaProviders(): void {
   fakes = undefined;
 }
 
-// Un PNG minimal : le faux fournisseur ne sert que des adresses, la copie lit ces octets au lieu d'aller sur le réseau.
-const FAKE_PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+// Une petite image valide : le faux fournisseur ne sert que des adresses, la copie lit ces octets au lieu d'aller sur le réseau,
+// et le rendu des calques (S22) la décode.
+const FAKE_PNG = fakeScenePng();
 
 const fakeFetchFile: FileFetcher = (_url, policy) =>
   Promise.resolve({

@@ -5,10 +5,13 @@ import { unwrap } from '@pubeka/db';
 import { isProviderCode } from '@pubeka/media';
 import {
   bindDbCalls,
+  type DesignContext,
   type GenerationDb,
   type GenerationJob,
   type GenerationStorage,
   type JobStatus,
+  type ModelForGeneration,
+  type VisualRecord,
 } from './ports';
 
 /** Une ligne facultative : absente = `null`, erreur = traduite. */
@@ -38,6 +41,152 @@ function jobStatus(value: string): JobStatus {
 function level(value: string): 'standard' | 'high' {
   if (value === 'standard' || value === 'high') return value;
   throw new AppError('internal_error', { cause: new Error(`niveau ${value}`) });
+}
+
+async function loadModel(
+  svc: ServiceClient,
+  modelId: string,
+  wantedLevel: 'standard' | 'high',
+): Promise<ModelForGeneration | null> {
+  const model = maybe(
+    await svc
+      .from('media_models')
+      .select('id, provider_code, endpoint, display_name, capabilities, status, max_references')
+      .eq('id', modelId)
+      .maybeSingle(),
+  );
+  if (model === null || !isProviderCode(model.provider_code)) return null;
+  const lvl = maybe(
+    await svc
+      .from('model_quality_levels')
+      .select(
+        'unit, cost_usd, credits, credits_by_duration, durations_allowed, provider_params, est_seconds',
+      )
+      .eq('model_id', modelId)
+      .eq('level', wantedLevel)
+      .maybeSingle(),
+  );
+  if (lvl === null) return null;
+  const unit = lvl.unit === 'second' ? 'second' : 'image';
+  const status =
+    model.status === 'active' || model.status === 'testing' ? model.status : 'disabled';
+  const byDuration = lvl.credits_by_duration;
+  const creditsByDuration: Record<string, number> | null =
+    typeof byDuration === 'object' && byDuration !== null && !Array.isArray(byDuration)
+      ? Object.fromEntries(
+          Object.entries(byDuration).filter((e): e is [string, number] => typeof e[1] === 'number'),
+        )
+      : null;
+  return {
+    id: model.id,
+    providerCode: model.provider_code,
+    endpoint: model.endpoint,
+    displayName: model.display_name,
+    capabilities: model.capabilities,
+    status,
+    maxReferences: model.max_references,
+    level: {
+      unit,
+      costUsd: lvl.cost_usd,
+      credits: lvl.credits,
+      creditsByDuration,
+      durationsAllowed: lvl.durations_allowed,
+      providerParams: lvl.provider_params,
+      estSeconds: lvl.est_seconds,
+    },
+  };
+}
+
+/** Chemins lus en base : seules les valeurs texte comptent. */
+function stringPaths(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string'),
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+
+async function loadDesignContext(
+  svc: ServiceClient,
+  workspaceId: string,
+  pageId: string | null,
+  campaignId: string | null,
+): Promise<DesignContext> {
+  const page =
+    pageId === null
+      ? null
+      : maybe(
+          await svc
+            .from('pages')
+            .select('ad_language')
+            .eq('workspace_id', workspaceId)
+            .eq('id', pageId)
+            .maybeSingle(),
+        );
+  const kitRow =
+    pageId === null
+      ? null
+      : maybe(
+          await svc
+            .from('brand_kits')
+            .select('logo_path, colors, tone')
+            .eq('workspace_id', workspaceId)
+            .eq('page_id', pageId)
+            .maybeSingle(),
+        );
+  let profile: Record<string, unknown> = {};
+  if (campaignId !== null) {
+    const campaign = maybe(
+      await svc
+        .from('campaigns')
+        .select('analysis_id')
+        .eq('workspace_id', workspaceId)
+        .eq('id', campaignId)
+        .maybeSingle(),
+    );
+    const analysisId = campaign?.analysis_id ?? null;
+    const analysis =
+      analysisId === null
+        ? null
+        : maybe(
+            await svc
+              .from('analyses')
+              .select('business_profile_id')
+              .eq('workspace_id', workspaceId)
+              .eq('id', analysisId)
+              .maybeSingle(),
+          );
+    const profileId = analysis?.business_profile_id ?? null;
+    const found =
+      profileId === null
+        ? null
+        : maybe(
+            await svc
+              .from('business_profiles')
+              .select('profile')
+              .eq('workspace_id', workspaceId)
+              .eq('id', profileId)
+              .maybeSingle(),
+          );
+    if (found !== null && isRecord(found.profile)) profile = found.profile;
+  }
+  const colors: { primary?: string; secondary?: string; accent?: string } = {};
+  if (kitRow !== null && isRecord(kitRow.colors)) {
+    for (const key of ['primary', 'secondary', 'accent'] as const) {
+      const value = kitRow.colors[key];
+      if (typeof value === 'string' && HEX.test(value)) colors[key] = value;
+    }
+  }
+  return {
+    adLanguage: page?.ad_language === 'en' ? 'en' : 'fr',
+    profile,
+    kit: kitRow === null ? null : { logoPath: kitRow.logo_path, colors, tone: kitRow.tone },
+  };
 }
 
 export function createGenerationDb(svc: ServiceClient): GenerationDb {
@@ -86,57 +235,64 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       return row === null ? null : row.request;
     },
 
-    async getModel(modelId, wantedLevel) {
-      const model = maybe(
+    getModel: (modelId, wantedLevel) => loadModel(svc, modelId, wantedLevel),
+
+    async cutoutModel() {
+      const row = maybe(
         await svc
           .from('media_models')
-          .select('id, provider_code, endpoint, display_name, capabilities, status, max_references')
-          .eq('id', modelId)
+          .select('id')
+          .contains('capabilities', ['cutout'])
+          .eq('status', 'active')
+          .order('sort_order')
+          .limit(1)
           .maybeSingle(),
       );
-      if (model === null || !isProviderCode(model.provider_code)) return null;
-      const lvl = maybe(
+      return row === null ? null : loadModel(svc, row.id, 'standard');
+    },
+
+    async getDesign(jobId, workspaceId) {
+      const row = maybe(
         await svc
-          .from('model_quality_levels')
-          .select(
-            'unit, cost_usd, credits, credits_by_duration, durations_allowed, provider_params, est_seconds',
-          )
-          .eq('model_id', modelId)
-          .eq('level', wantedLevel)
+          .from('generation_jobs')
+          .select('design')
+          .eq('workspace_id', workspaceId)
+          .eq('id', jobId)
           .maybeSingle(),
       );
-      if (lvl === null) return null;
-      const unit = lvl.unit === 'second' ? 'second' : 'image';
-      const status =
-        model.status === 'active' || model.status === 'testing' ? model.status : 'disabled';
-      const byDuration = lvl.credits_by_duration;
-      const creditsByDuration: Record<string, number> | null =
-        typeof byDuration === 'object' && byDuration !== null && !Array.isArray(byDuration)
-          ? Object.fromEntries(
-              Object.entries(byDuration).filter(
-                (e): e is [string, number] => typeof e[1] === 'number',
-              ),
-            )
-          : null;
+      return row === null ? null : row.design;
+    },
+
+    async getVisual(visualId, workspaceId): Promise<VisualRecord | null> {
+      const row = maybe(
+        await svc
+          .from('visuals')
+          .select(
+            'id, workspace_id, generation_job_id, page_id, slot, kind, spec, layers, render_paths, scene_path, files_deleted_at, files_expire_at',
+          )
+          .eq('workspace_id', workspaceId)
+          .eq('id', visualId)
+          .maybeSingle(),
+      );
+      if (row === null) return null;
       return {
-        id: model.id,
-        providerCode: model.provider_code,
-        endpoint: model.endpoint,
-        displayName: model.display_name,
-        capabilities: model.capabilities,
-        status,
-        maxReferences: model.max_references,
-        level: {
-          unit,
-          costUsd: lvl.cost_usd,
-          credits: lvl.credits,
-          creditsByDuration,
-          durationsAllowed: lvl.durations_allowed,
-          providerParams: lvl.provider_params,
-          estSeconds: lvl.est_seconds,
-        },
+        id: row.id,
+        workspaceId: row.workspace_id,
+        jobId: row.generation_job_id,
+        pageId: row.page_id,
+        slot: row.slot,
+        kind: row.kind === 'video' ? 'video' : 'image',
+        spec: row.spec,
+        layers: row.layers,
+        renderPaths: row.render_paths,
+        scenePath: row.scene_path,
+        filesDeleted: row.files_deleted_at !== null,
+        filesExpireAt: row.files_expire_at,
       };
     },
+
+    designContext: (workspaceId, pageId, campaignId) =>
+      loadDesignContext(svc, workspaceId, pageId, campaignId),
 
     async routingRule(capability) {
       const row = maybe(
@@ -160,7 +316,7 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         await svc
           .from('visuals')
           .select(
-            'id, kind, scene_path, chosen, used_in_campaign, files_expire_at, files_deleted_at, slot',
+            'id, kind, scene_path, chosen, used_in_campaign, files_expire_at, files_deleted_at, slot, render_paths',
           )
           .eq('workspace_id', workspaceId)
           .eq('generation_job_id', jobId)
@@ -174,6 +330,7 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         usedInCampaign: r.used_in_campaign,
         filesExpireAt: r.files_expire_at,
         filesDeleted: r.files_deleted_at !== null,
+        renderPaths: stringPaths(r.render_paths),
       }));
     },
 
@@ -200,6 +357,26 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
   };
 }
 
+function isNotFound(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const status = 'status' in error ? error.status : undefined;
+  const code = 'statusCode' in error ? error.statusCode : undefined;
+  return status === 404 || code === '404';
+}
+
+async function download(
+  svc: ServiceClient,
+  bucket: 'sources' | 'visuals',
+  path: string,
+): Promise<Uint8Array | null> {
+  const { data, error } = await svc.storage.from(bucket).download(path);
+  if (error !== null) {
+    if (isNotFound(error)) return null;
+    throw new AppError('internal_error', { cause: error });
+  }
+  return new Uint8Array(await data.arrayBuffer());
+}
+
 export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
   return {
     async putVisual(path, bytes, contentType) {
@@ -222,6 +399,22 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
       const { data, error } = await svc.storage.from('sources').createSignedUrl(path, ttl);
       if (error !== null) throw new AppError('internal_error', { cause: error });
       return data.signedUrl;
+    },
+    readSource: (path) => download(svc, 'sources', path),
+    readVisual: (path) => download(svc, 'visuals', path),
+    async existsVisual(path) {
+      const { data, error } = await svc.storage.from('visuals').exists(path);
+      if (error !== null) throw new AppError('internal_error', { cause: error });
+      return data;
+    },
+    async listCutoutCache(workspaceId, before) {
+      const { data, error } = await svc.storage
+        .from('visuals')
+        .list(`${workspaceId}/cutouts`, { limit: 1000 });
+      if (error !== null) throw new AppError('internal_error', { cause: error });
+      return data
+        .filter((f) => f.created_at !== null && new Date(f.created_at) < before)
+        .map((f) => `${workspaceId}/cutouts/${f.name}`);
     },
   };
 }

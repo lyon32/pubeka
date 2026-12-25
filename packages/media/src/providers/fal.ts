@@ -55,7 +55,7 @@ export function createFalClient(deps: FalClientDeps): MediaProviderClient {
     async submit(args: SubmitArgs): Promise<SubmitOutcome> {
       assertEndpoint(args.endpoint);
       const res = await http(
-        `${QUEUE_HOST}/${args.endpoint}?fal_webhook=${encodeURIComponent(args.webhookUrl)}`,
+        `${QUEUE_HOST}/${args.endpoint}${args.webhookUrl === undefined ? '' : `?fal_webhook=${encodeURIComponent(args.webhookUrl)}`}`,
         {
           method: 'POST',
           headers: {

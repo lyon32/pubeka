@@ -6,8 +6,11 @@ export interface SubmitArgs {
   endpoint: string;
   /** Paramètres du modèle, tels que `provider_params` les décrit. */
   input: Readonly<Record<string, unknown>>;
-  /** Adresse HTTPS du webhook ; elle porte déjà l'identifiant de tentative (`?attempt=<uuid>`). */
-  webhookUrl: string;
+  /**
+   * Adresse HTTPS du webhook ; elle porte déjà l'identifiant de tentative (`?attempt=<uuid>`). Absente : le résultat se lit par
+   * le statut (détourage, S22) ; Higgsfield, lui, l'exige.
+   */
+  webhookUrl?: string;
   /** Identifiant de tentative : sert de clé d'idempotence chez Higgsfield. */
   attemptId: string;
 }

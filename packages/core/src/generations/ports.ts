@@ -73,6 +73,35 @@ export interface VisualRow {
   usedInCampaign: boolean;
   filesExpireAt: string | null;
   filesDeleted: boolean;
+  /** Format → chemin ; peut contenir la clé interne `cutout` (jamais montrée au client : voir `publicFormats`). */
+  renderPaths: Record<string, string>;
+}
+
+/** Un visuel complet, lu par un cas d'usage de modification (S22). `spec`, `layers` et `renderPaths` sont à valider avant usage. */
+export interface VisualRecord {
+  id: string;
+  workspaceId: string;
+  jobId: string | null;
+  pageId: string | null;
+  slot: number | null;
+  kind: 'image' | 'video';
+  spec: unknown;
+  layers: unknown;
+  renderPaths: unknown;
+  scenePath: string | null;
+  filesDeleted: boolean;
+  filesExpireAt: string | null;
+}
+
+/** Ce que le Designer reçoit en plus de la demande (S22) : langue de la Page, fiche de l'activité, kit de marque. */
+export interface DesignContext {
+  adLanguage: 'fr' | 'en';
+  profile: Record<string, unknown>;
+  kit: {
+    logoPath: string | null;
+    colors: { primary?: string; secondary?: string; accent?: string };
+    tone: string | null;
+  } | null;
 }
 
 /** La base : les fonctions atomiques de la migration 0025 (`@pubeka/db`) et quelques lectures. */
@@ -101,6 +130,21 @@ export interface GenerationDb {
   findAttemptById: Bound<typeof dbCalls.findAttemptById>;
   findAttemptByRequest: Bound<typeof dbCalls.findAttemptByRequest>;
   setQueuePosition: Bound<typeof dbCalls.setQueuePosition>;
+  /** S22 : design écrit UNE fois (rend le gagnant), coût du détourage sans crédit, mise à jour gardée par la version. */
+  storeJobDesign: Bound<typeof dbCalls.storeJobDesign>;
+  recordProviderUsage: Bound<typeof dbCalls.recordProviderUsage>;
+  updateVisualRender: Bound<typeof dbCalls.updateVisualRender>;
+  /** Le design gardé (colonne `design`), à valider avant usage. `null` : pas encore écrit, ou génération inconnue. */
+  getDesign(jobId: string, workspaceId: string): Promise<unknown>;
+  /** Premier modèle actif de capacité `cutout` (tri `sort_order`), `standard`. `null` : aucun. */
+  cutoutModel(): Promise<ModelForGeneration | null>;
+  /** Visuel d'un espace, `null` s'il n'existe pas dans CET espace. */
+  getVisual(visualId: string, workspaceId: string): Promise<VisualRecord | null>;
+  designContext(
+    workspaceId: string,
+    pageId: string | null,
+    campaignId: string | null,
+  ): Promise<DesignContext>;
   /** Génération d'un espace, `null` si elle n'existe pas dans CET espace. */
   getJob(jobId: string, workspaceId: string): Promise<GenerationJob | null>;
   getModel(modelId: string, level: 'standard' | 'high'): Promise<ModelForGeneration | null>;
@@ -120,6 +164,13 @@ export interface GenerationStorage {
   signVisual(path: string, ttlSeconds: number): Promise<string>;
   /** Adresse signée d'une image de référence de l'espace, lue par le fournisseur. */
   signReference(path: string, ttlSeconds: number): Promise<string>;
+  /** Octets d'un fichier de l'espace (compartiment `sources`, photo du produit). `null` : absent. */
+  readSource(path: string): Promise<Uint8Array | null>;
+  /** Octets d'un fichier généré (compartiment `visuals`). `null` : absent (supprimé après 7 jours). */
+  readVisual(path: string): Promise<Uint8Array | null>;
+  existsVisual(path: string): Promise<boolean>;
+  /** Fichiers de `<espace>/cutouts/` créés avant `before` (cache du détourage, ménage à 7 jours). Chemins complets. */
+  listCutoutCache(workspaceId: string, before: Date): Promise<string[]>;
 }
 
 export interface DownloadedFile {
@@ -153,7 +204,16 @@ export function bindDbCalls(
   svc: ServiceClient,
 ): Omit<
   GenerationDb,
-  'getJob' | 'getModel' | 'getRequest' | 'routingRule' | 'visualsOfJob' | 'creditsRefunded'
+  | 'getJob'
+  | 'getModel'
+  | 'getRequest'
+  | 'routingRule'
+  | 'visualsOfJob'
+  | 'creditsRefunded'
+  | 'getDesign'
+  | 'cutoutModel'
+  | 'getVisual'
+  | 'designContext'
 > {
   return {
     createGeneration: (...a) => dbCalls.createGeneration(svc, ...a),
@@ -180,5 +240,8 @@ export function bindDbCalls(
     findAttemptById: (...a) => dbCalls.findAttemptById(svc, ...a),
     findAttemptByRequest: (...a) => dbCalls.findAttemptByRequest(svc, ...a),
     setQueuePosition: (...a) => dbCalls.setQueuePosition(svc, ...a),
+    storeJobDesign: (...a) => dbCalls.storeJobDesign(svc, ...a),
+    recordProviderUsage: (...a) => dbCalls.recordProviderUsage(svc, ...a),
+    updateVisualRender: (...a) => dbCalls.updateVisualRender(svc, ...a),
   };
 }

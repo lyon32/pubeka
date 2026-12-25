@@ -37,6 +37,20 @@ describe('client fal · envoi (TR-MED-10)', () => {
     expect(JSON.parse(req?.body ?? '{}')).toEqual({ prompt: 'a cat' });
   });
 
+  it('S22 sans webhook (détourage lu par son statut), l’adresse ne porte pas fal_webhook', async () => {
+    const s = scriptedFetch(Response.json({ request_id: REF.requestId }));
+    const withoutWebhook = {
+      endpoint: ARGS.endpoint,
+      input: ARGS.input,
+      attemptId: ARGS.attemptId,
+    };
+    expect(await client(s.fetch).submit(withoutWebhook)).toEqual({
+      kind: 'accepted',
+      requestId: REF.requestId,
+    });
+    expect(s.seen[0]?.url).toBe('https://queue.fal.run/fal-ai/flux/dev');
+  });
+
   it('TR-MED-10 un 4xx est un refus certain', async () => {
     for (const status of [400, 401, 403, 422, 429]) {
       const s = scriptedFetch(Response.json({ detail: 'texte du fournisseur' }, { status }));
