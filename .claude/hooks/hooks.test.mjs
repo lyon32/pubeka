@@ -10,7 +10,7 @@ import { juger as commande } from './garde-commandes.mjs';
 import { juger as fichier } from './garde-fichiers.mjs';
 import { juger as outil, liste } from './garde-outils.mjs';
 import { sessionDe } from './reprise.mjs';
-import { paquetDe, relaisManquant } from './verifie-fin.mjs';
+import { dossiersDeTravail, paquetDe, relaisManquant } from './verifie-fin.mjs';
 import { AGENTS } from './commun.mjs';
 
 const ici = path.dirname(fileURLToPath(import.meta.url));
@@ -216,6 +216,14 @@ test('fin : contrôle le dossier où l’agent a travaillé, pas celui du chef d
     // Un simple réglage avant `cd` n'est pas un travail dans le dossier de départ.
     outils(['Bash', { command: `export PATH="/x:$PATH" A=1; cd "${msys}" && ls` }]);
     assert.equal(agent('11'), null);
+    // Une commande lancée DANS un réglage est bien un travail.
+    outils(['Bash', { command: `A=$(./ecrit.sh); cd "${msys}" && ls` }]);
+    assert.equal(agent('12').decision, 'block');
+    // Une très longue commande ne ralentit pas la lecture (expression régulière sans retour en arrière exponentiel).
+    outils(['Bash', { command: `${'a='.repeat(5000)} x; ${'git '.repeat(5000)}` }]);
+    const debut = Date.now();
+    dossiersDeTravail(historique, chef);
+    assert.ok(Date.now() - debut < 5000, 'lecture trop lente');
   } finally {
     rmSync(chef, { recursive: true, force: true });
     rmSync(hors, { recursive: true, force: true });

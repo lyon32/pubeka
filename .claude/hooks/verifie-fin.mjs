@@ -25,7 +25,9 @@ export function relaisManquant(agent, message) {
 
 const CHEMIN = `("[^"]+"|'[^']+'|[^\\s;&|)]+)`;
 const DEPLACEMENT = new RegExp(`(?:^|[;&|(\\n])\\s*(?:cd|Set-Location)\\s+${CHEMIN}|\\bgit\\s+-C\\s+${CHEMIN}`, 'g');
-const REGLAGE = /(?:^|[;&\n])\s*(?:export\s+)?(?:\w+=(?:"[^"]*"|'[^']*'|[^\s;&]*)\s*)+(?=[;&\n]|$)/g;
+/** Vrai si le texte ne contient que des réglages (`export A=1 B=2`). Dans le doute, faux : le dossier est alors contrôlé. */
+const queDesReglages = (texte) =>
+  texte.split(/[\s;&]+/).every((mot) => mot === '' || mot === 'export' || /^\w+=[^`(]*$/.test(mot));
 /** Chemin écrit dans une commande : guillemets retirés, « /c/x » de Git Bash rendu à Windows. */
 const lisible = (c) => {
   const net = c.replace(/^["']|["']$/g, '');
@@ -78,8 +80,8 @@ export function dossiersDeTravail(historique, root) {
       if (!/^(?:Bash|PowerShell)$/.test(outil.name) || typeof commande !== 'string') continue;
       let ici = entree.cwd ?? root;
       // Ce qui précède le premier déplacement s'exécute dans le dossier de départ (les simples réglages ne comptent pas).
-      const depart = commande.slice(0, commande.search(DEPLACEMENT) === -1 ? undefined : commande.search(DEPLACEMENT));
-      if (depart.replace(REGLAGE, '').trim() !== '') {
+      const premier = commande.search(DEPLACEMENT);
+      if (!queDesReglages(premier === -1 ? commande : commande.slice(0, premier))) {
         const d = dossierDe(ici);
         if (d !== undefined) visites.add(d);
       }
