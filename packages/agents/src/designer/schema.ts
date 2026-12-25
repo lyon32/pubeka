@@ -155,6 +155,9 @@ const SMALL_COUNT = new RegExp(
 // Montants et promotions écrits en toutes lettres (« one thousand francs », « two for one »). Une remise en % visuelle est déjà retirée.
 const MONEY_WORDS =
   /\b(?:thousands?|millions?|billions?|mille|fcfa|cfa|xaf|xof|francs?|nairas?|cedis?|shillings?|dollars?|euros?|rands?|dirhams?|dinars?|birr|kwacha|pula|dalasi|ariary|metical|meticais|kwanzas?|leones?|nakfa|maloti|lilangeni|emalangeni|ouguiyas?|rupees?|percent|discounts?|promo|promos|promotions?|cashback|vouchers?|(?:one|two|three) for (?:one|two|three))\b/i;
+// Accroches commerciales sans chiffre. « free » seul reste permis quand il décrit la scène (« free-standing », « free space »).
+const PROMO_WORDS =
+  /(?<![\p{L}-])(?:sales?|soldes?|bargains?|cheap(?:er|est)?|clearance|black friday|gratuite?s?|pas cher|remises?|rabais|réductions?|offres?|prix|prices?|save (?:big|now|money|today|up)|(?:special|limited|exclusive|best|great|new|today'?s) offers?|offers? (?:valid|ends?|today|expires?|inside)|get (?:one|it|yours) free|free (?:delivery|shipping|gifts?|samples?|trials?|offers?|today|now|inside)|(?:for|percent|is|totally|100%) free|free(?=\s*(?:!|$)))(?![\p{L}-])/iu;
 const QUOTES = /["“”«»„]|(?:^|\s)'[^']+'(?=\s|$|[,.])/;
 const HEX_CODE = /#[0-9a-f]{3,8}\b/i;
 const TEXT_WORDS =
@@ -167,6 +170,7 @@ export function sceneTextProblem(scene: string): string | null {
   rest = rest.replace(RESOLUTION, ' ').replace(ADJUSTMENT_PERCENT, ' ').replace(SMALL_COUNT, ' ');
   if (/\d/.test(rest)) return 'aucun chiffre (prix, numéro) dans la scène';
   if (MONEY_WORDS.test(rest)) return 'aucun montant ni promotion dans la scène';
+  if (PROMO_WORDS.test(rest)) return 'aucune accroche commerciale dans la scène';
   if (HEX_CODE.test(rest)) return 'aucun code de couleur : décris la couleur par son nom';
   if (QUOTES.test(rest)) return 'aucun texte entre guillemets dans la scène';
   if (TEXT_WORDS.test(rest)) return 'aucun texte, mot, enseigne ou logo à afficher dans la scène';
