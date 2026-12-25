@@ -40,7 +40,7 @@ export function installRefreshRpc(w: PublishWorld): void {
       row !== undefined &&
       (previous === null ||
         previous === undefined ||
-        Date.parse(String(previous)) <= Date.parse(now) - 5 * MIN);
+        Date.parse(typeof previous === 'string' ? previous : '') <= Date.parse(now) - 5 * MIN);
     if (open) row.stats_refresh_requested_at = now;
     return open;
   });

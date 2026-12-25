@@ -97,6 +97,8 @@ export function addDraft(db: MemoryDb, over: Record<string, unknown> = {}): stri
     destination: null,
     optimization_goal: null,
     visual_brief: null,
+    visual_id: null,
+    visual_source_id: null,
     vat_rate: null,
     fx_rate_xaf: null,
     published_at: null,
