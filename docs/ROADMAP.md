@@ -348,6 +348,8 @@
 - **But** : passer la barre de sécurité, de performance et d'accessibilité.
 - **Lire** : SECURITE-BACKEND · SECURITY_NOTES · TRD §3, §5, §14-15 · TESTING §8.
 - **Livrables** : CSP avec nonce, en-têtes ; vérification des limites de débit ; Sentry et PostHog avec masquage ; audit d'accessibilité ; mesures de performance du tableau de bord ; essai d'intrusion de l'administration ; tests de sécurité de la base relancés **sur le vrai projet Supabase de développement** (SECURITE-BACKEND §11).
+- **Tests d'attaque et de charge (décision de la personne, 25/12/2026)**, sur la préproduction seulement : mots de passe essayés en boucle ; attaques contre l'administration, le côté client et le serveur ; faux paiement et faux webhook ; essai gratuit pris plusieurs fois ; beaucoup de requêtes et de créations de visuels en même temps.
+- **Essais réels** (S14, S15, S16, S18, S18b, S21, S22 ; images, vidéos, Meta) : faits à ce moment, ensemble, avec le « oui » de la personne sur le montant.
 - **Fait quand** : liste TESTING §8 cochée sauf ce qui demande la production ; aucun avertissement du conseiller de sécurité Supabase.
 - **Hors périmètre** : nouvelles fonctions.
 
