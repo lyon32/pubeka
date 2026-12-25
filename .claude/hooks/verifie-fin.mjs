@@ -24,7 +24,7 @@ export function relaisManquant(agent, message) {
 }
 
 const CHEMIN = `("[^"]+"|'[^']+'|[^\\s;&|)]+)`;
-const DEPLACEMENT = new RegExp(`(?:^|[;&|(\\n])\\s*(?:cd|Set-Location)\\s+${CHEMIN}|\\bgit\\s+-C\\s+${CHEMIN}`, 'g');
+const DEPLACEMENT = new RegExp(`(?:^|[;&|(\\n])[ \\t]*(?:cd|Set-Location)\\s+${CHEMIN}|\\bgit\\s+-C\\s+${CHEMIN}`, 'g');
 /** Vrai si le texte ne contient que des réglages (`export A=1 B=2`). Dans le doute, faux : le dossier est alors contrôlé. */
 const queDesReglages = (texte) =>
   texte.split(/[\s;&]+/).every((mot) => mot === '' || mot === 'export' || /^\w+=[^`(]*$/.test(mot));

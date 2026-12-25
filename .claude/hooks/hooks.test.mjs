@@ -220,7 +220,7 @@ test('fin : contrôle le dossier où l’agent a travaillé, pas celui du chef d
     outils(['Bash', { command: `A=$(./ecrit.sh); cd "${msys}" && ls` }]);
     assert.equal(agent('12').decision, 'block');
     // Une très longue commande ne ralentit pas la lecture (expression régulière sans retour en arrière exponentiel).
-    outils(['Bash', { command: `${'a='.repeat(5000)} x; ${'git '.repeat(5000)}` }]);
+    outils(['Bash', { command: `${'a='.repeat(5000)} x; ${'git '.repeat(5000)}${'\n'.repeat(50_000)}` }]);
     const debut = Date.now();
     dossiersDeTravail(historique, chef);
     assert.ok(Date.now() - debut < 5000, 'lecture trop lente');
