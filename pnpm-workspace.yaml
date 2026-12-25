@@ -30,3 +30,7 @@ overrides:
 # CONVENTIONS §1.1 : aucune version publiée depuis moins de 14 jours (en minutes), dépendances indirectes comprises. pnpm refuse
 # l'installation sinon (https://pnpm.io/settings#minimumreleaseage).
 minimumReleaseAge: 20160
+# Exception acceptée par la personne le 25/12/2026, pour cette seule version (https://pnpm.io/settings#minimumreleaseageexclude) :
+# corrige CVE-2026-154431, 17 heures avant ses 14 jours. Sans effet dès le 26/12/2026 à 13 h 21 UTC : à retirer ensuite.
+minimumReleaseAgeExclude:
+  - hono@4.13.26
