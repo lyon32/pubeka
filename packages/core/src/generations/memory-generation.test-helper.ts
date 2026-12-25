@@ -612,11 +612,22 @@ export class MemoryGenerationDb implements GenerationDb {
       }
     return Promise.resolve(n);
   }
-  workspacesWithJobsBetween(from: string, to: string, limit: number) {
-    const ws = [...this.jobs.values()]
+  /** Comme la vraie lecture : lignes triées par espace, pages de `pageSize`, on avance par `espace > dernier`. */
+  workspacesWithJobsBetween(from: string, to: string, limit: number, pageSize = 200) {
+    const rows = [...this.jobs.values()]
       .filter((j) => j.queuedAt.toISOString() >= from && j.queuedAt.toISOString() < to)
-      .map((j) => j.workspaceId);
-    return Promise.resolve([...new Set(ws)].slice(0, limit));
+      .map((j) => j.workspaceId)
+      .sort();
+    const found: string[] = [];
+    let last: string | null = null;
+    while (found.length < limit) {
+      const page = rows.filter((w) => last === null || w > last).slice(0, pageSize);
+      for (const w of page) if (!found.includes(w)) found.push(w);
+      const tail = page.at(-1);
+      if (page.length < pageSize || tail === undefined) break;
+      last = tail;
+    }
+    return Promise.resolve(found.slice(0, limit));
   }
   claimExpiredVisuals(now: string) {
     const out = this.visuals.filter(

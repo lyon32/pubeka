@@ -265,6 +265,17 @@ describe('ménage du détourage (S22, TR-DON-02)', () => {
     });
   });
 
+  it('TR-DON-02 le faux se lit comme la vraie base : un espace très actif ne cache pas le suivant', async () => {
+    const s = setup();
+    const ids = ['a', 'a', 'a', 'b'].map((w, i) => ({ id: `j${String(i)}`, w }));
+    for (const { id, w } of ids)
+      s.db.jobs.set(id, { workspaceId: w, queuedAt: new Date() } as never);
+    const from = new Date(Date.now() - 1000).toISOString();
+    const to = new Date(Date.now() + 1000).toISOString();
+    expect(await s.db.workspacesWithJobsBetween(from, to, 10, 2)).toEqual(['a', 'b']);
+    expect(await s.db.workspacesWithJobsBetween(from, to, 1, 2)).toEqual(['a']);
+  });
+
   it('la clé interne cutout n’apparaît jamais dans les formats montrés au client', async () => {
     const { s, created, ref } = await deliverOne();
     await s.storage.putVisual(`${WS}/cutouts/c.png`, fakeCutoutPng());

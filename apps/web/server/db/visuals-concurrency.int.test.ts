@@ -154,4 +154,38 @@ describe('TR-DON-02 espaces dont le cache de détourage est à nettoyer (vraie b
     expect(await workspacesWithJobsBetween(svc, past, before, 1000)).not.toContain(workspaceId);
     expect((await workspacesWithJobsBetween(svc, from, to, 1)).length).toBeLessThanOrEqual(1);
   });
+
+  it('un espace à plus d’une page de générations ne cache pas le suivant', async () => {
+    const a = await deliveredVisual();
+    const b = await deliveredVisual();
+    const [first, second] = [a, b].sort((x, y) => x.workspaceId.localeCompare(y.workspaceId));
+    if (first === undefined || second === undefined) throw new Error('espaces absents');
+    // Le premier espace (dans l'ordre de lecture) reçoit deux générations de plus : plus d'une page de 2 lignes.
+    const owner = await svc
+      .from('workspaces')
+      .select('owner_id')
+      .eq('id', first.workspaceId)
+      .single();
+    for (let n = 0; n < 2; n += 1) {
+      const more = await createGeneration(svc, {
+        workspaceId: first.workspaceId,
+        createdBy: owner.data?.owner_id ?? '',
+        idempotencyKey: randomUUID(),
+        capability: CAPABILITY,
+        modelId: MODEL,
+        level: 'standard',
+        count: 1,
+        credits: 1,
+        attempts: [{ slot: 0, expectedCount: 1 }],
+        request: { answers: [] },
+      });
+      created.push({ jobId: more.jobId ?? '', workspaceId: first.workspaceId });
+    }
+    const from = new Date(Date.now() - 3_600_000).toISOString();
+    const to = new Date(Date.now() + 3_600_000).toISOString();
+    const found = await workspacesWithJobsBetween(svc, from, to, 1000, 2);
+    expect(found).toContain(first.workspaceId);
+    expect(found).toContain(second.workspaceId);
+    expect(await workspacesWithJobsBetween(svc, from, to, 1, 2)).toHaveLength(1);
+  });
 });
