@@ -56,7 +56,10 @@ interface FakePair {
   fal: FakeMediaProvider;
   higgsfield: FakeMediaProvider;
 }
-let fakes: FakePair | undefined;
+// Gardés sur `globalThis` : Next.js peut charger ce module plusieurs fois (une route, le webhook, les tâches `inline`), et le webhook
+// n'est vérifié que par la clé du faux qui a reçu l'envoi.
+const FAKES_KEY = Symbol.for('pubeka.fakeMediaProviders');
+const holder = globalThis as { [FAKES_KEY]?: FakePair | undefined };
 
 // Développement : une requête se termine seule après un court délai (sinon elle resterait en file pour toujours et une génération
 // avec photo n'aboutirait jamais). Un détourage (tentative `cutout:<job>`) rend une image à fond transparent, une scène une image
@@ -78,7 +81,6 @@ function localWebhookUrl(webhookUrl: string): string {
 const DEV_COMPLETION = {
   autoCompleteAfterS: 2,
   plan: devScenario,
-  deliver: { url: localWebhookUrl },
   fileFor: (r: FakeRequest): readonly MediaFile[] => [
     {
       url: `https://files.fake.test/${r.requestId}${r.attemptId.startsWith('cutout:') ? CUTOUT_SUFFIX : ''}.png`,
@@ -88,9 +90,21 @@ const DEV_COMPLETION = {
 };
 
 /** Les faux fournisseurs du processus (développement, tests d'intégration) : mêmes instances pour la route, le webhook et les tâches. */
-export function fakeMediaProviders(options: { autoComplete?: boolean } = {}): FakePair {
-  const completion = options.autoComplete === true ? DEV_COMPLETION : {};
-  fakes ??= {
+export function fakeMediaProviders(
+  options: { autoComplete?: boolean; deliverFetch?: typeof fetch } = {},
+): FakePair {
+  // `deliverFetch` : les tests d'intégration branchent la livraison directement sur la route du webhook, sans réseau.
+  const completion =
+    options.autoComplete === true
+      ? {
+          ...DEV_COMPLETION,
+          deliver: {
+            url: localWebhookUrl,
+            ...(options.deliverFetch === undefined ? {} : { fetch: options.deliverFetch }),
+          },
+        }
+      : {};
+  const pair: FakePair = holder[FAKES_KEY] ?? {
     fal: new FakeMediaProvider({ flavor: 'fal', ...completion }),
     higgsfield: new FakeMediaProvider({
       flavor: 'higgsfield',
@@ -98,12 +112,13 @@ export function fakeMediaProviders(options: { autoComplete?: boolean } = {}): Fa
       ...completion,
     }),
   };
-  return fakes;
+  holder[FAKES_KEY] = pair;
+  return pair;
 }
 
 /** Tests seulement : repart de faux fournisseurs vierges. */
 export function resetFakeMediaProviders(): void {
-  fakes = undefined;
+  holder[FAKES_KEY] = undefined;
 }
 
 // Une petite image valide : le faux fournisseur ne sert que des adresses, la copie lit ces octets au lieu d'aller sur le réseau,
