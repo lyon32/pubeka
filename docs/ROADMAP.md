@@ -46,7 +46,7 @@
 | 3. Meta | S10-S12 | ✅ ✅ ✅ |
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
 | 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
-| 6. Images | S20-S23 | ✅ ⏳ ⬜ ⬜ |
+| 6. Images | S20-S23 | ✅ ⏳ ⏳ ⬜ |
 | 7. Argent | S24-S26 | ⬜ ⬜ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
 | 9. Administration, site public, lancement | S30-S36 | ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ |
@@ -249,6 +249,7 @@
 - **Livrables** : essai Satori + resvg contre sharp sur 3 mises en page, choix écrit dans ARCHITECTURE §19 ; `renderVisual` ; agent Designer (`VisualSpec`) ; détourage du produit ; formats 4:5, 9:16, 1:1, 1.91:1 ; modification de texte instantanée et gratuite ; modification de scène (C3).
 - **Fait quand** : TR-MED-02 (photo jamais redessinée), TR-MED-03 (0 crédit, aucun appel fournisseur), TR-MED-04 (zones Stories) ; EC-CRED-13.
 - **Hors périmètre** : écrans (S23).
+- **État (S22, 25/12/2026)** : ⏳ code fusionné (PR #144, #145, #146), essai réel en attente : aucun vrai modèle n'a dessiné, écrit ni détouré ; tout le « Fait quand » est prouvé par des tests avec de faux fournisseurs. D-3 tranchée : Satori + sharp. Ne bloque pas S23. Détail : JOURNAL S22.
 
 #### S23 · Écrans des visuels · M · après : S22
 - **But** : choisir un modèle, attendre sans stress, retrouver ses visuels.
