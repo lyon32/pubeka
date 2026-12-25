@@ -12,6 +12,7 @@ export * from './handlers/campaign-lock-pause';
 export * from './handlers/campaign-explain';
 export * from './handlers/fx-refresh';
 export * from './handlers/campaign-sync';
+export * from './handlers/media-design';
 export * from './handlers/media-submit';
 export * from './handlers/media-collect';
 export * from './handlers/media-sweep';

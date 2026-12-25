@@ -21,7 +21,9 @@ describe('projet Trigger.dev de trigger.config.ts', () => {
 });
 
 describe('trigger.config.ts', () => {
-  it('se charge sans TRIGGER_PROJECT_REF et ne lève pas', async () => {
+  // Le premier import du SDK Trigger.dev se fait pendant que les autres paquets compilent en parallèle (15 s mesurées sous charge,
+  // 2 s seul) : le délai par défaut de 5 s mesurait la charge de la machine, pas la configuration. L'assertion ne change pas.
+  it('se charge sans TRIGGER_PROJECT_REF et ne lève pas', { timeout: 60_000 }, async () => {
     const saved = process.env.TRIGGER_PROJECT_REF;
     delete process.env.TRIGGER_PROJECT_REF;
     try {

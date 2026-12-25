@@ -222,10 +222,13 @@ VisualSpec (Designer) ──►│──► génération de la scène (modèle c
 | `agents` | selon la passerelle IA | — |
 | `meta-publish` | 5 (à mesurer ; limites de débit de Meta par compte publicitaire) | Meta (S16 : `campaign.publish`) |
 | `meta-sync` | 3 (lectures seulement ; séparée des publications) | Meta (S17 : `campaign.sync-status`, `campaign.sync-stats`) |
+| `agents` (`media.design`, S22) | celle de `agents` ; UN seul essai | Le Designer (texte) et le détourage, **avant** tout envoi de scène |
 | `media-collect` | 5 (copie des résultats dans notre stockage) | S21 : `media.collect` (3 essais espacés de 30 s à 2 min) |
 | `media-sweep` | 1 (jamais deux passes en même temps) | S21 : `media.sweep` (toutes les 2 min), `media.cleanup` (toutes les heures) |
 
-`media.submit` part sur la file du fournisseur (`media-fal` ou `media-higgsfield`, choisie au lancement), `maxAttempts` 1. Limite de tâches planifiées de l'offre gratuite de Trigger.dev : 10 ([tarifs](https://trigger.dev/pricing)) ; il y en a 8 déclarées (fx.refresh, campaign.reconcile, campaign.lock-pause, campaign.sync-status, campaign.sync-stats, campaign.explain-rejections, media.sweep, media.cleanup).
+`media.design` (S22) précède `media.submit` pour une génération de visuel (C1, C2) : (a) relit le design, s'il existe elle passe à (f) ; (b) interrupteur et budget ; (c) le Designer ; (d) le détourage de la photo (coût compté dès l'envoi accepté, **jamais renvoyé** : résultat incertain = `uncertain`, génération abandonnée, crédits rendus) ; (e) écriture unique du design ; (f) mise en file des `media.submit`. Un `media.submit` d'une génération à design sans design est ignoré. La scène est générée **sans** la photo du produit ; `media.collect` pose le produit et les calques (sharp, satori : hors du paquet, `jobs/trigger.config.ts` et `next.config.ts`). Autre format = recadrage de la scène par le code (C4 non branché).
+
+`media.submit` part sur la file du fournisseur (`media-fal` ou `media-higgsfield`, choisie au lancement), `maxAttempts` 1. Limite de tâches planifiées de l'offre gratuite de Trigger.dev : 10 ([tarifs](https://trigger.dev/pricing)) ; il y en a 8 déclarées (`media.design` n'est pas planifiée) (fx.refresh, campaign.reconcile, campaign.lock-pause, campaign.sync-status, campaign.sync-stats, campaign.explain-rejections, media.sweep, media.cleanup).
 Interrupteur (S21) : tant que `PUBEKA_MEDIA_GENERATE` n'est pas `enabled`, aucune génération réelle ne part (ENV_SETUP).
 Interrupteur de sécurité (S16) : tant que `PUBEKA_META_PUBLISH` n'est pas `enabled`, `campaign.publish` refuse quand Meta est réel (SECURITY_NOTES, « Interrupteur de la publication réelle »).
 

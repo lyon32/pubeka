@@ -318,7 +318,7 @@ Avec la fausse Meta (`PUBEKA_FAKE_PROVIDERS` contenant `meta`, ou `all`) l'inter
 | EC-CRED-10 | Modèle désactivé par l'administration pendant qu'une génération attend | Déjà envoyée : continue. Pas encore envoyée : la bascule est proposée, sinon annulation et crédits rendus | — |
 | EC-CRED-11 | Budget mensuel de 15 $ d'un fournisseur atteint | Ses modèles passent « indisponibles » ; la bascule vers un modèle testé est proposée (✅ TR-MED-08) | `503 provider_unavailable` si aucun secours |
 | EC-CRED-12 | Crédits rendus **après** la fin de la période (génération à cheval) | ✅ Rendus dans le compartiment **bonus** (le client ne perd pas des crédits qu'il n'a pas pu utiliser) ; le registre l'indique avec le motif | — |
-| EC-CRED-13 | Texte trop long pour sa zone dans le visuel | Le rendu signale le débordement ; l'écran demande de raccourcir ; la police n'est jamais réduite sous la taille minimale de la mise en page 🔶 | `200` (`overflow`) |
+| EC-CRED-13 | Texte trop long pour sa zone dans le visuel | Le rendu signale le débordement ; l'écran demande de raccourcir ; la police n'est jamais réduite sous la taille minimale de la mise en page. À la livraison, le visuel reste livré et le débordement est noté dans son spec. À la modification, rien n'est enregistré : la réponse porte `saved: false` et la liste `overflow`. **Une erreur de rendu (fichier illisible, moteur en échec) n'est pas un débordement** : elle compte comme un échec de la copie (3 essais, puis crédits rendus), jamais comme un texte trop long | `200` (`overflow`) |
 
 ### 5.6 Paiements et abonnement
 

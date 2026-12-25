@@ -482,6 +482,7 @@ export function shouldOfferFallback(job: { queued_at: Date; started_at: Date | n
 export async function createGeneration(ctx: MemberCtx, input: GenerationRequest): Promise<Generation>;
 export async function cancelGeneration(ctx: MemberCtx, generationId: string): Promise<Generation>;
 export async function acceptFallback(ctx: MemberCtx, generationId: string): Promise<Generation>;
+export async function designGeneration(svc: ServiceCtx, deps: VisualDeps, ref: DesignRef): Promise<DesignOutcome>;       // media.design (S22) : Designer + détourage, avant tout envoi
 export async function submitAttempt(svc: ServiceCtx, deps: GenerationDeps, ref: AttemptRef): Promise<SubmitAttemptOutcome>;  // media.submit
 export async function resolveWebhookAttempt(deps, provider, webhook, urlAttemptId): Promise<AttemptRef | null>;             // request_id du corps signé d'abord
 export async function onProviderResult(deps: GenerationDeps, ref: AttemptRef, webhook: WebhookResult): Promise<ProviderResultOutcome>; // enregistre seulement
@@ -496,7 +497,7 @@ const GENERATION_TRANSITIONS = {
 } as const satisfies Record<JobStatus, readonly JobStatus[]>;
 ```
 
-Webhook : signature sur le corps brut → `resolveWebhookAttempt` (le `request_id` du corps signé d'abord, l'adresse `attempt` seulement pour un envoi sans identifiant) → `onProviderResult` **enregistre** le résultat (aucun téléchargement) → `media.collect` est mis en file → réponse. `collectResult`, dans l'ordre : copier les fichiers dans le stockage privé (TR-DON-04) → créer les `visuals` (`finish_attempt`) → statut final (`finalize_generation`) : consommer les crédits des visuels livrés, libérer le reste. Chaque étape peut être rejouée sans double effet. Les calques (S22) s'ajouteront après la copie.
+Webhook : signature sur le corps brut → `resolveWebhookAttempt` (le `request_id` du corps signé d'abord, l'adresse `attempt` seulement pour un envoi sans identifiant) → `onProviderResult` **enregistre** le résultat (aucun téléchargement) → `media.collect` est mis en file → réponse. `collectResult`, dans l'ordre : copier les fichiers dans le stockage privé (TR-DON-04) → créer les `visuals` (`finish_attempt`) → statut final (`finalize_generation`) : consommer les crédits des visuels livrés, libérer le reste. Chaque étape peut être rejouée sans double effet. Les calques (S22) se posent après la copie et **avant** `finish_attempt` (`deliverRendered`) : une exception de rendu compte comme un échec de la copie. Modifications (`core/visuals`) : `applyLayerEdit` (texte, couleur, retrait, logo : 0 crédit, 0 appel), `classifyEdit` (Designer en mode edit, texte seulement), `startSceneEdit` (passe par `createGeneration`, c3_edit), `createVisualFormat` (recadrage, gratuit). Chaque écriture est gardée par `spec.rev` (`update_visual_render`) ; rendu écrit sur un chemin propre à la version.
 
 ### 6.8 Cycle d'une campagne — `packages/core/src/campaigns/`
 

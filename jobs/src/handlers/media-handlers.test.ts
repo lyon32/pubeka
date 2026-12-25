@@ -6,6 +6,7 @@ import { runHandler } from '../dispatcher';
 import { QUEUE_CONCURRENCY } from '../queue-limits';
 import { CollectRetry, mediaCollectHandler } from './media-collect';
 import { MEDIA_CLEANUP_CRON } from './media-cleanup';
+import { mediaDesignPayloadSchema } from './media-design';
 import { mediaSubmitPayloadSchema } from './media-submit';
 import { MEDIA_SWEEP_CRON } from './media-sweep';
 
@@ -27,6 +28,15 @@ afterEach(() => {
 });
 
 describe('tâches media.* (S21)', () => {
+  it('S22 media.design est enregistrée ; sa charge ne porte que deux UUID', () => {
+    expect(inlineHandlers.map((h) => h.id)).toContain('media.design');
+    const ok = { jobId: REF.jobId, workspaceId: REF.workspaceId };
+    expect(mediaDesignPayloadSchema.safeParse(ok).success).toBe(true);
+    for (const bad of [{}, { ...ok, photoUrl: 'https://x' }, { ...ok, jobId: 'x' }]) {
+      expect(mediaDesignPayloadSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
   it('les quatre tâches sont enregistrées pour le mode inline', () => {
     const ids = inlineHandlers.map((h) => h.id);
     for (const id of ['media.submit', 'media.collect', 'media.sweep', 'media.cleanup'])

@@ -24,5 +24,9 @@ export default defineConfig({
   maxDuration: 900,
   // Le seul nouvel essai automatique est celui du moteur des agents ; une tâche qui dépense (paiement, génération,
   // publication) ne se relance jamais d'elle-même (SECURITY_NOTES EC-META-05) : aucune relance par défaut.
+  // Le rendu des calques (S22) utilise `sharp` (binaire natif) et `satori` (WebAssembly) : ils ne se regroupent pas dans le paquet, ils
+  // sont installés tels quels dans l'image d'exécution (https://trigger.dev/docs/config/config-file#external, « Any packages that install
+  // or build a native binary or use WebAssembly (WASM) should be added to external … sharp »).
+  build: { external: ['sharp', 'satori'] },
   retries: { enabledInDev: false, default: { maxAttempts: 1 } },
 });

@@ -308,6 +308,8 @@ const JOBS: Record<string, string> = {
   'fx-refresh': 'taux de change, aucun espace',
   'media-submit':
     'lancée par la route generations (writable) ou la bascule (writable) ; ne dépense que ce que la route a réservé, une seule fois (claim_attempt)',
+  'media-design':
+    'lancée par la route generations (writable) après la réservation des crédits ; le détourage est compté sur le fournisseur (provider_usage), jamais sur les crédits ; une seule fois (design écrit une fois)',
   'media-collect':
     'copie un résultat déjà payé et enregistré : rend ou consomme des crédits déjà réservés, rien de nouveau',
   'media-sweep': 'reprise des générations bloquées déjà réservées ; jamais de nouvelle réservation',

@@ -30,7 +30,7 @@ export async function inspectImage(bytes: Uint8Array): Promise<ImageInfo | null>
   try {
     const meta = await sharp(bytes, { limitInputPixels: MAX_IMAGE_PIXELS }).metadata();
     if (!meta.width || !meta.height) return null;
-    return { kind, width: meta.width, height: meta.height, hasAlpha: meta.hasAlpha === true };
+    return { kind, width: meta.width, height: meta.height, hasAlpha: meta.hasAlpha };
   } catch {
     return null;
   }
