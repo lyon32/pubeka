@@ -5,6 +5,7 @@ import type { ServiceCtx } from '../context';
 import { deliverRendered, type Delivery } from '../visuals/deliver';
 import { loadAttempt, loadRequest, resultFromJson } from './generation-common';
 import { FILES_RETENTION_DAYS, MAX_COLLECT_TRIES, isVideoCapability } from './generation-config';
+import { removeOrphanJobFiles } from './orphan-files';
 import type { AttemptRef, GenerationDeps } from './ports';
 
 export type CollectOutcome =
@@ -152,27 +153,13 @@ export async function collectResult(
     await deps.storage.removeVisuals(own);
     return { kind: 'noop' };
   }
-  // Livrée : les fichiers des essais précédents (tâche tuée) ne sont plus référencés ; suppression au mieux, un absent est un succès.
-  await deps.storage.removeVisuals(staleTryPaths(copied, deliveries, tries)).catch(() => undefined);
+  // Livrée : les fichiers d'une collecte précédente tuée (autre numéro d'essai, autre extension) n'ont aucun visuel. On retire ceux de
+  // CET envoi que rien ne référence, au mieux : un échec est repris par le ménage de 7 jours.
+  const slots = new Set(Array.from({ length: attempt.expectedCount }, (_, i) => attempt.slot + i));
+  await removeOrphanJobFiles(deps, { workspaceId: ref.workspaceId, jobId: ref.jobId, slots }).catch(
+    () => undefined,
+  );
   return { kind: 'delivered', delivered: r.result.delivered, finalized: r.finalized };
-}
-
-/** Chemins que les essais précédents ont pu laisser (même forme que ceux de cet essai, numéro plus petit). */
-function staleTryPaths(
-  copied: readonly { path: string }[],
-  deliveries: readonly { written: string[] }[] | null,
-  tries: number,
-): string[] {
-  const mine = [...copied.map((c) => c.path), ...(deliveries ?? []).flatMap((d) => d.written)];
-  const out: string[] = [];
-  for (let earlier = 1; earlier < tries; earlier += 1)
-    for (const path of mine)
-      out.push(
-        path
-          .replace(`.t${String(tries)}.`, `.t${String(earlier)}.`)
-          .replace(`-t${String(tries)}.`, `-t${String(earlier)}.`),
-      );
-  return out;
 }
 
 /** Utile aux tâches : une tentative est-elle prête à être collectée ? */

@@ -2,6 +2,7 @@
 // dans une campagne (la base ne rend que les visuels non utilisés).
 import type { ServiceCtx } from '../context';
 import { FILES_RETENTION_DAYS } from './generation-config';
+import { removeOrphanJobFiles } from './orphan-files';
 import type { GenerationDeps } from './ports';
 
 /** Espaces ajoutés au nettoyage du cache à chaque passe (borne). */
@@ -15,7 +16,7 @@ function pathsOf(renderPaths: unknown): string[] {
 /**
  * Cache du détourage (`<espace>/cutouts/<sha>.png`) : un simple cache, jamais une donnée du client. Chaque visuel a SA copie (clé
  * `cutout` de `render_paths`, supprimée avec lui) ; pour les espaces traités, on retire aussi les fichiers du cache créés depuis
- * plus de 7 jours. Un échec ici n'empêche rien : la passe suivante recommence.
+ * plus de 7 jours, SAUF ceux qu'une génération en cours utilise. Un échec ici n'empêche rien : la passe suivante recommence.
  */
 async function purgeCutoutCache(
   ctx: ServiceCtx,
@@ -26,9 +27,43 @@ async function purgeCutoutCache(
   for (const workspaceId of workspaces) {
     try {
       const old = await deps.storage.listCutoutCache(workspaceId, before);
-      await deps.storage.removeVisuals(old);
+      // Jamais un détourage dont une génération en cours a besoin (sa scène payée serait perdue). Lu JUSTE avant la suppression ;
+      // une lecture en échec saute l'espace (le `catch` ci-dessous) : dans le doute, on ne supprime rien.
+      const refs = await deps.db.activeCutoutRefs(workspaceId);
+      if (refs.pending) continue;
+      await deps.storage.removeVisuals(old.filter((path) => !refs.paths.includes(path)));
     } catch {
       // Rien à confirmer : un cache non nettoyé se nettoie à la passe suivante.
+    }
+  }
+}
+
+/**
+ * Fichiers d'une collecte tuée APRÈS la livraison (aucun visuel ne les référence jamais) : retirés avec les visuels de leur génération.
+ * Un échec n'empêche rien : la passe suivante recommence tant qu'un visuel de la génération expire.
+ */
+async function purgeOrphans(
+  deps: GenerationDeps,
+  expired: Awaited<ReturnType<GenerationDeps['db']['claimExpiredVisuals']>>,
+  done: ReadonlySet<string>,
+): Promise<void> {
+  const jobs = new Map<string, { workspaceId: string; jobId: string }>();
+  for (const v of expired) {
+    const [workspace, jobId, file, ...rest] = v.scenePath?.split('/') ?? [];
+    if (
+      workspace === v.workspaceId &&
+      jobId !== undefined &&
+      file !== undefined &&
+      rest.length === 0
+    ) {
+      jobs.set(`${workspace}/${jobId}`, { workspaceId: workspace, jobId });
+    }
+  }
+  for (const { workspaceId, jobId } of jobs.values()) {
+    try {
+      await removeOrphanJobFiles(deps, { workspaceId, jobId, ignoreVisuals: done });
+    } catch {
+      // Rien à confirmer : un orphelin non retiré se retire à la passe suivante.
     }
   }
 }
@@ -55,6 +90,7 @@ export async function purgeExpiredVisuals(
     }
   }
   if (done.length > 0) await deps.db.confirmVisualsDeleted(done, now);
+  await purgeOrphans(deps, expired, new Set(done));
   // Espaces des visuels expirés, plus ceux d'une génération créée il y a 7 à 14 jours : une génération échouée après le détourage
   // n'a aucun visuel, mais son cache doit partir aussi. La fenêtre de 7 jours est visitée par 7 passes quotidiennes ; bornée à 200.
   const day = 86_400_000;

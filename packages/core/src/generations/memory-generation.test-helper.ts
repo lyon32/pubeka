@@ -2,7 +2,7 @@
 // migration 0025 (réservation, libération, consommation, budget) ; les verrous, la RLS et la vraie concurrence sont prouvés
 // par les tests PGlite (`supabase/tests/generations.test.mjs`), pas ici.
 import { AppError } from '@pubeka/contracts';
-import type { AttemptLookup, AttemptRow, Json } from '@pubeka/db';
+import type { AttemptLookup, AttemptRow, CutoutClaim, Json } from '@pubeka/db';
 import { fakeScenePng } from './fake-images';
 import { fixedClock, FakeMediaProvider, type FixedClock } from '@pubeka/testing';
 import type { MemberCtx, ServiceCtx } from '../context';
@@ -669,6 +669,86 @@ export class MemoryGenerationDb implements GenerationDb {
     this.spentUsd[provider] = (this.spentUsd[provider] ?? 0) + costUsd;
     return Promise.resolve();
   }
+  /** Réservations de détourage : MÊMES règles que la migration 0028 (voir `private.claim_cutout`). */
+  cutoutClaims = new Map<
+    string,
+    {
+      jobId: string;
+      state: 'reserved' | 'sent' | 'uncertain' | 'failed';
+      request: { provider: string; requestId: string; endpoint: string } | null;
+      updatedAt: Date;
+    }
+  >();
+  /** Date de création des générations absentes de `jobs` (tests du détourage seul) ; absente = très ancienne. */
+  jobQueuedAt = new Map<string, Date>();
+  claimCutout(ws: string, sha: string, jobId: string, now: string): Promise<CutoutClaim> {
+    const key = `${ws}:${sha}`;
+    const at = new Date(now);
+    const queued = this.jobs.get(jobId)?.queuedAt ?? this.jobQueuedAt.get(jobId) ?? new Date(0);
+    const c = this.cutoutClaims.get(key);
+    const take = () => {
+      this.cutoutClaims.set(key, { jobId, state: 'reserved', request: null, updatedAt: at });
+      return Promise.resolve<CutoutClaim>({ outcome: 'won' });
+    };
+    if (c === undefined) return take();
+    const age = at.getTime() - c.updatedAt.getTime();
+    if (c.state === 'failed' && queued > c.updatedAt) return take();
+    if (c.state !== 'failed' && c.jobId !== jobId && age > 3_600_000) return take();
+    return Promise.resolve({
+      outcome: 'lost',
+      state: c.state,
+      own: c.jobId === jobId,
+      request: c.state === 'sent' ? c.request : null,
+    });
+  }
+  markCutoutSent(
+    ws: string,
+    sha: string,
+    jobId: string,
+    request: { provider: string; requestId: string; endpoint: string },
+    now: string,
+  ) {
+    const c = this.cutoutClaims.get(`${ws}:${sha}`);
+    if (c?.jobId !== jobId || c.state !== 'reserved') return Promise.resolve(false);
+    Object.assign(c, { state: 'sent', request, updatedAt: new Date(now) });
+    return Promise.resolve(true);
+  }
+  markCutoutUncertain(ws: string, sha: string, jobId: string, now: string) {
+    const c = this.cutoutClaims.get(`${ws}:${sha}`);
+    if (c?.jobId !== jobId || c.state !== 'reserved') return Promise.resolve(false);
+    Object.assign(c, { state: 'uncertain', updatedAt: new Date(now) });
+    return Promise.resolve(true);
+  }
+  releaseCutout(ws: string, sha: string, jobId: string) {
+    const key = `${ws}:${sha}`;
+    const c = this.cutoutClaims.get(key);
+    if (c?.jobId !== jobId || c.state !== 'reserved') return Promise.resolve(false);
+    this.cutoutClaims.delete(key);
+    return Promise.resolve(true);
+  }
+  failCutout(ws: string, sha: string, now: string) {
+    const c = this.cutoutClaims.get(`${ws}:${sha}`);
+    if (c?.state !== 'sent') return Promise.resolve(false);
+    Object.assign(c, { state: 'failed', updatedAt: new Date(now) });
+    return Promise.resolve(true);
+  }
+  completeCutout(ws: string, sha: string) {
+    return Promise.resolve(this.cutoutClaims.delete(`${ws}:${sha}`));
+  }
+  activeCutoutRefs(ws: string) {
+    const paths: string[] = [];
+    let pending = false;
+    for (const [id, j] of this.jobs) {
+      if (j.workspaceId !== ws || !['queued', 'running'].includes(j.status)) continue;
+      const design = this.designs.get(id) as { cutout_path?: unknown } | undefined;
+      if (typeof design?.cutout_path === 'string') paths.push(design.cutout_path);
+      else if (design === undefined) {
+        const request = j.request as { product_image_path?: unknown } | null;
+        pending ||= typeof request?.product_image_path === 'string';
+      }
+    }
+    return Promise.resolve({ paths, pending });
+  }
   cutoutModel() {
     return Promise.resolve(
       [...this.models.values()].find(
@@ -767,6 +847,14 @@ export class MemoryStorage implements GenerationStorage {
   }
   existsVisual(path: string) {
     return Promise.resolve(this.files.has(path));
+  }
+  listJobFiles(ws: string, jobId: string) {
+    const prefix = `${ws}/${jobId}/`;
+    return Promise.resolve(
+      [...this.files.keys()].filter(
+        (p) => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'),
+      ),
+    );
   }
   listCutoutCache(ws: string, before: Date) {
     return Promise.resolve(

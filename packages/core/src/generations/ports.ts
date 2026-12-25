@@ -134,9 +134,21 @@ export interface GenerationDb {
   /** S22 : design écrit UNE fois (rend le gagnant), coût du détourage sans crédit, mise à jour gardée par la version. */
   storeJobDesign: Bound<typeof dbCalls.storeJobDesign>;
   recordProviderUsage: Bound<typeof dbCalls.recordProviderUsage>;
+  /** Détourage : une seule réservation payante par (espace, photo), migration 0028. */
+  claimCutout: Bound<typeof dbCalls.claimCutout>;
+  markCutoutSent: Bound<typeof dbCalls.markCutoutSent>;
+  markCutoutUncertain: Bound<typeof dbCalls.markCutoutUncertain>;
+  releaseCutout: Bound<typeof dbCalls.releaseCutout>;
+  failCutout: Bound<typeof dbCalls.failCutout>;
+  completeCutout: Bound<typeof dbCalls.completeCutout>;
   updateVisualRender: Bound<typeof dbCalls.updateVisualRender>;
   /** Le design gardé (colonne `design`), à valider avant usage. `null` : pas encore écrit, ou génération inconnue. */
   getDesign(jobId: string, workspaceId: string): Promise<unknown>;
+  /**
+   * Détourages dont une génération EN COURS (`queued` ou `running`) a besoin : chemins déjà écrits dans son design, et `pending`
+   * quand une génération en cours a une photo mais pas encore de design (son détourage se décide en ce moment même).
+   */
+  activeCutoutRefs(workspaceId: string): Promise<{ paths: string[]; pending: boolean }>;
   /** Premier modèle actif de capacité `cutout` (tri `sort_order`), `standard`. `null` : aucun. */
   cutoutModel(): Promise<ModelForGeneration | null>;
   /** Visuel d'un espace, `null` s'il n'existe pas dans CET espace. */
@@ -172,6 +184,8 @@ export interface GenerationStorage {
   /** Octets d'un fichier du kit de marque (compartiment `brand`, logo). `null` : absent. */
   readBrand(path: string): Promise<Uint8Array | null>;
   existsVisual(path: string): Promise<boolean>;
+  /** Chemins complets des fichiers de `<espace>/<génération>/` (visuels et copies), sans les sous-dossiers. */
+  listJobFiles(workspaceId: string, jobId: string): Promise<string[]>;
   /** Fichiers de `<espace>/cutouts/` créés avant `before` (cache du détourage, ménage à 7 jours). Chemins complets. */
   listCutoutCache(workspaceId: string, before: Date): Promise<string[]>;
 }
@@ -215,6 +229,7 @@ export function bindDbCalls(
   | 'creditsRefunded'
   | 'getDesign'
   | 'cutoutModel'
+  | 'activeCutoutRefs'
   | 'getVisual'
   | 'designContext'
 > {
@@ -246,6 +261,12 @@ export function bindDbCalls(
     setQueuePosition: (...a) => dbCalls.setQueuePosition(svc, ...a),
     storeJobDesign: (...a) => dbCalls.storeJobDesign(svc, ...a),
     recordProviderUsage: (...a) => dbCalls.recordProviderUsage(svc, ...a),
+    claimCutout: (...a) => dbCalls.claimCutout(svc, ...a),
+    markCutoutSent: (...a) => dbCalls.markCutoutSent(svc, ...a),
+    markCutoutUncertain: (...a) => dbCalls.markCutoutUncertain(svc, ...a),
+    releaseCutout: (...a) => dbCalls.releaseCutout(svc, ...a),
+    failCutout: (...a) => dbCalls.failCutout(svc, ...a),
+    completeCutout: (...a) => dbCalls.completeCutout(svc, ...a),
     updateVisualRender: (...a) => dbCalls.updateVisualRender(svc, ...a),
   };
 }
