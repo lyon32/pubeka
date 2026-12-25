@@ -1,6 +1,6 @@
 # Exceptions du contrôle Trivy (CI_CD §3.4). Chacune a une raison ET une date de fin : passé cette date, elle bloque de nouveau.
 vulnerabilities:
-  - id: GHSA-fchq-xxfc-3c5m
+  - id: CVE-2026-154431
     expired_at: 2026-12-27
     statement: >-
       hono, gravité faible (adaptateur AWS Lambda, non utilisé), tiré par la CLI trigger.dev. La version corrigée 4.13.26

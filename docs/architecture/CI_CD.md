@@ -247,7 +247,7 @@ Comme les migrations restent compatibles avec la version précédente (§6.2), r
 
 Les paramètres utilisés (`node-version-file`, `cache`, `run_install`, `version`, `fetch-depth`, `persist-credentials`, `retention-days`, `if-no-files-found`) ont été vérifiés dans le fichier `action.yml` de **chaque** version épinglée. Outils lancés dans la CI : CLI Supabase **2.118.0**, CLI Vercel **60.1.1**, CLI Trigger.dev **4.6.4** (ENV_SETUP §4).
 
-**Pas de CodeQL** : sur un dépôt privé, il demande GitHub Advanced Security (offre payante). Le lint de sécurité, gitleaks, `pnpm audit` et les tests d'attaque de la base couvrent l'essentiel.
+**Pas de CodeQL pour l'instant** : il est gratuit tant que le dépôt est public ([documentation](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning)), payant s'il devient privé. À décider par la personne. Le lint de sécurité, gitleaks, `pnpm audit`, Trivy et les tests d'attaque de la base couvrent l'essentiel.
 
 ---
 
@@ -289,7 +289,7 @@ Environnements, secrets et variables :
 | `pubeka-provider-tests` | `FAL_KEY`, `HF_KEY`, `SASPAY_TEST_SECRET_KEY`, `META_TEST_ACCESS_TOKEN` | `META_TEST_AD_ACCOUNT_ID` |
 | (dépôt) | — | `PUBEKA_PIPELINE_ENABLED` = `true` **en dernier**, quand tout le reste est prêt |
 
-🧪 Le dépôt est **privé** et possède déjà deux environnements créés par Vercel (`Preview`, `Production`). Les environnements Pubeka ont des noms différents pour ne pas s'y mélanger. Si l'offre GitHub ne permet pas les environnements sur un dépôt privé, les mêmes secrets passent au niveau du dépôt, avec les préfixes `STAGING_` et `PROD_`.
+🧪 Le dépôt est **public** (constaté le 25/12/2026) et possède déjà deux environnements créés par Vercel (`Preview`, `Production`). Les environnements Pubeka ont des noms différents pour ne pas s'y mélanger. Si l'offre GitHub ne permet pas les environnements sur un dépôt privé, les mêmes secrets passent au niveau du dépôt, avec les préfixes `STAGING_` et `PROD_`.
 
 **État au 13/10/2026 (S07)** : les secrets et variables de la préproduction sont **au niveau du dépôt**, sans préfixe. `deploy-staging.yml` garde `environment: pubeka-staging` : un secret du dépôt reste lisible par une tâche qui déclare un environnement (l'environnement ne fait qu'**ajouter** ses propres secrets), et l'environnement sert à suivre les déploiements et leur adresse. Conséquence : ces secrets sont aussi lisibles par `release.yml`. Avant S36, ranger les secrets de production à part (environnement `pubeka-production`, ou préfixe `PROD_`) pour qu'un jeton de production ne soit jamais lisible par la préproduction (§8).
 
@@ -300,7 +300,7 @@ Environnements, secrets et variables :
 - Branche à jour avec `main` avant la fusion.
 - Pas de poussée forcée, pas de suppression de `main`.
 
-🧪 Sur un dépôt privé, ces règles dépendent de l'offre GitHub. Si elles ne sont pas disponibles, la règle reste la même mais n'est pas imposée par GitHub : ne jamais fusionner une PR dont « CI terminée » est rouge.
+⚠️ Constaté le 25/12/2026 : `main` n'a **aucune** protection sur GitHub. L'activer demande l'accord de la personne ; en attendant, la règle reste la même mais n'est pas imposée par GitHub : ne jamais fusionner une PR dont « CI terminée » est rouge.
 
 ### 9.5 Renovate 🔶
 
