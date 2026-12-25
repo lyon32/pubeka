@@ -75,7 +75,7 @@ Effet mesuré dans une conversation de terminal : 246 outils avant, 30 après ; 
 | `garde-commandes` | avant une commande | refuse push sur `main`, `--no-verify`, mise en production, fusion sans « CI terminée » verte ; demande l'accord pour une base distante |
 | `garde-fichiers` | avant une écriture | refuse une migration déjà dans `main` et les fichiers générés ; couleurs et garde-fous : accord |
 | `garde-outils` | avant une compétence ou un outil MCP | applique la liste fermée, 3 compétences au plus par agent |
-| `verifie-fin` | quand Claude ou un agent veut finir | format, types et tests liés au code modifié ; exige la ligne « Passe à : ». 3 blocages au plus, puis « NON vérifié » |
+| `verifie-fin` | quand Claude ou un agent veut finir | format, types et tests liés au code modifié ; exige la ligne « Passe à : ». Contrôle le dossier où l'agent a travaillé (lu dans son historique, car le `cwd` reçu est celui de la conversation principale) ; pour Claude, son dossier et ceux où il a écrit. 3 blocages au plus, puis « NON vérifié » |
 | `reprise` | au début d'une conversation | affiche le suivi de la session de la branche |
 
 Ils évitent les erreurs, ils ne remplacent ni la CI ni le contrôleur : une commande déguisée passerait. Un agent ne peut pas les modifier. Tests : `pnpm test:hooks`, lancés aussi par la CI. Référence : [hooks de Claude Code](https://code.claude.com/docs/en/hooks).

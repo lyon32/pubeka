@@ -151,6 +151,69 @@ test('fin : bloque trois fois, puis rend la main ; muet sur main', () => {
   }
 });
 
+test('fin : contrôle le dossier où l’agent a travaillé, pas celui du chef de projet', () => {
+  const chef = depot('feat/chef');
+  const codeur = path.join(chef, '.claude/worktrees/codeur');
+  const hors = mkdtempSync(path.join(os.tmpdir(), 'pubeka-hors-'));
+  const historique = path.join(hors, 'agent.jsonl');
+  const outils = (...liste) =>
+    writeFileSync(
+      historique,
+      ['pas du json', ...liste.map(([name, input]) => JSON.stringify({ cwd: chef, message: { content: [{ type: 'tool_use', name, input }] } }))].join('\n'),
+    );
+  const agent = (id) =>
+    hook('verifie-fin.mjs', {
+      cwd: chef,
+      session_id: 's',
+      hook_event_name: 'SubagentStop',
+      agent_id: id,
+      agent_type: 'correcteur-bugs',
+      agent_transcript_path: historique,
+      last_assistant_message: 'Passe à : controleur — relire',
+    });
+  try {
+    writeFileSync(path.join(chef, '.git/info/exclude'), '.claude/\n');
+    assert.equal(spawnSync('git', ['worktree', 'add', '-q', '-b', 'fix/codeur', codeur], { cwd: chef }).status, 0);
+    const msys = codeur.replaceAll('\\', '/').replace(/^([A-Za-z]):/, (_, l) => `/${l.toLowerCase()}`);
+
+    // Rouge chez le codeur, propre chez le chef : bloqué, quel que soit l'outil d'écriture.
+    writeFileSync(path.join(codeur, 'a.ts'), 'const a=1');
+    outils(['Edit', { file_path: path.join(codeur, 'a.ts') }]);
+    assert.equal(agent('1').decision, 'block');
+    outils(['Bash', { command: `cd "${msys}" && sed -i s/a/b/ a.ts` }]);
+    assert.equal(agent('2').decision, 'block');
+    outils(['Bash', { command: 'cd .claude/worktrees/codeur; git commit -m x' }]);
+    assert.equal(agent('3').decision, 'block');
+    outils(['Bash', { command: `git -C "${codeur}" commit -m x` }]);
+    assert.equal(agent('4').decision, 'block');
+    // Sans trace d'un autre dossier, ou sans historique lisible : le dossier du chef, comme avant.
+    outils(['Bash', { command: 'ls' }]);
+    assert.equal(agent('5'), null);
+    rmSync(historique);
+    assert.equal(agent('6'), null);
+
+    // Le chef reste contrôlé, et aussi pour ce qu'il a écrit dans un autre dossier.
+    outils(['Edit', { file_path: path.join(codeur, 'a.ts') }]);
+    const stop = () => hook('verifie-fin.mjs', { cwd: chef, session_id: 's', hook_event_name: 'Stop', transcript_path: historique });
+    assert.equal(stop().decision, 'block');
+    outils(['Bash', { command: `cd "${msys}" && git log` }]);
+    assert.equal(stop(), null);
+
+    // Propre chez le codeur, rouge chez le chef : le codeur n'est pas bloqué pour le travail d'un autre.
+    rmSync(path.join(codeur, 'a.ts'));
+    writeFileSync(path.join(chef, 'b.ts'), 'const b=1');
+    outils(['Write', { file_path: path.join(codeur, 'a.ts') }]);
+    assert.equal(agent('7'), null);
+    assert.equal(stop().decision, 'block');
+    // Un dossier qui n'appartient pas au dépôt ne détourne jamais le contrôle.
+    outils(['Write', { file_path: path.join(hors, 'c.ts') }]);
+    assert.equal(agent('8').decision, 'block');
+  } finally {
+    rmSync(chef, { recursive: true, force: true });
+    rmSync(hors, { recursive: true, force: true });
+  }
+});
+
 test('fiches : chaque agent est cadré et ses compétences sont dans la liste', () => {
   for (const a of AGENTS) {
     const t = readFileSync(path.join(ici, '../agents', `${a}.md`), 'utf8');
