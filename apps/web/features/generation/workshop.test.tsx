@@ -36,7 +36,10 @@ function stub(
     vi.fn((url: string, init?: RequestInit) => {
       calls.push({
         url,
-        body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+        body:
+          init?.body === undefined
+            ? undefined
+            : JSON.parse(typeof init.body === 'string' ? init.body : '{}'),
       });
       const out = handler(url, init);
       return Promise.resolve(new Response(JSON.stringify(out), { status: 200 }));
@@ -114,7 +117,9 @@ describe('Détail', () => {
     let current = visual('v1');
     const calls = stub((url, init) => {
       if (init?.method === 'POST') {
-        const body = JSON.parse(String(init.body)) as { layers: { value: string }[] };
+        const body = JSON.parse(typeof init.body === 'string' ? init.body : '{}') as {
+          layers: { value: string }[];
+        };
         current = visual('v1', { layers: [{ role: 'price', text: body.layers[0]?.value }] });
         return { type: 'layers', saved: true, overflow: [], visual: current };
       }
