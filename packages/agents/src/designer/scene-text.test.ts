@@ -4,6 +4,9 @@ import { sceneTextProblem } from './schema';
 // TR-MED-01 : aucun texte à afficher dans la scène. Les scènes banales passent, tout ce qui ressemble à du texte (prix, numéro,
 // date, promotion, code de couleur) est refusé. En cas de doute, refuser.
 const ACCEPTED = [
+  'baked goods on a sales counter',
+  'a customer in a hurry crossing the street',
+  'a woman choosing what to buy at the market',
   'a free-standing wooden shelf',
   'wrinkle-free cotton shirt',
   'a sugar-free drink in a glass',
@@ -44,6 +47,16 @@ const ACCEPTED = [
 ];
 
 const REFUSED = [
+  'Limited time only',
+  'Hurry, buy now',
+  'Order now',
+  'Shop today',
+  'while stocks last',
+  'last chance',
+  'Achetez maintenant',
+  'Commandez vite',
+  'Dépêchez-vous',
+  'durée limitée',
   'Buy one get one free',
   'Free delivery sticker',
   'Save big, limited offer',
