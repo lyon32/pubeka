@@ -679,7 +679,7 @@ export async function renderVisual(args: {
   brand: BrandKit;
 }): Promise<{ png: Uint8Array; overflow: LayerOverflow[] }>;
 // Le texte est TOUJOURS posé ici, jamais par l'IA. `overflow` signale un texte trop long pour sa zone.
-// Moteur ❓ (Satori + resvg ou sharp, ARCHITECTURE §19 point 3) : caché derrière cette signature.
+// Moteur : Satori (texte en tracés) + sharp (image finale), ARCHITECTURE §19 point 3 : caché derrière cette signature.
 ```
 
 ### 6.16 Contexte des cas d'usage — `packages/core/src/context.ts`
