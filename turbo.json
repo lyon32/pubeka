@@ -81,7 +81,8 @@
         "MAILPIT_URL",
         "NEXT_PUBLIC_CAPTCHA_SITE_KEY",
         "E2E_BROWSER",
-        "E2E_SHARD"
+        "E2E_SHARD",
+        "PW_TEST_CONNECT_WS_ENDPOINT"
       ]
     },
     "e2e:smoke": {
