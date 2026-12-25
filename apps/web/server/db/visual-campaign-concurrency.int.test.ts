@@ -8,6 +8,7 @@ import {
   confirmVisualsDeleted,
   creditBalances,
   listVisuals,
+  replaceVisualWithPhoto,
   setVisualChosen,
   useVisualInCampaign,
   type ServiceClient,
@@ -236,6 +237,127 @@ describe('S23 ménage contre choix, au même instant (vraie base)', () => {
       const v1 = await visualRow(r.v1);
       expect(v1.used_in_campaign).toBe(true);
       expect(v1.files_purge_claimed_at).toBeNull();
+    }
+  });
+});
+
+async function makePhoto(sp: Space): Promise<string> {
+  const res = await svc
+    .from('sources')
+    .insert({
+      workspace_id: sp.workspaceId,
+      type: 'image' as const,
+      file_path: `${sp.workspaceId}/s23/${randomUUID()}.jpg`,
+    })
+    .select('id')
+    .single();
+  expect(res.error).toBeNull();
+  return res.data?.id ?? '';
+}
+/** Publie une campagne brouillon par les transitions permises (le visuel est déjà rattaché). */
+async function publishCampaign(id: string): Promise<void> {
+  for (const status of ['publishing', 'in_review', 'active'] as const) {
+    const r = await svc.from('campaigns').update({ status }).eq('id', id);
+    expect(r.error).toBeNull();
+  }
+}
+async function campaignVersion(id: string): Promise<number> {
+  const r = await svc.from('campaigns').select('version').eq('id', id).single();
+  expect(r.error).toBeNull();
+  return r.data?.version ?? -1;
+}
+
+describe('S23 0030 : version attendue, remplacement par une photo, copie (vraie base)', () => {
+  it('S23 12 choix différents avec la même version attendue au même instant : un seul passe, les autres stale_version', async () => {
+    const [c = ''] = await makeCampaigns(main, 1);
+    const vs = await makeVisuals(main, 12, { expire: at(30 * DAY) });
+    const ver = await campaignVersion(c);
+    const rs = await Promise.all(
+      vs.map((v) =>
+        useVisualInCampaign(svc, {
+          workspaceId: main.workspaceId,
+          campaignId: c,
+          visualId: v,
+          now: CHOOSE_NOW,
+          expectedVersion: ver,
+        }),
+      ),
+    );
+    expect(rs.filter((r) => r.outcome === 'done')).toHaveLength(1);
+    expect(rs.filter((r) => r.outcome === 'stale_version')).toHaveLength(11);
+    const winner = vs[rs.findIndex((r) => r.outcome === 'done')] ?? '';
+    expect(await campaignVisual(c)).toBe(winner);
+    for (const v of vs) expect((await visualRow(v)).used_in_campaign).toBe(v === winner);
+    expect(await campaignVersion(c)).toBe(ver + 1);
+  });
+
+  it('S23 le même remplacement par une photo 10 fois au même instant : une seule écriture, les autres noop', async () => {
+    const [c = ''] = await makeCampaigns(main, 1);
+    const [v = ''] = await makeVisuals(main, 1, { expire: at(30 * DAY) });
+    const photo = await makePhoto(main);
+    expect((await use(main, c, v)).outcome).toBe('done');
+    const ad = await svc
+      .from('ads')
+      .insert({ workspace_id: main.workspaceId, campaign_id: c, visual_id: v });
+    expect(ad.error).toBeNull();
+    await publishCampaign(c);
+    const rs = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        replaceVisualWithPhoto(svc, {
+          workspaceId: main.workspaceId,
+          campaignId: c,
+          sourceId: photo,
+          now: CHOOSE_NOW,
+        }),
+      ),
+    );
+    expect(rs.filter((r) => r.outcome === 'done')).toHaveLength(1);
+    expect(rs.filter((r) => r.outcome === 'noop')).toHaveLength(9);
+    expect(rs.flatMap((r) => r.releasedVisualIds)).toEqual([v]);
+    const row = await visualRow(v);
+    expect(row.used_in_campaign).toBe(false);
+    expect(Date.parse(row.files_expire_at ?? '')).toBe(Date.parse(CHOOSE_NOW) + 7 * DAY);
+    expect(await campaignVisual(c)).toBeNull();
+    const ads = await svc.from('ads').select('visual_id').eq('campaign_id', c);
+    expect((ads.data ?? []).every((a) => a.visual_id === null)).toBe(true);
+  });
+
+  it('S23 copie contre remplacement par une photo, au même instant (20 duels) : le visuel de la copie reste utilisé', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const [orig = ''] = await makeCampaigns(main, 1);
+      const [v = ''] = await makeVisuals(main, 1, { expire: at(30 * DAY) });
+      const photo = await makePhoto(main);
+      expect((await use(main, orig, v)).outcome).toBe('done');
+      await publishCampaign(orig);
+      const copyInsert = () =>
+        svc
+          .from('campaigns')
+          .insert({ workspace_id: main.workspaceId, name: 'S23 copie', visual_id: v })
+          .select('id')
+          .single();
+      const swap = () =>
+        replaceVisualWithPhoto(svc, {
+          workspaceId: main.workspaceId,
+          campaignId: orig,
+          sourceId: photo,
+          now: CHOOSE_NOW,
+        });
+      const [copy, swapped] =
+        round % 2 === 0
+          ? await Promise.all([copyInsert(), swap()])
+          : ((await Promise.all([swap(), copyInsert()])).reverse() as [
+              Awaited<ReturnType<typeof copyInsert>>,
+              Awaited<ReturnType<typeof swap>>,
+            ]);
+      expect(copy.error).toBeNull();
+      if (copy.data !== null) campaignIds.push(copy.data.id);
+      expect(swapped.outcome).toBe('done');
+      expect(await campaignVisual(copy.data?.id ?? '')).toBe(v);
+      expect(await campaignVisual(orig)).toBeNull();
+      // Invariant : la copie garde le visuel, il reste « utilisé » (jamais de fenêtre où le ménage le prendrait).
+      expect((await visualRow(v)).used_in_campaign).toBe(true);
+      const claimed = await claimExpiredVisuals(svc, at(10 * DAY), 1000, 3600);
+      expect(claimed.map((x) => x.visualId)).not.toContain(v);
     }
   });
 });

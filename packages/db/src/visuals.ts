@@ -4,7 +4,13 @@ import { toAppError, unwrap } from './errors';
 import type { Tables } from './database.types';
 
 export type UseVisualOutcome =
-  'done' | 'noop' | 'campaign_not_found' | 'campaign_not_editable' | 'visual_not_found' | 'gone';
+  | 'done'
+  | 'noop'
+  | 'stale_version'
+  | 'campaign_not_found'
+  | 'campaign_not_editable'
+  | 'visual_not_found'
+  | 'gone';
 export type VisualGoneReason = 'deleted' | 'reserved' | 'expired';
 
 export interface UseVisualResult {
@@ -20,6 +26,7 @@ export interface UseVisualResult {
 const OUTCOMES: readonly string[] = [
   'done',
   'noop',
+  'stale_version',
   'campaign_not_found',
   'campaign_not_editable',
   'visual_not_found',
@@ -41,12 +48,19 @@ function isReason(v: string): v is VisualGoneReason {
 /**
  * Rattache `visualId` à une campagne brouillon (nul = revenir à la photo) sous le verrou de la campagne puis des visuels.
  * Idempotent : même visuel = `noop`. Refus (jamais une exception) : `campaign_not_found`, `campaign_not_editable`,
- * `visual_not_found` (inconnu ou autre espace), `gone` (supprimé, réservé par le ménage ou échu). Choisir un visuel efface la
+ * `visual_not_found` (inconnu ou autre espace), `gone` (supprimé, réservé par le ménage ou échu), `stale_version` (la campagne
+ * n'est plus à `expectedVersion`, contrôlé sous le verrou : rien n'est écrit). Choisir un visuel efface la
  * photo choisie (`visual_source_id`) : les deux sont exclusifs.
  */
 export async function useVisualInCampaign(
   svc: ServiceClient,
-  args: { workspaceId: string; campaignId: string; visualId: string | null; now: string },
+  args: {
+    workspaceId: string;
+    campaignId: string;
+    visualId: string | null;
+    now: string;
+    expectedVersion?: number;
+  },
 ): Promise<UseVisualResult> {
   const rows = unwrap(
     await svc.rpc('use_visual_in_campaign', {
@@ -55,6 +69,7 @@ export async function useVisualInCampaign(
       // Le type généré n'accepte pas le null : la fonction SQL le prend (retour à la photo).
       p_visual: args.visualId ?? (null as unknown as string),
       p_now: args.now,
+      ...(args.expectedVersion === undefined ? {} : { p_expected_version: args.expectedVersion }),
     }),
   );
   const row = rows[0];
@@ -65,6 +80,55 @@ export async function useVisualInCampaign(
     outcome: row.outcome,
     reason: typeof row.reason === 'string' && isReason(row.reason) ? row.reason : null,
     releasedVisualId: orNull(row.released_visual_id),
+    version: typeof row.version === 'number' ? row.version : null,
+  };
+}
+
+export type ReplaceVisualOutcome = 'done' | 'noop' | 'campaign_not_found' | 'source_not_found';
+
+export interface ReplaceVisualResult {
+  outcome: ReplaceVisualOutcome;
+  /** Visuels libérés (7 jours neufs) ; vide si une autre campagne ou publicité les utilise encore. */
+  releasedVisualIds: string[];
+  /** Version de la campagne après l'écriture ; nulle si rien n'est écrit. */
+  version: number | null;
+}
+
+const REPLACE_OUTCOMES: readonly string[] = [
+  'done',
+  'noop',
+  'campaign_not_found',
+  'source_not_found',
+];
+function isReplaceOutcome(v: string): v is ReplaceVisualOutcome {
+  return REPLACE_OUTCOMES.includes(v);
+}
+
+/**
+ * Campagne DÉJÀ publiée dont le client remplace le visuel IA par une photo de l'analyse : sous le verrou de la campagne et en une
+ * transaction, pose la photo, met `campaigns.visual_id` et `ads.visual_id` à null et libère les anciens visuels qui ne servent plus
+ * (7 jours neufs). À appeler APRÈS l'accord de Meta. Rejouable sans effet (`noop`). Refus : `campaign_not_found`, `source_not_found`
+ * (inconnue, autre espace ou pas une image).
+ */
+export async function replaceVisualWithPhoto(
+  svc: ServiceClient,
+  args: { workspaceId: string; campaignId: string; sourceId: string; now: string },
+): Promise<ReplaceVisualResult> {
+  const rows = unwrap(
+    await svc.rpc('replace_visual_with_photo', {
+      p_workspace: args.workspaceId,
+      p_campaign: args.campaignId,
+      p_source: args.sourceId,
+      p_now: args.now,
+    }),
+  );
+  const row = rows[0];
+  if (row === undefined || !isReplaceOutcome(row.outcome)) {
+    throw toAppError({ message: 'Réponse inattendue de replace_visual_with_photo' });
+  }
+  return {
+    outcome: row.outcome,
+    releasedVisualIds: row.released_visual_ids,
     version: typeof row.version === 'number' ? row.version : null,
   };
 }
