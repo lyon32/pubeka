@@ -54,11 +54,27 @@ jobs:
           version: 2.118.0
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector
       - run: pnpm ci:env >> "$GITHUB_ENV"
-      - run: pnpm --filter @pubeka/web exec playwright install --with-deps "$BROWSER"
+      # Navigateurs déjà installés dans l'image officielle : `install --with-deps` télécharge des centaines de Mo de paquets
+      # Ubuntu pour WebKit, et a pris jusqu'à 40 min le 25/12/2026 (miroir lent). L'image a la version exacte de
+      # `@playwright/test` (apps/web/package.json) ; changer les deux ensemble.
+      # https://playwright.dev/docs/docker#remote-connection
+      - name: Démarrer les navigateurs (image officielle Playwright)
+        timeout-minutes: 10
         env:
-          BROWSER: ${{ matrix.browser }}
+          IMAGE: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+        run: |
+          docker run --detach --name navigateurs --init --ipc=host --network=host --add-host=app.localhost:127.0.0.1 \
+            --user pwuser --volume "$PWD:$PWD:ro" --workdir "$PWD/apps/web" "$IMAGE" \
+            node node_modules/@playwright/test/cli.js run-server --port 3100 --host 127.0.0.1
+          for _ in $(seq 30); do
+            if docker logs navigateurs 2>&1 | grep -q 'Listening on'; then exit 0; fi
+            sleep 1
+          done
+          docker logs navigateurs
+          exit 1
       - run: pnpm e2e:full
         env:
+          PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:3100/
           E2E_BROWSER: ${{ matrix.browser }}
           E2E_SHARD: ${{ matrix.shard }}/2
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
