@@ -300,7 +300,7 @@ Environnements, secrets et variables :
 - Branche à jour avec `main` avant la fusion.
 - Pas de poussée forcée, pas de suppression de `main`.
 
-⚠️ Constaté le 25/12/2026 : `main` n'a **aucune** protection sur GitHub. L'activer demande l'accord de la personne ; en attendant, la règle reste la même mais n'est pas imposée par GitHub : ne jamais fusionner une PR dont « CI terminée » est rouge.
+✅ **Active depuis le 25/12/2026** (accord de la personne) : pull request obligatoire sans approbation exigée, « CI terminée » (GitHub Actions) obligatoire, branche à jour avec `main`, ni poussée forcée ni suppression, **administrateurs compris**. Preuve : la PR 136, dont la CI est rouge, est passée à l'état « BLOCKED ». Relire le réglage : `gh api repos/lyon32/pubeka/branches/main/protection` ([documentation](https://docs.github.com/en/rest/branches/branch-protection)). Le squash n'est pas imposé par GitHub : il reste une règle de travail.
 
 ### 9.5 Renovate 🔶
 
