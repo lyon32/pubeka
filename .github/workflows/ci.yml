@@ -135,7 +135,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Unitaires et contrat, avec seuils de couverture (TESTING §4.1)
-        run: pnpm test:coverage
+        # Deux paquets à la fois : dix par défaut surchargent les 4 cœurs, et un test de rendu dépassait ses 5 s.
+        # https://turborepo.dev/docs/reference/run#--concurrency-number--percentage
+        run: pnpm test:coverage --concurrency=2
       - name: Sécurité de la base (PGlite)
         run: pnpm test:db
       # Banc des agents avec des fausses implémentations : aucun réseau, aucune clé, aucun coût (TESTING §6.1).
