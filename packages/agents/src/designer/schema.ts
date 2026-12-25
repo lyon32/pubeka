@@ -122,16 +122,19 @@ const ALLOWED_SCENE_PARTS = [
   /empty space[^.]{0,80}?\bfor text\b/gi,
   /\b\d{2,3}\s?mm\b/gi,
   /\bf\/\d+(?:\.\d+)?\b/gi,
+  // Un titre d'or (« 24k gold ») et un ensemble (« 3-piece suit ») décrivent le produit.
+  /(?<![\w.,$€£¥-])(?:9|10|14|18|22|24)\s?k\s+(?:(?:rose|white|yellow)\s+)?gold\b/gi,
+  /(?<![\w.,$€£¥-])[2-9]-piece\b/gi,
   /\b(?:no|without)\s+(?:any\s+)?(?:text|texts|letters|words|numbers|logos?|watermarks?|signs?)\b/gi,
 ];
 // Règles FERMÉES : tout ce qui n'est pas dans une liste ci-dessous reste refusé (en cas de doute, refuser).
 const NOT_AFTER = '(?<![\\w#$€£¥.,:/+\\-−–])';
-// Résolution (2k, 4k, 8k) : permise seulement en fin de phrase, devant une ponctuation, ou devant un mot de qualité d'image. Devant
-// tout autre mot (monnaie, prix, « thousand », « bonus »…) elle est refusée ; jamais précédée d'un signe monétaire.
+// Résolution : permise devant un mot de qualité d'image (« 4k photo »), ou seule entre deux virgules (« soft light, 4k, … »).
+// Partout ailleurs (« only 8k », « sold out 8k ») c'est peut-être un prix : refusée. « 2k » seul aussi, prix courant.
 const RESOLUTION_WORDS =
   'resolution|render|rendering|quality|photo|photograph|photography|image|detail|detailed|uhd|hdr|sharp|texture|textures|shot|studio|lighting|light|background|scene|wallpaper|picture|footage|video|clarity|definition';
 const RESOLUTION = new RegExp(
-  `${NOT_AFTER}[248]k\\b(?=\\s*(?:$|[,.;:!)]|(?:${RESOLUTION_WORDS})\\b))`,
+  `${NOT_AFTER}[248]k\\b(?=\\s*(?:${RESOLUTION_WORDS})\\b)|(?<=(?:^|,)\\s*)[48]k(?=\\s*(?:$|[,.]))`,
   'gi',
 );
 // Permis : un pourcentage de réglage visuel (« 20 % darker »), jamais signé (« -20 % ») ni suivi d'autre chose (« 20 % off »).
@@ -149,6 +152,9 @@ const SMALL_COUNT = new RegExp(
   `${NOT_AFTER}(?:[1-9]|1[0-2])\\s+(?:(?:${COUNT_ADJECTIVES})\\s+)?(?=(?:${COUNT_NOUNS})\\b)`,
   'gi',
 );
+// Montants et promotions écrits en toutes lettres (« one thousand francs », « two for one »). Une remise en % visuelle est déjà retirée.
+const MONEY_WORDS =
+  /\b(?:thousands?|millions?|billions?|mille|fcfa|cfa|xaf|xof|francs?|nairas?|cedis?|shillings?|dollars?|euros?|rands?|dirhams?|dinars?|birr|kwacha|pula|dalasi|ariary|metical|meticais|kwanzas?|leones?|nakfa|maloti|lilangeni|emalangeni|ouguiyas?|rupees?|percent|discounts?|promo|promos|promotions?|cashback|vouchers?|(?:one|two|three) for (?:one|two|three))\b/i;
 const QUOTES = /["“”«»„]|(?:^|\s)'[^']+'(?=\s|$|[,.])/;
 const HEX_CODE = /#[0-9a-f]{3,8}\b/i;
 const TEXT_WORDS =
@@ -160,6 +166,7 @@ export function sceneTextProblem(scene: string): string | null {
   for (const allowed of ALLOWED_SCENE_PARTS) rest = rest.replace(allowed, ' ');
   rest = rest.replace(RESOLUTION, ' ').replace(ADJUSTMENT_PERCENT, ' ').replace(SMALL_COUNT, ' ');
   if (/\d/.test(rest)) return 'aucun chiffre (prix, numéro) dans la scène';
+  if (MONEY_WORDS.test(rest)) return 'aucun montant ni promotion dans la scène';
   if (HEX_CODE.test(rest)) return 'aucun code de couleur : décris la couleur par son nom';
   if (QUOTES.test(rest)) return 'aucun texte entre guillemets dans la scène';
   if (TEXT_WORDS.test(rest)) return 'aucun texte, mot, enseigne ou logo à afficher dans la scène';

@@ -4,6 +4,10 @@ import { sceneTextProblem } from './schema';
 // TR-MED-01 : aucun texte à afficher dans la scène. Les scènes banales passent, tout ce qui ressemble à du texte (prix, numéro,
 // date, promotion, code de couleur) est refusé. En cas de doute, refuser.
 const ACCEPTED = [
+  'a 24k gold necklace on black velvet',
+  'an 18k rose gold ring',
+  'a man in a 3-piece suit',
+  '8K, golden hour',
   '3 wooden chairs around a table',
   '2 red apples on a plate',
   '4 white candles, 4k',
@@ -32,6 +36,25 @@ const ACCEPTED = [
 ];
 
 const REFUSED = [
+  'only 2k.',
+  'just 2k!',
+  '2K',
+  'Only 8k, hurry',
+  'pay 8k;',
+  'sold out 8k',
+  'NEW 4k',
+  '5 people 2k',
+  '9 bags 8k',
+  'warm light, 2k',
+  'one thousand francs',
+  'mille FCFA',
+  'zero percent',
+  'two for one',
+  'fifty naira',
+  'ten kwacha on the table',
+  'half off promo',
+  '24k only',
+  '18k francs',
   '5 thousand',
   '2 million',
   '3 bonus',
