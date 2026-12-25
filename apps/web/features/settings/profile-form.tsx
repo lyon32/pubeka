@@ -6,7 +6,7 @@ import { Button, Field } from '@pubeka/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { LOCALE_COOKIE, THEME_COOKIE } from '@pubeka/i18n';
@@ -59,6 +59,7 @@ export function ProfileForm({
   const p = useTranslations('settings.profile');
   const router = useRouter();
   const [saved, setSaved] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
   const form = useForm<ProfileFormValues>({
     resolver: zodResolver(ProfileFormSchema),
     defaultValues: initial,
@@ -76,7 +77,10 @@ export function ProfileForm({
       writeCookie(LOCALE_COOKIE, me.ui_language);
       writeCookie(THEME_COOKIE, me.theme);
       setSaved(true);
-      router.refresh();
+      // Le message n'apparaît qu'une fois la page à jour : une page rechargée pendant ce temps pouvait être interrompue.
+      startRefresh(() => {
+        router.refresh();
+      });
     },
   });
 
@@ -174,7 +178,7 @@ export function ProfileForm({
         />
       </div>
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-        <Button type="submit" disabled={save.isPending} className="w-full sm:w-auto">
+        <Button type="submit" disabled={save.isPending || refreshing} className="w-full sm:w-auto">
           {p('submit')}
         </Button>
         {save.isError ? (
@@ -182,7 +186,7 @@ export function ProfileForm({
             {t('save_failed')}
           </p>
         ) : null}
-        {saved && !save.isError ? (
+        {saved && !refreshing && !save.isError ? (
           <p role="status" className="text-meta text-muted font-semibold">
             {t('saved')}
           </p>

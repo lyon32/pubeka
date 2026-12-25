@@ -8,6 +8,7 @@ import { OAuthButtons } from './oauth-buttons';
 import { LINK_CLASS, OutcomeMessage } from './outcome-message';
 import { postAuth, type Outcome } from './post-auth';
 import { useTurnstile } from './use-turnstile';
+import { useTypedField } from './use-typed-field';
 
 export interface SignInFormProps {
   captchaSiteKey: string | undefined;
@@ -20,8 +21,8 @@ export interface SignInFormProps {
 export function SignInForm(props: SignInFormProps): ReactNode {
   const t = useTranslations('auth');
   const { mountCaptcha, captchaToken, resetCaptcha } = useTurnstile(props.captchaSiteKey);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { value: email, input: emailInput } = useTypedField();
+  const { value: password, input: passwordInput } = useTypedField();
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(props.initialOutcome);
   const [magicSent, setMagicSent] = useState(false);
@@ -80,10 +81,7 @@ export function SignInForm(props: SignInFormProps): ReactNode {
           type="email"
           autoComplete="email"
           required
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-          }}
+          {...emailInput}
         />
         <Field
           label={t('common.password')}
@@ -91,10 +89,7 @@ export function SignInForm(props: SignInFormProps): ReactNode {
           type="password"
           autoComplete="current-password"
           required
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-          }}
+          {...passwordInput}
         />
         <div ref={mountCaptcha} className="empty:hidden" />
         <OutcomeMessage outcome={outcome} />

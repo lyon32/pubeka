@@ -17,6 +17,10 @@
 |---|---|---|
 | 2026-10-12 | S03 | E10 : le déclencheur d'inscription ne crée **pas** l'essai. L'essai (abonnement `trialing`, crédits `trial`) démarre au clic sur [Commencer] de `/bienvenue/essai` (APPFLOW §5, étape 3) et sera fait en S24. LLD §10 et la fiche S03 sont corrigés. Contradiction relevée par le sous-agent S03 : LLD E10 contre APPFLOW étape 3. |
 | 2026-10-12 | S04 | D-1 : CAPTCHA **Cloudflare Turnstile**. Google et Apple passent par Supabase Auth (docs supabase.com/docs/guides/auth/social-login/auth-google et auth-apple). S04 démarre avec de faux fournisseurs ; la connexion devient réelle quand la personne ajoute les identifiants (👤, avant S07). |
+| 2026-12-25 | S15, S22 | **L'IA suit la demande** : elle peut être créative dans l'image, mais n'écrit aucun texte que le client n'a pas donné. « Affiche de vente » ne veut dire ni « promotion » ni « stock limité ». Un mot donné par le client reste permis. |
+| 2026-12-25 | S22 | Photo au résultat incertain : elle peut être renvoyée si le client la redemande après 1 heure, jamais toute seule. Règle présentée à la personne, gardée sans objection. |
+| 2026-12-25 | toutes | Les essais réels (images, vidéos, Meta, sessions en attente faute de crédits OpenRouter) se font **quand toutes les sessions sont finies**. Au même moment : tests d'attaque et de charge (fiche S35). |
+| 2026-12-25 | CI | Protection de `main` activée sur GitHub (CI_CD §9.4). Dépôt GitHub déconnecté de Trigger.dev par la personne. Le dépôt reste public pour le moment. |
 
 ## Sessions terminées
 

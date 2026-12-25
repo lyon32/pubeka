@@ -21,6 +21,16 @@ const isBrowser = (value: string): value is keyof typeof BROWSERS => value in BR
 const browser = process.env.E2E_BROWSER ?? 'chromium';
 if (!isBrowser(browser)) throw new Error(`E2E_BROWSER inconnu : ${browser}`);
 
+// Part des parcours à lancer (« 1/2 ») : le contrôle du lundi en lance deux en parallèle. Absente : tous les parcours.
+function readShard(value: string | undefined): { current: number; total: number } | null {
+  if (value === undefined || value === '') return null;
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
+  const current = Number(match?.[1]);
+  const total = Number(match?.[2]);
+  if (match === null || current > total) throw new Error(`E2E_SHARD invalide : ${value}`);
+  return { current, total };
+}
+
 const viewport = (width: number, height: number) => ({
   ...BROWSERS[browser],
   viewport: { width, height },
@@ -31,6 +41,7 @@ export default defineConfig({
   testMatch: '*.spec.ts',
   fullyParallel: false,
   workers: 1,
+  shard: readShard(process.env.E2E_SHARD),
   forbidOnly: process.env.CI !== undefined,
   retries: 0,
   reporter: process.env.CI === undefined ? 'list' : [['list'], ['github']],

@@ -13,3 +13,20 @@ allowBuilds:
   # Dépendances de next-intl, inutiles ici (extraction des textes par SWC, surveillance de fichiers).
   '@parcel/watcher': false
   '@swc/core': false
+  # Copie de compétences pour agents IA, inutile ici.
+  '@trigger.dev/sdk': false
+  trigger.dev: false
+
+overrides:
+  # CLI Vercel de secours pour les systèmes SANS binaire natif : son champ `os` exclut Linux, macOS et Windows, elle n'est donc
+  # jamais installée ici ni en CI. La retirer enlève du verrou ses dépendances vulnérables et inutilisées.
+  'vercel>@vercel/cli-support:optional': '-'
+  # Versions figées par `@prisma/config` (tirée par `trigger.dev`, extension Prisma non utilisée ici) et par `engine.io-client`
+  # (tirée par le SDK Trigger.dev) alors qu'elles ont une faille haute. À retirer dès que `trigger.dev` les met à jour.
+  '@prisma/config>deepmerge-ts': 8.0.2
+  '@prisma/config>effect': 3.22.6
+  'engine.io-client>ws': 8.23.1
+
+# CONVENTIONS §1.1 : aucune version publiée depuis moins de 14 jours (en minutes), dépendances indirectes comprises. pnpm refuse
+# l'installation sinon (https://pnpm.io/settings#minimumreleaseage).
+minimumReleaseAge: 20160

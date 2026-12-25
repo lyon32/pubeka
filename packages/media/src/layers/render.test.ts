@@ -144,11 +144,14 @@ describe('renderVisual : calques', () => {
       1350,
     );
     let inside = 0;
+    const row = a.width * 4;
+    expect([b.width, b.height]).toEqual([a.width, a.height]);
     for (let y = 0; y < a.height; y += 1) {
+      // Lignes identiques écartées d'un bloc : 1,4 million de pixels comparés un à un dépassaient 5 s en CI.
+      if (a.data.compare(b.data, y * row, (y + 1) * row, y * row, (y + 1) * row) === 0) continue;
       for (let x = 0; x < a.width; x += 1) {
         const o = (y * a.width + x) * 4;
-        const same = [0, 1, 2, 3].every((c) => a.data[o + c] === b.data[o + c]);
-        if (same) continue;
+        if (a.data.readUInt32LE(o) === b.data.readUInt32LE(o)) continue;
         const within = x >= x0 && x < x1 && y >= y0 && y < y1;
         expect(within, `pixel ${String(x)},${String(y)} hors de la zone`).toBe(true);
         inside += 1;

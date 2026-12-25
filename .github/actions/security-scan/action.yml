@@ -1,0 +1,33 @@
+# Contrôle des failles, le même partout : pull request, main, chaque jour et avant une mise en production (CI_CD §3.4).
+# Toute gravité bloque, outils de développement compris ; une exception a une raison et une date de fin (.trivyignore.yaml). À lancer après ./.github/actions/setup.
+name: Failles et configurations
+description: Audit pnpm de toutes les dépendances, puis Trivy (failles, secrets, mauvaises configurations).
+runs:
+  using: composite
+  steps:
+    - name: Audit des dépendances, outils de développement compris
+      shell: bash
+      run: pnpm audit --audit-level moderate
+
+    # Binaire officiel, version de plus de 14 jours, empreinte vérifiée. Jamais l'action GitHub de Trivy : ses étiquettes ont été
+    # détournées en mars 2026 (https://github.com/aquasecurity/trivy/security/advisories).
+    # `!cancelled()` : Trivy tourne même si l'audit a échoué, pour voir tous les problèmes en une fois. L'échec de l'audit reste bloquant.
+    - name: Installer Trivy (version et empreinte fixes)
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        TRIVY_VERSION: 0.77.0
+        TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+      run: |
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" \
+          "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+        echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check --strict
+        mkdir -p "$RUNNER_TEMP/trivy"
+        tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy" trivy
+
+    - name: Trivy — failles, secrets et mauvaises configurations
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: >-
+        "$RUNNER_TEMP/trivy/trivy" fs --scanners vuln,secret,misconfig --include-dev-deps --ignorefile .trivyignore.yaml
+        --exit-code 1 --no-progress --skip-dirs '**/node_modules' .

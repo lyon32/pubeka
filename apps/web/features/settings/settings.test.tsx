@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { Suspense, use, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NOTIFICATION_TYPES } from '@pubeka/core';
 import { messagesFor, type Locale } from '@pubeka/i18n';
@@ -16,8 +17,14 @@ import { ProfileForm, ProfileFormSchema, toPatch, type ProfileFormValues } from 
 import { parseSection } from './sections';
 import { TeamPanel, errorKey, memberLabel } from './team-panel';
 
+const nav = vi.hoisted(() => ({ refresh: (): void => undefined }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({
+    refresh: () => {
+      nav.refresh();
+    },
+    push: vi.fn(),
+  }),
   usePathname: () => '/reglages/profil',
 }));
 
@@ -36,6 +43,7 @@ function wrap(node: React.ReactNode, locale: Locale = 'fr') {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  nav.refresh = () => undefined;
 });
 
 const profile: ProfileFormValues = {
@@ -97,6 +105,48 @@ describe('profil', () => {
   it('le corps envoyé omet un téléphone vide', () => {
     expect('phone' in toPatch(profile)).toBe(false);
     expect(toPatch({ ...profile, phone: '+237612345678' }).phone).toBe('+237612345678');
+  });
+
+  it('« Modifications enregistrées » n’apparaît qu’une fois la page à jour (recharger pendant ce temps échouait sur Firefox)', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(Response.json({ ui_language: 'fr', theme: 'light' })),
+    );
+    let finish = (): void => undefined;
+    const reloaded = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const refresh = vi.fn();
+    // Comme Next.js : `router.refresh()` garde l'ancien écran tant que la nouvelle version de la page n'est pas arrivée.
+    function Route({ children }: { children: React.ReactNode }) {
+      const [pending, setPending] = useState<Promise<void> | null>(null);
+      nav.refresh = () => {
+        refresh();
+        setPending(reloaded);
+      };
+      if (pending !== null) use(pending);
+      return children;
+    }
+    wrap(
+      <Suspense fallback="vide">
+        <Route>
+          <ProfileForm
+            email="a@example.test"
+            countries={[{ code: 'CM', name: 'Cameroun', currency: 'XAF' }]}
+            initial={profile}
+          />
+        </Route>
+      </Suspense>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => {
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText('Modifications enregistrées.')).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Enregistrer' }).disabled).toBe(
+      true,
+    );
+    finish();
+    expect(await screen.findByText('Modifications enregistrées.')).toBeTruthy();
   });
 
   it('seules trois sections existent encore', () => {

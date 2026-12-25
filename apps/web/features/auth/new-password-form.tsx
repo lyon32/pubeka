@@ -6,10 +6,11 @@ import { useState, type SubmitEvent, type ReactNode } from 'react';
 import { PASSWORD_MIN_LENGTH } from '../../server/auth/schemas';
 import { OutcomeMessage } from './outcome-message';
 import { postAuth, type Outcome } from './post-auth';
+import { useTypedField } from './use-typed-field';
 
 export function NewPasswordForm(): ReactNode {
   const t = useTranslations('auth');
-  const [password, setPassword] = useState('');
+  const { value: password, input: passwordInput } = useTypedField();
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
@@ -37,10 +38,7 @@ export function NewPasswordForm(): ReactNode {
         required
         minLength={PASSWORD_MIN_LENGTH}
         hint={t('sign_up.password_hint')}
-        value={password}
-        onChange={(e) => {
-          setPassword(e.target.value);
-        }}
+        {...passwordInput}
       />
       <OutcomeMessage outcome={outcome} />
       <Button type="submit" disabled={pending}>

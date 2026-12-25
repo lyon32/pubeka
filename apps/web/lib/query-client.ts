@@ -2,7 +2,7 @@
 import { QueryClient, environmentManager } from '@tanstack/react-query';
 import { ApiError } from './api';
 
-const STALE_MS = 30_000;
+export const STALE_MS = 30_000;
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({

@@ -7,6 +7,7 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
 import { ApiError } from '../../lib/api';
+import { STALE_MS } from '../../lib/query-client';
 import { useWizardStore } from '../../stores/wizard-store';
 import { UploadFailedError, type Analysis } from './api';
 import { CampaignWizard } from './campaign-wizard';
@@ -42,7 +43,10 @@ function wrap(node: React.ReactNode, opts: { locale?: Locale; search?: string } 
   return render(
     <NextIntlClientProvider locale={locale} messages={messagesFor(locale)}>
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        // Même fraîcheur que l'application (lib/query-client.ts) : une donnée qui vient d'arriver n'est pas relue.
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: STALE_MS } } })
+        }
       >
         <NuqsTestingAdapter searchParams={opts.search ?? ''} hasMemory>
           {node}
@@ -341,6 +345,34 @@ describe('CampaignWizard : accès (APPFLOW §8.0)', () => {
       expect(screen.queryByText('Connecte ton compte Meta pour publier.')).toBeNull();
     });
     expect(screen.getByRole('heading', { level: 1, name: /Qu’as-tu sous la main/ })).toBeTruthy();
+  });
+
+  it('les choix ne s’affichent qu’une fois le bandeau et les Pages connus : rien ne se décale sous le doigt', async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stubApi({ 'GET /meta/connections': json({ data: [] }), 'GET /pages': PAGES });
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/meta/connections')) await gate;
+      return answer(url, init);
+    });
+    wrap(<CampaignWizard workspace={{ id: WS, role: 'owner', status: 'active' }} />);
+    expect(screen.getByRole('status').textContent).toBe('Chargement…');
+    expect(screen.queryByRole('button', { name: /Photo du produit/ })).toBeNull();
+    release();
+    expect(await screen.findByRole('button', { name: /Photo du produit/ })).toBeTruthy();
+    expect(screen.getByText('Connecte ton compte Meta pour publier.')).toBeTruthy();
+  });
+
+  it('connexions et Pages illisibles : l’étape Sources s’affiche quand même', async () => {
+    stubApi({
+      'GET /meta/connections': problem('provider_unavailable', 503),
+      'GET /pages': problem('provider_unavailable', 503),
+    });
+    wrap(<CampaignWizard workspace={{ id: WS, role: 'owner', status: 'active' }} />);
+    expect(await screen.findByRole('button', { name: /Photo du produit/ })).toBeTruthy();
   });
 
   it('Meta connecté : pas de bandeau ; Google et TikTok sont « Bientôt » et inactifs', async () => {

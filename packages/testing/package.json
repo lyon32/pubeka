@@ -15,9 +15,9 @@
     "@pubeka/config": "workspace:*",
     "@types/node": "24.19.0",
     "@types/pg": "8.23.1",
-    "eslint": "10.11.0",
+    "eslint": "10.15.0",
     "typescript": "6.0.3",
-    "vitest": "5.0.2"
+    "vitest": "5.0.5"
   },
   "dependencies": {
     "@pubeka/db": "workspace:*",

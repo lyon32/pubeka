@@ -85,7 +85,8 @@ Préversions de PR : elles partagent le projet Supabase de développement avec l
 | Tâche | Contenu | Durée visée | Brouillon de PR |
 |---|---|---|---|
 | Monodépôt présent ? | arrête tout si `pnpm-workspace.yaml` manque | < 1 min | lancée |
-| Format, lint, typage, contrat | `format:check`, `lint`, `typecheck`, `openapi:lint`, `i18n:check`, `pnpm audit --prod` (critiques) | 6 min | lancée |
+| Format, lint, typage, contrat | `format:check`, `lint`, `typecheck`, `openapi:lint`, `i18n:check` | 6 min | lancée |
+| Failles et configurations | `pnpm audit` puis Trivy (§3.4), sur toutes les dépendances | 3 min | lancée |
 | Recherche de secrets | gitleaks sur tout l'historique | 1 min | lancée |
 | Migrations jamais modifiées | échoue si une migration existante est modifiée, renommée ou supprimée | < 1 min | lancée |
 | Tests unitaires, contrat et base | Vitest avec seuils de couverture (TESTING §4.1), PGlite, résumé de couverture dans la page de la tâche | 5 min | lancée |
@@ -107,10 +108,20 @@ Lance `node bench/run.mjs` avec les **vraies** clés (environnement GitHub `pube
 ### 3.3 `scheduled.yml` — chaque lundi à 06:00 UTC
 
 - Tous les parcours sur **Chromium, Firefox et WebKit** (TESTING §3.4).
-- `pnpm audit` sur toutes les dépendances (seuil « élevé »).
+- **Chaque jour à 05:00 UTC** : failles, secrets et mauvaises configurations (§3.4).
 - **Contrôle des vrais fournisseurs** (TESTING §2.7) avec les clés de test de l'environnement `pubeka-provider-tests`.
 
 Un échec envoie l'e-mail de notification habituel de GitHub. Les trois contrôles peuvent aussi être lancés à la main.
+
+### 3.4 Failles et configurations — bloquant partout
+
+Même contrôle (`.github/actions/security-scan`) à quatre moments : chaque pull request, chaque push sur `main`, chaque jour, et juste avant une mise en production.
+
+- `pnpm audit` : toute faille moyenne, haute ou critique bloque, **outils de développement compris**.
+- [Trivy](https://trivy.dev) 0.77.0 : failles de **toute** gravité, secrets et mauvaises configurations. Binaire officiel, empreinte SHA-256 vérifiée. L'action GitHub de Trivy n'est pas utilisée : ses étiquettes ont été détournées en mars 2026 ([alertes officielles](https://github.com/aquasecurity/trivy/security/advisories)).
+- **Exceptions** : seulement dans `.trivyignore.yaml`, avec une raison et une date de fin (`expired_at`). Passé la date, le contrôle bloque de nouveau.
+- **Règle des 14 jours** appliquée par pnpm (`minimumReleaseAge` dans `pnpm-workspace.yaml`), dépendances indirectes comprises.
+- Un contrôle planifié rouge se traite **avant** toute nouvelle fusion : c'est ce qui a manqué jusqu'au 25/12/2026.
 
 ---
 
@@ -236,7 +247,7 @@ Comme les migrations restent compatibles avec la version précédente (§6.2), r
 
 Les paramètres utilisés (`node-version-file`, `cache`, `run_install`, `version`, `fetch-depth`, `persist-credentials`, `retention-days`, `if-no-files-found`) ont été vérifiés dans le fichier `action.yml` de **chaque** version épinglée. Outils lancés dans la CI : CLI Supabase **2.118.0**, CLI Vercel **60.1.1**, CLI Trigger.dev **4.6.4** (ENV_SETUP §4).
 
-**Pas de CodeQL** : sur un dépôt privé, il demande GitHub Advanced Security (offre payante). Le lint de sécurité, gitleaks, `pnpm audit` et les tests d'attaque de la base couvrent l'essentiel.
+**Pas de CodeQL pour l'instant** : il est gratuit tant que le dépôt est public ([documentation](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning)), payant s'il devient privé. À décider par la personne. Le lint de sécurité, gitleaks, `pnpm audit`, Trivy et les tests d'attaque de la base couvrent l'essentiel.
 
 ---
 
@@ -250,7 +261,7 @@ Les paramètres utilisés (`node-version-file`, `cache`, `run_install`, `version
    `format:check`, `lint`, `typecheck`, `openapi:lint`, `i18n:check`, `test:coverage`, `coverage:summary`, `test:db`, `test:int`, `test:routes-coverage`, `ci:env`, `build`, `e2e:ci`, `e2e:full`, `e2e:smoke`, `e2e:smoke:prod`, `test:smoke-providers`.
 2. `ci:env` (script `scripts/ci/write-test-env.mjs`) écrit dans `$GITHUB_ENV` : les clés de la pile Supabase locale (lues avec `supabase status -o env` 🧪 : vérifier les noms qu'affiche la CLI 2.118.0), plus `ADMIN_PATH`, `APP_SIGNING_SECRET`, `TOKEN_ENCRYPTION_KEYS` et `TOKEN_ENCRYPTION_ACTIVE_KEY_ID`, tirés au hasard à chaque exécution.
 3. `packages/shared/env.ts` n'exige `TRIGGER_SECRET_KEY` et `TRIGGER_PROJECT_REF` que si `PUBEKA_JOB_DISPATCH=trigger` (la CI tourne en `inline`).
-4. Ajouter `vercel` **60.1.1** aux dépendances de développement de la racine.
+4. Ajouter `vercel` **68.9.0** aux dépendances de développement de la racine.
 5. Dans `apps/web/vercel.json`, désactiver la publication automatique de `main` par Vercel 🔶 :
    ```json
    { "git": { "deploymentEnabled": { "main": false } } }
@@ -278,7 +289,7 @@ Environnements, secrets et variables :
 | `pubeka-provider-tests` | `FAL_KEY`, `HF_KEY`, `SASPAY_TEST_SECRET_KEY`, `META_TEST_ACCESS_TOKEN` | `META_TEST_AD_ACCOUNT_ID` |
 | (dépôt) | — | `PUBEKA_PIPELINE_ENABLED` = `true` **en dernier**, quand tout le reste est prêt |
 
-🧪 Le dépôt est **privé** et possède déjà deux environnements créés par Vercel (`Preview`, `Production`). Les environnements Pubeka ont des noms différents pour ne pas s'y mélanger. Si l'offre GitHub ne permet pas les environnements sur un dépôt privé, les mêmes secrets passent au niveau du dépôt, avec les préfixes `STAGING_` et `PROD_`.
+🧪 Le dépôt est **public** (constaté le 25/12/2026) et possède déjà deux environnements créés par Vercel (`Preview`, `Production`). Les environnements Pubeka ont des noms différents pour ne pas s'y mélanger. Si l'offre GitHub ne permet pas les environnements sur un dépôt privé, les mêmes secrets passent au niveau du dépôt, avec les préfixes `STAGING_` et `PROD_`.
 
 **État au 13/10/2026 (S07)** : les secrets et variables de la préproduction sont **au niveau du dépôt**, sans préfixe. `deploy-staging.yml` garde `environment: pubeka-staging` : un secret du dépôt reste lisible par une tâche qui déclare un environnement (l'environnement ne fait qu'**ajouter** ses propres secrets), et l'environnement sert à suivre les déploiements et leur adresse. Conséquence : ces secrets sont aussi lisibles par `release.yml`. Avant S36, ranger les secrets de production à part (environnement `pubeka-production`, ou préfixe `PROD_`) pour qu'un jeton de production ne soit jamais lisible par la préproduction (§8).
 
@@ -289,7 +300,7 @@ Environnements, secrets et variables :
 - Branche à jour avec `main` avant la fusion.
 - Pas de poussée forcée, pas de suppression de `main`.
 
-🧪 Sur un dépôt privé, ces règles dépendent de l'offre GitHub. Si elles ne sont pas disponibles, la règle reste la même mais n'est pas imposée par GitHub : ne jamais fusionner une PR dont « CI terminée » est rouge.
+✅ **Active depuis le 25/12/2026** (accord de la personne) : pull request obligatoire sans approbation exigée, « CI terminée » (GitHub Actions) obligatoire, branche à jour avec `main`, ni poussée forcée ni suppression, **administrateurs compris**. Preuve : la PR 136, dont la CI est rouge, est passée à l'état « BLOCKED ». Relire le réglage : `gh api repos/lyon32/pubeka/branches/main/protection` ([documentation](https://docs.github.com/en/rest/branches/branch-protection)). Le squash n'est pas imposé par GitHub : il reste une règle de travail.
 
 ### 9.5 Renovate 🔶
 

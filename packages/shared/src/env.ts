@@ -33,7 +33,7 @@ const fakeProviders = z
     (v) =>
       v === 'all' ||
       v.split(',').every((p) => (FAKE_PROVIDERS as readonly string[]).includes(p.trim())),
-    { message: 'all, ou une liste parmi meta,saspay,media,ai,email' },
+    { error: 'all, ou une liste parmi meta,saspay,media,ai,email' },
   );
 
 const jsonObject = z.string().refine(
@@ -45,7 +45,7 @@ const jsonObject = z.string().refine(
       return false;
     }
   },
-  { message: 'objet JSON' },
+  { error: 'objet JSON' },
 );
 
 const encryptionKeys = z.string().refine(
@@ -63,7 +63,7 @@ const encryptionKeys = z.string().refine(
       return false;
     }
   },
-  { message: 'objet JSON { identifiant: clé de 32 octets en base64 }' },
+  { error: 'objet JSON { identifiant: clé de 32 octets en base64 }' },
 );
 
 /** Champs de l'environnement : repris tels quels par les sous-ensembles des tâches de fond (`job-env.ts`). */

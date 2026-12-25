@@ -17,7 +17,7 @@
     "@pubeka/db": "workspace:*",
     "@pubeka/platforms": "workspace:*",
     "@pubeka/shared": "workspace:*",
-    "zod": "4.6.5",
+    "zod": "4.6.7",
     "@pubeka/agents": "workspace:*",
     "unpdf": "1.8.1",
     "fflate": "0.8.3",
@@ -27,9 +27,9 @@
     "@pubeka/config": "workspace:*",
     "@pubeka/testing": "workspace:*",
     "@types/node": "24.19.0",
-    "@vitest/coverage-v8": "5.0.2",
-    "eslint": "10.11.0",
+    "@vitest/coverage-v8": "5.0.5",
+    "eslint": "10.15.0",
     "typescript": "6.0.3",
-    "vitest": "5.0.2"
+    "vitest": "5.0.5"
   }
 }

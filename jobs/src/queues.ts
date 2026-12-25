@@ -1,6 +1,9 @@
 import { queue } from '@trigger.dev/sdk';
 import { QUEUE_CONCURRENCY } from './queue-limits';
 
+/* eslint-disable @typescript-eslint/no-deprecated -- `concurrencyLimit` garde le même effet (https://trigger.dev/docs/concurrency).
+   Ces files sont partagées par plusieurs tâches : passer aux limites nommées change le modèle et demande un essai réel. */
+
 // Déclaration des files auprès de Trigger.dev (ARCHITECTURE §8.4). Une tâche choisit sa file avec `queue: queues.agents`.
 export const queues = {
   mediaFal: queue({ name: 'media-fal', concurrencyLimit: QUEUE_CONCURRENCY['media-fal'] }),

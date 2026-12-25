@@ -29,6 +29,17 @@ Le chef de projet est la conversation principale. Il lance les agents, lit leurs
 - Chaque agent a un nombre maximal d'actions (`maxTurns` dans sa fiche). Limite atteinte : le chef de projet lit le suivi, puis reprend l'agent ou redécoupe l'étape.
 - Deux agents en parallèle : fichiers disjoints et un worktree chacun.
 
+### Zéro erreur connue avant de continuer (règle de la personne, 25/12/2026)
+
+Avant **chaque fusion**, et avant **d'ouvrir la session suivante**, le chef de projet lit les quatre points. Un seul rouge : on corrige d'abord, même si le défaut est ancien, minime ou hors de la PR.
+
+1. **Tous** les contrôles de la PR sur sa tête exacte, pas seulement « CI terminée ».
+2. Le dernier passage de « Contrôles planifiés » sur `main` (failles chaque jour, trois navigateurs le lundi).
+3. La CI de `main` et le déploiement de préproduction.
+4. Les « Suites notées » du suivi : chacune est corrigée, ou rattachée à une session précise de la feuille de route **avec l'accord de la personne**.
+
+Origine : S21 et S22 ont été fusionnées alors que l'audit hebdomadaire signalait 120 failles, dont une critique.
+
 ## 3. Qui décide
 
 | Le chef de projet seul | Accord de la personne, à chaque fois |
@@ -64,7 +75,7 @@ Effet mesuré dans une conversation de terminal : 246 outils avant, 30 après ; 
 | `garde-commandes` | avant une commande | refuse push sur `main`, `--no-verify`, mise en production, fusion sans « CI terminée » verte ; demande l'accord pour une base distante |
 | `garde-fichiers` | avant une écriture | refuse une migration déjà dans `main` et les fichiers générés ; couleurs et garde-fous : accord |
 | `garde-outils` | avant une compétence ou un outil MCP | applique la liste fermée, 3 compétences au plus par agent |
-| `verifie-fin` | quand Claude ou un agent veut finir | format, types et tests liés au code modifié ; exige la ligne « Passe à : ». 3 blocages au plus, puis « NON vérifié » |
+| `verifie-fin` | quand Claude ou un agent veut finir | format, types et tests liés au code modifié ; exige la ligne « Passe à : ». Contrôle le dossier où l'agent a travaillé (lu dans son historique, car le `cwd` reçu est celui de la conversation principale) ; pour Claude, son dossier et ceux où il a écrit. 3 blocages au plus, puis « NON vérifié » |
 | `reprise` | au début d'une conversation | affiche le suivi de la session de la branche |
 
 Ils évitent les erreurs, ils ne remplacent ni la CI ni le contrôleur : une commande déguisée passerait. Un agent ne peut pas les modifier. Tests : `pnpm test:hooks`, lancés aussi par la CI. Référence : [hooks de Claude Code](https://code.claude.com/docs/en/hooks).

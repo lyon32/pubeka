@@ -16,7 +16,7 @@ export type DnsResolver = (hostname: string) => Promise<string[]>;
 
 /** Toutes les adresses (IPv4 et IPv6) d'un nom, telles que le système les rend. */
 export const systemResolver: DnsResolver = async (hostname) => {
-  const found = await lookup(hostname, { all: true, verbatim: true });
+  const found = await lookup(hostname, { all: true, order: 'verbatim' });
   return found.map((entry) => entry.address);
 };
 
