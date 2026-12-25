@@ -1184,7 +1184,7 @@ export interface paths {
         put?: never;
         /**
          * Lancer une génération (crédits réservés) — asynchrone
-         * @description Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). 503 provider_unavailable : fournisseur en pause, modèle non actif ou sans la capacité demandée, budget du mois atteint ou aucun secours. Le coût estimé est calculé par la base (jamais fourni par l'appelant) ; au moins un crédit par visuel.
+         * @description Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). Avec similar_to_visual_id (images) : 404 not_found si le visuel source est inconnu ; 409 conflict (meta.reason = legacy_visual ou not_image) ; 410 gone si ses fichiers sont partis, ou meta.reason = product_photo_gone si la photo du produit n'existe plus. Dans tous ces cas, aucun crédit n'est réservé. 503 provider_unavailable : fournisseur en pause, modèle non actif ou sans la capacité demandée, budget du mois atteint ou aucun secours. Le coût estimé est calculé par la base (jamais fourni par l'appelant) ; au moins un crédit par visuel.
          */
         post: operations["createGeneration"];
         delete?: never;
@@ -5114,6 +5114,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
         };
