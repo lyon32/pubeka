@@ -5,6 +5,10 @@ import {
   creditsAfter,
   creditsMissing,
   makeKeyKeeper,
+  pollDelay,
+  readyCount,
+  refundedLabelCredits,
+  settledCount,
   totalCredits,
   type ModelLite,
 } from './model';
@@ -62,5 +66,33 @@ describe('EC-IDEMP : un clic = une génération', () => {
     keeper.keyFor({ a: 1 });
     keeper.release();
     expect(keeper.keyFor({ a: 1 })).toBe('k2');
+  });
+});
+
+describe('TR-MEDIA-POLL : rythme d’interrogation', () => {
+  it('2 s la première minute, 5 s ensuite, adresses renouvelées en état final', () => {
+    expect(pollDelay('queued', 5_000)).toBe(2_000);
+    expect(pollDelay('running', 61_000)).toBe(5_000);
+    expect(pollDelay('completed', 5_000)).toBe(12 * 60_000);
+    expect(pollDelay('canceled', 5_000)).toBe(12 * 60_000);
+  });
+  it('sans réponse encore : 2 s', () => {
+    expect(pollDelay(undefined, 0)).toBe(2_000);
+  });
+});
+
+describe('TR-MEDIA-SLOTS : visuel affiché avant les autres', () => {
+  it('un slot prêt est montré pendant que les autres attendent', () => {
+    const slots = [
+      { slot: 0, state: 'ready' as const, visual_id: 'v0' },
+      { slot: 1, state: 'running' as const, visual_id: null },
+      { slot: 2, state: 'waiting' as const, visual_id: null },
+    ];
+    expect(readyCount(slots)).toBe(1);
+    expect(settledCount(slots)).toBe(1);
+  });
+  it('crédits rendus : on ne compte que ce que le serveur annonce', () => {
+    expect(refundedLabelCredits(undefined)).toBe(0);
+    expect(refundedLabelCredits(4)).toBe(4);
   });
 });

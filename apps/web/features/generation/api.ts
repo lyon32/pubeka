@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { z } from 'zod';
 import { apiFetch } from '../../lib/api';
+import { pollDelay } from './model';
 
 export const LevelSchema = z.enum(['standard', 'high']);
 export const FORMATS = ['4:5', '9:16', '1:1', '1.91:1'] as const;
@@ -102,8 +103,14 @@ export const GenerationSchema = z.object({
 });
 export type Generation = z.infer<typeof GenerationSchema>;
 
-const FINAL: readonly GenerationStatus[] = ['completed', 'partial', 'failed', 'nsfw', 'canceled'];
-export const isFinal = (status: GenerationStatus): boolean => FINAL.includes(status);
+export const FINAL_FOR_UI: readonly GenerationStatus[] = [
+  'completed',
+  'partial',
+  'failed',
+  'nsfw',
+  'canceled',
+];
+export const isFinal = (status: GenerationStatus): boolean => FINAL_FOR_UI.includes(status);
 
 export interface GenerationBody {
   capability: 'c1_text_to_image' | 'c2_reference_to_image';
@@ -163,11 +170,7 @@ export function useGeneration(workspaceId: string, generationId: string) {
   return useQuery({
     queryKey: generationKey(workspaceId, generationId),
     queryFn: () => apiFetch(`${base(workspaceId)}/generations/${generationId}`, GenerationSchema),
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      if (status !== undefined && isFinal(status)) return false;
-      return Date.now() - startedAt > 60_000 ? 5_000 : 2_000;
-    },
+    refetchInterval: (query) => pollDelay(query.state.data?.status, Date.now() - startedAt),
     refetchIntervalInBackground: false,
   });
 }
@@ -197,6 +200,22 @@ export function useAcceptFallback(workspaceId: string, generationId: string) {
     onSuccess: (generation) => {
       client.setQueryData(generationKey(workspaceId, generationId), generation);
       void client.invalidateQueries({ queryKey: balanceKey(workspaceId) });
+    },
+  });
+}
+
+export function useChooseVisual(workspaceId: string, generationId?: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { visualId: string; chosen: boolean }) =>
+      apiFetch(`${base(workspaceId)}/visuals/${vars.visualId}`, VisualSchema, {
+        method: 'PATCH',
+        body: { chosen: vars.chosen },
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['visuals', workspaceId] });
+      if (generationId !== undefined)
+        void client.invalidateQueries({ queryKey: generationKey(workspaceId, generationId) });
     },
   });
 }

@@ -55,3 +55,23 @@ export function makeKeyKeeper(newKey: () => string = () => crypto.randomUUID()):
     },
   };
 }
+
+const FINAL_STATUSES = ['completed', 'partial', 'failed', 'nsfw', 'canceled'];
+export const URL_REFRESH_MS = 12 * 60_000;
+
+/** Délai avant la prochaine lecture : 2 s, 5 s après une minute ; en état final, seulement le renouvellement des adresses (15 min). */
+export function pollDelay(status: string | undefined, elapsedMs: number): number {
+  if (status !== undefined && FINAL_STATUSES.includes(status)) return URL_REFRESH_MS;
+  return elapsedMs > 60_000 ? 5_000 : 2_000;
+}
+
+interface SlotLite {
+  state: 'waiting' | 'running' | 'ready' | 'failed' | 'refused' | 'expired';
+}
+export const readyCount = (slots: readonly SlotLite[]): number =>
+  slots.filter((s) => s.state === 'ready').length;
+/** Visuels ready, failed, refused ou expired : ceux dont l'attente est finie. */
+export const settledCount = (slots: readonly SlotLite[]): number =>
+  slots.filter((s) => s.state !== 'waiting' && s.state !== 'running').length;
+/** Crédits rendus : la valeur du serveur, jamais une estimation. */
+export const refundedLabelCredits = (refunded: number | undefined): number => refunded ?? 0;
