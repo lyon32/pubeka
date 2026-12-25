@@ -483,6 +483,86 @@ describe('R3 : aucune accroche commerciale que le client n’a pas donnée', () 
     expect(text('Sneakers. Free gift with delivery.')).not.toEqual([]);
   });
 
+  // Contre-visite de la PR 151 : la fiche porte les promotions du client dans un champ à part, avec ses propres mots.
+  it.each([
+    '-20 % sur tout le magasin',
+    'Offre de lancement',
+    'Tarif réduit',
+    'Prix spécial Noël',
+    'Deal of the week',
+    'Early bird',
+    'Deux achetés, un troisième en plus',
+  ])('une promotion de la fiche (« %s ») autorise le mot promotion', (promotion) => {
+    const withPromotion = (valid_until: string | null) =>
+      strategeInput({
+        profile: {
+          business_name: { value: 'Sneakers Cocody', source: 0 },
+          promotions: [{ text: promotion, valid_until, source: 0 }],
+        },
+      });
+    const promo = withCopy({ primary_text: 'Baskets en promotion à Cocody. Écrivez-nous.' });
+    const time = withCopy({ primary_text: 'Baskets, durée limitée. Écrivez-nous.' });
+    const stock = withCopy({ primary_text: 'Baskets, stock limité. Écrivez-nous.' });
+    expect(problems(promo, withPromotion(null))).toEqual([]);
+    expect(problems(time, withPromotion(null))).not.toEqual([]);
+    expect(problems(time, withPromotion('2026-10-31'))).toEqual([]);
+    expect(problems(stock, withPromotion('2026-10-31'))).not.toEqual([]);
+  });
+
+  it('une liste de promotions vide n’autorise rien', () => {
+    const input = strategeInput({ profile: { promotions: [] } });
+    expect(problems(withCopy({ primary_text: 'Baskets en promotion.' }), input)).not.toEqual([]);
+  });
+
+  it.each([
+    'Profitez de -30% sur tout',
+    'Moins 20 % cette semaine',
+    'Get 30% off',
+    'Le deuxième à moitié prix',
+    'Dès 15 000 F au lieu de 25 000 F',
+    'Two for the price of one',
+    'Save big this week',
+    'Économisez 5 000 FCFA',
+    'Prix imbattables',
+    'Best price ever',
+    'Tarif réduit',
+    'Prix spécial',
+    'Offre de lancement',
+    'Plus que 3 en stock',
+    'Il reste 4 paires',
+    'Only 5 left in stock',
+    'Stock presque épuisé',
+    'Seulement 10 pièces disponibles',
+    'Today only',
+    'Cette semaine seulement',
+    'Offre valable jusqu’à dimanche',
+    'Act now',
+    'Grab yours before it’s gone',
+    'Ça part vite',
+    'Un cadeau pour chaque achat',
+  ])('accroche courante inventée refusée : « %s »', (primary_text) => {
+    // Les nombres sont donnés par le client : seule l'accroche est en cause.
+    const input = told('3, 4, 5, 10, 20, 30, 5 000, 15 000 et 25 000');
+    expect(problems(withCopy({ primary_text }), input).join()).toContain('annonce');
+  });
+
+  it.each([
+    'Le temps limité de votre journée compte.',
+    'Free to choose your colour.',
+    'T-shirt 100 coton, tailles 36 à 42.',
+    'Boutique de cadeaux à Cocody.',
+    'Baskets idéales pour la semaine.',
+    'Ouvert jusqu’à dimanche.',
+  ])('phrase banale acceptée : « %s »', (primary_text) => {
+    const input = told('100 % coton, 36 à 42');
+    expect(problems(withCopy({ primary_text }), input)).toEqual([]);
+  });
+
+  it('« sans remise ni rabais » n’est pas une source', () => {
+    const promo = withCopy({ primary_text: 'Baskets en promotion.' });
+    expect(problems(promo, told('Sans remise ni rabais'))).not.toEqual([]);
+  });
+
   it('le titre, la description, l’angle, le bouton et la consigne visuelle suivent la même règle', () => {
     expect(problems(withCopy({ headline: 'Promo baskets' }))).not.toEqual([]);
     expect(problems(withCopy({ description: 'Stock limité' }))).not.toEqual([]);

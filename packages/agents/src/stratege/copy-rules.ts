@@ -72,6 +72,8 @@ export function buildCopyContext(args: {
   sources: readonly unknown[];
   /** Ce que le client a affirmé (sans nos propres questions) : seule source possible d'une accroche commerciale. */
   statements: readonly unknown[];
+  /** Accroches prouvées par un champ dédié de la fiche (promotions). */
+  givenClaims?: readonly Claim[];
 }): CopyContext {
   const statements: string[] = [];
   for (const statement of args.statements) leaves(statement, statements);
@@ -85,13 +87,13 @@ export function buildCopyContext(args: {
     numbers,
     digitRuns: texts.map((t) => t.replace(/\D/g, '')).filter((d) => d.length >= 6),
     haystack: texts.join('\n').toLowerCase(),
-    claims: groundedClaims(statements, args.language),
+    claims: groundedClaims(statements, args.language, args.givenClaims),
   };
 }
 
 /** L'angle « rareté » et le bouton « Obtenir l'offre » sont eux-mêmes des accroches : même règle que les textes. */
 export function choiceGrounded(value: string, context: CopyContext): boolean {
-  if (value === 'scarcity') return context.claims.has('scarcity');
+  if (value === 'scarcity') return context.claims.has('urgency');
   if (value === 'GET_OFFER') return context.claims.size > 0;
   return true;
 }

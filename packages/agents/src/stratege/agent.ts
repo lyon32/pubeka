@@ -9,6 +9,7 @@
 import { applyAgentConfig } from '../runtime/types';
 import type { AgentConfig, AgentDefinition, ChatMessage } from '../runtime/types';
 import { detectInjection, wrapUntrusted } from '../runtime/untrusted';
+import { claimsFromPromotions } from './claim-rules';
 import { buildCopyContext } from './copy-rules';
 import { STRATEGE_PROMPT_V3 } from './prompt-v3';
 import {
@@ -92,6 +93,7 @@ export function strategeCopyContext(input: ParsedStrategeInput) {
       input.answers.map((a) => (YES.test(a.answer) ? [a.question, a.answer] : a.answer)),
       input.brand_kit,
     ],
+    givenClaims: claimsFromPromotions(input.profile.promotions),
   });
 }
 

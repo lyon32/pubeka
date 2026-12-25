@@ -3,7 +3,7 @@
 // qu'espérer sont vérifiées par le CODE dans le schéma de sortie. `runAgent` en tire son unique nouvel essai (TR-AGT-01), puis
 // l'échec est visible. Jamais un 3ᵉ appel.
 import { z } from 'zod';
-import { CLAIM_LABELS, claimsIn } from '../stratege/claim-rules';
+import { CLAIM_LABELS, claimsIn, groundedClaims } from '../stratege/claim-rules';
 import { codePoints, numbersIn } from '../stratege/copy-rules';
 
 export const REJECTION_CATEGORIES = [
@@ -236,7 +236,7 @@ export function moderateurOutputSchemaFor(
       issue(['fix', 'suggested'], 'un seul point d’exclamation');
     }
     // R3 : ni une accroche commerciale (promotion, stock limité, gratuité) que la publicité d'origine n'annonce pas.
-    const known = claimsIn(allAdText, { language: input.output_language });
+    const known = groundedClaims([allAdText], input.output_language);
     for (const claim of claimsIn(suggested, { language: input.output_language })) {
       if (!known.has(claim)) {
         issue(
