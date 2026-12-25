@@ -88,11 +88,33 @@ async function shadowOf(
   };
 }
 
+/** Ombre découpée à l'image : `composite` refuse un calque qui dépasse (un visuel déjà payé ne doit jamais échouer là). */
+async function cropToImage(
+  shadow: PlacedImage,
+  x: number,
+  y: number,
+  image: { width: number; height: number },
+): Promise<PlacedImage | null> {
+  const x0 = Math.max(0, x);
+  const y0 = Math.max(0, y);
+  const x1 = Math.min(image.width, x + shadow.raw.width);
+  const y1 = Math.min(image.height, y + shadow.raw.height);
+  if (x1 <= x0 || y1 <= y0) return null;
+  const width = x1 - x0;
+  const height = y1 - y0;
+  const input = await sharp(shadow.input, { raw: shadow.raw })
+    .extract({ left: x0 - x, top: y0 - y, width, height })
+    .raw()
+    .toBuffer();
+  return { input, raw: { width, height, channels: 4 }, left: x0, top: y0 };
+}
+
 /** Ombre puis produit, dans l'ordre où les poser. Rien n'est posé sans détourage. */
 export async function poseProduct(
   cutout: Uint8Array,
   zone: PxRect,
   placement: ProductPlacement | null,
+  image: { width: number; height: number },
 ): Promise<PlacedImage[]> {
   const source = sharp(cutout, { limitInputPixels: MAX_IMAGE_PIXELS });
   const meta = await source.metadata();
@@ -115,12 +137,8 @@ export async function poseProduct(
   const kind = placement?.shadow ?? 'none';
   if (kind !== 'none') {
     const shadow = await shadowOf(product, kind);
-    layers.push({
-      input: shadow.input,
-      raw: shadow.raw,
-      left: Math.max(0, left + shadow.relLeft),
-      top: Math.max(0, top + shadow.relTop),
-    });
+    const cropped = await cropToImage(shadow, left + shadow.relLeft, top + shadow.relTop, image);
+    if (cropped !== null) layers.push(cropped);
   }
   layers.push({ ...product, left, top });
   return layers;

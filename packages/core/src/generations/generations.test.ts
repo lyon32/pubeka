@@ -108,6 +108,7 @@ describe('createGeneration · crédits et budget (EC-CRED-01, 02, 11)', () => {
     expect(b).toEqual({
       generationId: a.generationId,
       created: false,
+      designed: true,
       provider: 'fal',
       attempts: [],
     });
@@ -201,7 +202,8 @@ describe('submitAttempt · envoi, jamais deux fois (TR-MED-10, EC-CRED-05, EC-CR
     expect(sent?.webhookUrl).toContain(`attempt=${out.attempts[0]?.attemptId ?? ''}`);
     expect(sent?.input).toMatchObject({
       output_format: 'png',
-      prompt: 'Boutique de tissus wax',
+      prompt:
+        'Soft daylight on a wooden table. Leave empty space at the bottom 36% of the frame, for text.',
       image_urls: [expect.stringContaining('/ref/')],
     });
     const job = s.db.jobs.get(out.generationId);

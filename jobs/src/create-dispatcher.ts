@@ -16,6 +16,7 @@ import { campaignSyncStatsHandler, campaignSyncStatusHandler } from './handlers/
 import { fxRefreshHandler } from './handlers/fx-refresh';
 import { mediaCleanupHandler } from './handlers/media-cleanup';
 import { mediaCollectHandler } from './handlers/media-collect';
+import { mediaDesignHandler } from './handlers/media-design';
 import { mediaSubmitHandler } from './handlers/media-submit';
 import { mediaSweepHandler } from './handlers/media-sweep';
 import { systemPingHandler } from './handlers/system-ping';
@@ -31,6 +32,7 @@ export const inlineHandlers = [
   registerHandler(campaignExplainHandler),
   registerHandler(campaignSyncStatusHandler),
   registerHandler(campaignSyncStatsHandler),
+  registerHandler(mediaDesignHandler),
   registerHandler(mediaSubmitHandler),
   registerHandler(mediaCollectHandler),
   registerHandler(mediaSweepHandler),

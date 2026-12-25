@@ -2592,6 +2592,19 @@ components:
         reference_paths: { type: array, maxItems: 10, items: { type: string, maxLength: 300 } }
         similar_to_visual_id: { type: string, format: uuid }
         answers: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/Answer' } }
+        copy:
+          type: object
+          additionalProperties: false
+          description: Textes du client, posés tels quels par le code sur le visuel (jamais réécrits par l'IA).
+          properties:
+            headline: { type: string, minLength: 1, maxLength: 120 }
+            price: { type: string, minLength: 1, maxLength: 120 }
+            cta_label: { type: string, minLength: 1, maxLength: 120 }
+            contact: { type: string, minLength: 1, maxLength: 120 }
+            promo: { type: string, minLength: 1, maxLength: 120 }
+        visual_brief: { type: string, maxLength: 500 }
+        edit_of_visual_id: { type: string, format: uuid, description: "Modification de la scène d'un visuel existant (capacité c3_edit) : le produit et les calques restent intacts." }
+        instruction: { type: string, maxLength: 500, description: "Consigne de modification de la scène, avec edit_of_visual_id." }
     Generation:
       type: object
       required: [ id, status, model_id, credits_reserved ]

@@ -31,6 +31,11 @@ export const VIDEO_CAPABILITIES = [
   'c7_reference_to_video',
 ];
 
+/** Images générées d'après un texte ou des références : le Designer décide la mise en page, le code pose texte et produit (S22). */
+export function isDesignedCapability(capability: string): boolean {
+  return capability === 'c1_text_to_image' || capability === 'c2_reference_to_image';
+}
+
 export function isVideoCapability(capability: string): boolean {
   return VIDEO_CAPABILITIES.includes(capability);
 }
@@ -51,6 +56,8 @@ export const providerParamsSchema = z
     referenceField: z.string().min(1).max(60).optional(),
     /** Nom du champ « nombre d'images » : absent si le modèle ne livre qu'une image par requête. */
     imageCountField: z.string().min(1).max(60).optional(),
+    /** S22 : nom du champ du prompt négatif (ce que la scène ne doit pas contenir). Absent : le modèle n'en a pas. */
+    negativePromptField: z.string().min(1).max(60).optional(),
     /** Nom du champ de durée en secondes (vidéo). */
     durationField: z.string().min(1).max(60).optional(),
     /** Images livrées par requête (1 à 6) : un modèle à 1 image fait une tentative par visuel. */
@@ -59,9 +66,13 @@ export const providerParamsSchema = z
     body: z.record(z.string().min(1).max(60), z.unknown()).default({}),
   })
   .superRefine((p, ctx) => {
-    const own = [p.promptField, p.referenceField, p.imageCountField, p.durationField].filter(
-      (f): f is string => f !== undefined,
-    );
+    const own = [
+      p.promptField,
+      p.referenceField,
+      p.imageCountField,
+      p.durationField,
+      p.negativePromptField,
+    ].filter((f): f is string => f !== undefined);
     if (new Set(own).size !== own.length) {
       ctx.addIssue({ code: 'custom', message: 'noms de champs en double' });
     }

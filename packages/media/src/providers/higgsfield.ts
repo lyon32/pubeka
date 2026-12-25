@@ -15,6 +15,7 @@ import type {
   SubmitArgs,
   SubmitOutcome,
 } from './types';
+import { ProviderConfigError } from './types';
 
 const API_HOST = 'https://api.higgsfield.ai';
 
@@ -39,6 +40,8 @@ export function createHiggsfieldClient(deps: HiggsfieldClientDeps): MediaProvide
   return {
     async submit(args: SubmitArgs): Promise<SubmitOutcome> {
       assertEndpoint(args.endpoint);
+      // Higgsfield n'a pas de lecture de statut utilisée ici : sans adresse de webhook, rien n'est envoyé.
+      if (args.webhookUrl === undefined) throw new ProviderConfigError('webhookUrl absent');
       const res = await http(
         `${API_HOST}/${args.endpoint}?hf_webhook=${encodeURIComponent(args.webhookUrl)}`,
         {

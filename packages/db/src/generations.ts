@@ -780,3 +780,35 @@ export async function updateVisualRender(
   );
   return rows === 1;
 }
+
+/**
+ * Espaces ayant une génération créée entre `from` (inclus) et `to` (exclu), au plus `limit` ESPACES : ceux dont le cache de détourage
+ * peut contenir une photo sans visuel livré (génération échouée après le détourage). Lecture seule, sans fonction SQL propre.
+ * Lecture par pages triées par espace, en avançant par `workspace_id > dernier` : un espace très actif ne cache jamais les suivants.
+ */
+export async function workspacesWithJobsBetween(
+  svc: ServiceClient,
+  from: string,
+  to: string,
+  limit: number,
+  pageSize = 200,
+): Promise<string[]> {
+  const found: string[] = [];
+  let last: string | null = null;
+  while (found.length < limit) {
+    let query = svc
+      .from('generation_jobs')
+      .select('workspace_id')
+      .gte('queued_at', from)
+      .lt('queued_at', to)
+      .order('workspace_id', { ascending: true })
+      .limit(pageSize);
+    if (last !== null) query = query.gt('workspace_id', last);
+    const rows = unwrap(await query);
+    for (const r of rows) if (!found.includes(r.workspace_id)) found.push(r.workspace_id);
+    const tail = rows.at(-1)?.workspace_id;
+    if (rows.length < pageSize || tail === undefined) break;
+    last = tail;
+  }
+  return found.slice(0, limit);
+}

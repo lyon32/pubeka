@@ -248,7 +248,7 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
       requestId: randomUUID(),
       attemptId: args.attemptId,
       endpoint: args.endpoint,
-      webhookUrl: args.webhookUrl,
+      webhookUrl: args.webhookUrl ?? '',
       input: args.input,
       state: 'queued',
       position: 0,

@@ -3,7 +3,7 @@
 // non mise en file ne fait JAMAIS échouer la réponse : `media.sweep` reprend les tentatives restées `prepared`.
 import {
   createGeneration,
-  enqueueSubmits,
+  launchGeneration,
   generationRequestSchema,
   getGeneration,
 } from '@pubeka/core';
@@ -26,11 +26,7 @@ export const POST = api(
   async (ctx, { body, headers }) => {
     const { deps } = mediaRuntime();
     const created = await createGeneration(ctx, deps, body, idempotencyKeyOf(headers));
-    const report = await enqueueSubmits(
-      mediaJobs(),
-      created.provider,
-      created.attempts,
-      (error) => {
+    const report = await launchGeneration(mediaJobs(), created, ctx.workspace.id, (error) => {
         logger.warn('Génération : envoi non mis en file, la reprise s’en charge', {
           requestId: ctx.requestId,
           err: error,

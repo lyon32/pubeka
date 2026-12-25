@@ -3,9 +3,11 @@
 // par les tests PGlite (`supabase/tests/generations.test.mjs`), pas ici.
 import { AppError } from '@pubeka/contracts';
 import type { AttemptLookup, AttemptRow, Json } from '@pubeka/db';
+import { fakeScenePng } from './fake-images';
 import { fixedClock, FakeMediaProvider, type FixedClock } from '@pubeka/testing';
 import type { MemberCtx, ServiceCtx } from '../context';
 import type {
+  DesignContext,
   FileFetcher,
   GenerationDb,
   GenerationDeps,
@@ -13,6 +15,7 @@ import type {
   GenerationStorage,
   ModelForGeneration,
   RoutingInfo,
+  VisualRecord,
   VisualRow,
 } from './ports';
 
@@ -45,7 +48,13 @@ export class MemoryGenerationDb implements GenerationDb {
     ws: string;
     deleted: boolean;
     leaseUntil: string | null;
+    spec: Record<string, unknown>;
+    layers: unknown;
   })[] = [];
+  /** S22 : design écrit une fois par génération, coûts hors génération, contexte du Designer. */
+  designs = new Map<string, unknown>();
+  usageLog: { provider: string; costUsd: number; failed: boolean }[] = [];
+  context: DesignContext = { adLanguage: 'fr', profile: {}, kit: null };
   balance = 1000;
   spentUsd: Record<string, number> = { fal: 0, higgsfield: 0 };
   budgetUsd = 15;
@@ -373,7 +382,7 @@ export class MemoryGenerationDb implements GenerationDb {
     for (const v of visuals) {
       if (this.visuals.some((x) => x.jobId === j.id && x.slot === v.slot)) continue;
       this.visuals.push({
-        id: this.id('v'),
+        id: this.id('e'),
         kind: v.kind,
         scenePath: v.scenePath,
         chosen: false,
@@ -385,6 +394,9 @@ export class MemoryGenerationDb implements GenerationDb {
         jobId: j.id,
         slot: v.slot,
         ws: j.workspaceId,
+        spec: isRecord(v.spec) ? { ...v.spec } : {},
+        layers: v.layers ?? [],
+        renderPaths: stringRecord(v.renderPaths),
       });
     }
     return Promise.resolve({
@@ -600,6 +612,23 @@ export class MemoryGenerationDb implements GenerationDb {
       }
     return Promise.resolve(n);
   }
+  /** Comme la vraie lecture : lignes triées par espace, pages de `pageSize`, on avance par `espace > dernier`. */
+  workspacesWithJobsBetween(from: string, to: string, limit: number, pageSize = 200) {
+    const rows = [...this.jobs.values()]
+      .filter((j) => j.queuedAt.toISOString() >= from && j.queuedAt.toISOString() < to)
+      .map((j) => j.workspaceId)
+      .sort();
+    const found: string[] = [];
+    let last: string | null = null;
+    while (found.length < limit) {
+      const page = rows.filter((w) => last === null || w > last).slice(0, pageSize);
+      for (const w of page) if (!found.includes(w)) found.push(w);
+      const tail = page.at(-1);
+      if (page.length < pageSize || tail === undefined) break;
+      last = tail;
+    }
+    return Promise.resolve(found.slice(0, limit));
+  }
   claimExpiredVisuals(now: string) {
     const out = this.visuals.filter(
       (v) =>
@@ -615,20 +644,102 @@ export class MemoryGenerationDb implements GenerationDb {
         visualId: v.id,
         workspaceId: v.ws,
         scenePath: v.scenePath,
-        renderPaths: {},
+        renderPaths: v.renderPaths,
       })),
     );
   }
+
+  // --- S22 ---
+  getDesign(jobId: string, ws: string) {
+    return Promise.resolve(
+      this.jobs.get(jobId)?.workspaceId === ws ? (this.designs.get(jobId) ?? null) : null,
+    );
+  }
+  storeJobDesign(jobId: string, ws: string, design: Json) {
+    const j = this.jobs.get(jobId);
+    if (j?.workspaceId !== ws) throw new AppError('not_found');
+    const known = this.designs.get(jobId);
+    if (known !== undefined) return Promise.resolve(known as Json);
+    if (!['queued', 'running'].includes(j.status)) throw new AppError('conflict');
+    this.designs.set(jobId, design);
+    return Promise.resolve(design);
+  }
+  recordProviderUsage(provider: string, costUsd: number, failed: boolean) {
+    this.usageLog.push({ provider, costUsd, failed });
+    this.spentUsd[provider] = (this.spentUsd[provider] ?? 0) + costUsd;
+    return Promise.resolve();
+  }
+  cutoutModel() {
+    return Promise.resolve(
+      [...this.models.values()].find(
+        (m) => m.status === 'active' && m.capabilities.includes('cutout'),
+      ) ?? null,
+    );
+  }
+  designContext() {
+    return Promise.resolve(this.context);
+  }
+  getVisual(id: string, ws: string): Promise<VisualRecord | null> {
+    const v = this.visuals.find((x) => x.id === id && x.ws === ws);
+    if (v === undefined) return Promise.resolve(null);
+    return Promise.resolve({
+      id: v.id,
+      workspaceId: v.ws,
+      jobId: v.jobId,
+      pageId: null,
+      slot: v.slot,
+      kind: v.kind,
+      spec: v.spec,
+      layers: v.layers,
+      renderPaths: v.renderPaths,
+      scenePath: v.scenePath,
+      filesDeleted: v.deleted,
+      filesExpireAt: v.filesExpireAt,
+    });
+  }
+  /** Même garde que 0027 : version attendue, espace, fichiers présents. Un seul appel à la fois (JavaScript est séquentiel ici). */
+  updateVisualRender(
+    id: string,
+    ws: string,
+    expectedRev: number,
+    update: { spec: Json; layers: Json; renderPaths: Json },
+  ) {
+    const v = this.visuals.find((x) => x.id === id && x.ws === ws);
+    if (v === undefined || v.deleted || v.leaseUntil !== null) return Promise.resolve(false);
+    if (v.spec.rev !== expectedRev) return Promise.resolve(false);
+    if (!isRecord(update.spec)) throw new AppError('validation_failed');
+    v.spec = { ...update.spec, rev: expectedRev + 1 };
+    v.layers = update.layers;
+    v.renderPaths = stringRecord(update.renderPaths);
+    return Promise.resolve(true);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function stringRecord(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string'),
+  );
 }
 
 export class MemoryStorage implements GenerationStorage {
   files = new Map<string, Uint8Array>();
+  /** Compartiment `brand` (logos). */
+  brand = new Map<string, Uint8Array>();
+  /** Compartiment `sources` (photos du client). */
+  sources = new Map<string, Uint8Array>();
+  created = new Map<string, Date>();
+  clock: () => Date = () => new Date();
   failPut = false;
   failRemove = false;
   removed: string[] = [];
   putVisual(path: string, bytes: Uint8Array) {
     if (this.failPut) throw new Error('stockage en panne');
     this.files.set(path, bytes);
+    this.created.set(path, this.clock());
     return Promise.resolve();
   }
   removeVisuals(paths: readonly string[]) {
@@ -645,9 +756,28 @@ export class MemoryStorage implements GenerationStorage {
   signReference(path: string) {
     return Promise.resolve(`https://signed.test/ref/${path}`);
   }
+  readSource(path: string) {
+    return Promise.resolve(this.sources.get(path) ?? null);
+  }
+  readBrand(path: string) {
+    return Promise.resolve(this.brand.get(path) ?? null);
+  }
+  readVisual(path: string) {
+    return Promise.resolve(this.files.get(path) ?? null);
+  }
+  existsVisual(path: string) {
+    return Promise.resolve(this.files.has(path));
+  }
+  listCutoutCache(ws: string, before: Date) {
+    return Promise.resolve(
+      [...this.files.keys()].filter(
+        (p) => p.startsWith(`${ws}/cutouts/`) && (this.created.get(p) ?? new Date(0)) < before,
+      ),
+    );
+  }
 }
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const PNG = fakeScenePng();
 
 export function standardModel(
   over: Partial<ModelForGeneration> & { id: string; providerCode: 'fal' | 'higgsfield' },
@@ -702,6 +832,7 @@ export function setup(options: { startDelayS?: number } = {}) {
     active: true,
   });
   const storage = new MemoryStorage();
+  storage.clock = clock.now;
   const fal = new FakeMediaProvider({
     now: clock.now,
     flavor: 'fal',
@@ -712,7 +843,7 @@ export function setup(options: { startDelayS?: number } = {}) {
     flavor: 'higgsfield',
     idempotent: true,
   });
-  const files = { fail: false, reasons: 'unreachable' };
+  const files = { fail: false, reasons: 'unreachable', bytes: PNG };
   const gate = { enabled: true };
   const fetchFile: FileFetcher = (_url, policy) =>
     Promise.resolve(
@@ -721,7 +852,7 @@ export function setup(options: { startDelayS?: number } = {}) {
         : {
             ok: true as const,
             file: {
-              bytes: PNG,
+              bytes: files.bytes,
               contentType: 'image/png' as const,
               ext: 'png' as const,
               kind: policy.kind,

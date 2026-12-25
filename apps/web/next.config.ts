@@ -5,6 +5,9 @@ import createNextIntlPlugin from 'next-intl/plugin';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Le rendu des calques (S22) : `sharp` est déjà dans la liste de Next.js ; `satori` charge un fichier WebAssembly à côté de son code et
+  // reste donc hors du paquet (https://nextjs.org/docs/app/api-reference/config/next-config-js/serverExternalPackages).
+  serverExternalPackages: ['sharp', 'satori'],
   // Paquets internes publiés en TypeScript source (exports vers src/index.ts).
   transpilePackages: [
     '@pubeka/db',

@@ -8,12 +8,41 @@ import type { AttemptRef } from './ports';
 
 export type Env = ReturnType<typeof setup>;
 
-export function create(
+/** Un design minimal (S22) : une génération « designée » n'envoie rien tant que le design n'existe pas. */
+export function seedDesign(s: Env, jobId: string, count = 3, cutoutPath: string | null = null) {
+  s.db.designs.set(jobId, {
+    version: 1,
+    prompt_version: 'designer@2',
+    visuals: Array.from({ length: count }, (_, i) => ({
+      concept: `Concept ${String(i)}`,
+      layout_id: 'hero_bottom_band',
+      scene: {
+        scene_prompt: 'Soft daylight on a wooden table',
+        negative_prompt: 'text, letters, watermark, logo',
+        palette: ['#1B4D3E'],
+        product_placement: null,
+      },
+      layers: [{ role: 'headline', text: 'Tes baskets livrées en 24 h' }],
+      self_check: { readability_1s: true },
+      flags: [],
+    })),
+    cutout_path: cutoutPath,
+    brand: { primary_hex: '#1B4D3E', accent_hex: null, logo_path: null },
+    flags: [],
+  });
+}
+
+/** Crée la génération ; les images c1/c2 reçoivent un design minimal (le Designer est testé à part). */
+export async function create(
   s: Env,
   over: Record<string, unknown> = {},
   key = 'key-1',
 ): Promise<CreatedGeneration> {
-  return createGeneration(s.member(), s.deps, { ...REQUEST, ...over }, key);
+  const created = await createGeneration(s.member(), s.deps, { ...REQUEST, ...over }, key);
+  if (created.created && created.designed) {
+    seedDesign(s, created.generationId, Number(over.count ?? REQUEST.count));
+  }
+  return created;
 }
 
 export async function submitAll(s: Env, created: CreatedGeneration): Promise<void> {
