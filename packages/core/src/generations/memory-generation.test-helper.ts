@@ -713,6 +713,7 @@ export function setup(options: { startDelayS?: number } = {}) {
     idempotent: true,
   });
   const files = { fail: false, reasons: 'unreachable' };
+  const gate = { enabled: true };
   const fetchFile: FileFetcher = (_url, policy) =>
     Promise.resolve(
       files.fail
@@ -734,6 +735,7 @@ export function setup(options: { startDelayS?: number } = {}) {
     storage,
     clients: { fal, higgsfield },
     fetchFile,
+    generationEnabled: () => gate.enabled,
     webhookUrl: (provider, ref) =>
       `https://app.pubeka.test/api/v1/webhooks/${provider}?attempt=${ref.attemptId}`,
   };
@@ -749,7 +751,7 @@ export function setup(options: { startDelayS?: number } = {}) {
     workspace: { id: WS, role, access },
   });
   const service: ServiceCtx = { requestId: 'r', svc: undefined as never, now: clock.now };
-  return { clock, db, storage, fal, higgsfield, files, deps, member, service };
+  return { clock, db, storage, fal, higgsfield, files, gate, deps, member, service };
 }
 
 export const REQUEST = {

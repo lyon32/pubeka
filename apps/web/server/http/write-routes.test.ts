@@ -306,6 +306,13 @@ const JOBS: Record<string, string> = {
   'campaign-explain':
     'travail du système : ignore les espaces en lecture seule ou suspendus (S19, loadWorkspaceAccess)',
   'fx-refresh': 'taux de change, aucun espace',
+  'media-submit':
+    'lancée par la route generations (writable) ou la bascule (writable) ; ne dépense que ce que la route a réservé, une seule fois (claim_attempt)',
+  'media-collect':
+    'copie un résultat déjà payé et enregistré : rend ou consomme des crédits déjà réservés, rien de nouveau',
+  'media-sweep': 'reprise des générations bloquées déjà réservées ; jamais de nouvelle réservation',
+  'media-cleanup': 'supprime les fichiers expirés (7 jours), aucune dépense',
+  'media-runtime': 'aide commune des tâches media (construit les dépendances), pas une tâche',
   'system-ping': 'sonde technique, aucun espace',
 };
 

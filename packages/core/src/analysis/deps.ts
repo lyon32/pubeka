@@ -23,7 +23,13 @@ export const ANALYSIS_RUN_TASK = 'analysis.run';
 
 /** Lance une tâche de fond avec une clé d'idempotence (deux lancements, une seule exécution). */
 export interface JobEnqueuer {
-  enqueue(taskId: string, payload: unknown, idempotencyKey: string): Promise<void>;
+  /** `options.queue` : file Trigger.dev du lancement (ex. `media-fal`), quand la tâche n'a pas une file unique. */
+  enqueue(
+    taskId: string,
+    payload: unknown,
+    idempotencyKey: string,
+    options?: { queue?: string },
+  ): Promise<void>;
 }
 
 export type ImageMime = Extract<FileMime, 'image/png' | 'image/jpeg' | 'image/webp'>;

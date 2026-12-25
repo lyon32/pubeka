@@ -1,6 +1,13 @@
 // FakeMediaProvider (TESTING §6.1) : un fournisseur de médias en mémoire. Une seule fausse
 // implémentation, aussi activée par PUBEKA_FAKE_PROVIDERS. Aucun réseau, aucune dépense.
-import { createHash, createHmac, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomUUID,
+  generateKeyPairSync,
+  sign,
+  type KeyObject,
+} from 'node:crypto';
 import type {
   AmbiguousReason,
   CancelOutcome,
@@ -10,7 +17,7 @@ import type {
   StatusOutcome,
   SubmitArgs,
   SubmitOutcome,
-} from '@pubeka/media';
+} from '../providers/types';
 
 export type FakeFlavor = 'fal' | 'higgsfield';
 export type FakeRequestState = 'queued' | 'running' | 'succeeded' | 'failed' | 'nsfw' | 'canceled';
@@ -236,9 +243,9 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
   // --- interne ---
 
   private register(args: SubmitArgs): FakeRequest {
-    const n = this.requests.length + 1;
     const r: FakeRequest = {
-      requestId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+      // Aléatoire : la base garde les identifiants d'une exécution à l'autre (unique par fournisseur), un compteur se heurterait à eux.
+      requestId: randomUUID(),
       attemptId: args.attemptId,
       endpoint: args.endpoint,
       webhookUrl: args.webhookUrl,

@@ -18,4 +18,9 @@ export const queues = {
     concurrencyLimit: QUEUE_CONCURRENCY['meta-publish'],
   }),
   metaSync: queue({ name: 'meta-sync', concurrencyLimit: QUEUE_CONCURRENCY['meta-sync'] }),
+  mediaCollect: queue({
+    name: 'media-collect',
+    concurrencyLimit: QUEUE_CONCURRENCY['media-collect'],
+  }),
+  mediaSweep: queue({ name: 'media-sweep', concurrencyLimit: QUEUE_CONCURRENCY['media-sweep'] }),
 } as const;

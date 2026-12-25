@@ -124,3 +124,26 @@ export const CAMPAIGN_EXPLAIN_ENV_NAMES = Object.keys(
 export function parseCampaignExplainEnv(source: EnvSource = process.env): CampaignExplainEnv {
   return parseSubset(campaignExplainSchema, source, fakeProvidersProblems);
 }
+
+// ---- media.submit, media.collect, media.sweep, media.cleanup : Supabase, adresse de l'application, clés des fournisseurs ----------
+// Aucun secret de Meta ni de chiffrement ; les secrets de webhook restent côté site (la signature est vérifiée par la route).
+
+const mediaJobSchema = z.object({
+  NEXT_PUBLIC_APP_ENV: ENV_FIELDS.NEXT_PUBLIC_APP_ENV,
+  NEXT_PUBLIC_APP_URL: ENV_FIELDS.NEXT_PUBLIC_APP_URL,
+  NEXT_PUBLIC_SUPABASE_URL: ENV_FIELDS.NEXT_PUBLIC_SUPABASE_URL,
+  SUPABASE_URL: ENV_FIELDS.SUPABASE_URL,
+  SUPABASE_SECRET_KEY: ENV_FIELDS.SUPABASE_SECRET_KEY,
+  FAL_KEY: ENV_FIELDS.FAL_KEY,
+  HF_KEY: ENV_FIELDS.HF_KEY,
+  PUBEKA_FAKE_PROVIDERS: ENV_FIELDS.PUBEKA_FAKE_PROVIDERS,
+  PUBEKA_MEDIA_GENERATE: ENV_FIELDS.PUBEKA_MEDIA_GENERATE,
+});
+export type MediaJobEnv = z.infer<typeof mediaJobSchema>;
+export const MEDIA_JOB_ENV_NAMES = Object.keys(
+  mediaJobSchema.shape,
+) as readonly (keyof MediaJobEnv)[];
+
+export function parseMediaJobEnv(source: EnvSource = process.env): MediaJobEnv {
+  return parseSubset(mediaJobSchema, source, fakeProvidersProblems);
+}

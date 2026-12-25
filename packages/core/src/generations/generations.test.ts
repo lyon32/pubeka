@@ -105,7 +105,12 @@ describe('createGeneration · crédits et budget (EC-CRED-01, 02, 11)', () => {
     const s = setup();
     const a = await create(s, {}, 'same');
     const b = await create(s, {}, 'same');
-    expect(b).toEqual({ generationId: a.generationId, created: false, attempts: [] });
+    expect(b).toEqual({
+      generationId: a.generationId,
+      created: false,
+      provider: 'fal',
+      attempts: [],
+    });
     expect(s.db.balance).toBe(1000 - 12);
     expect(s.db.jobs.size).toBe(1);
   });
@@ -245,6 +250,43 @@ describe('submitAttempt · envoi, jamais deux fois (TR-MED-10, EC-CRED-05, EC-CR
     expect((await attemptOf(s, out.attempts[0]!)).state).toBe('ambiguous');
     expect(s.db.balance).toBe(1000 - 4);
     expect(s.fal.received()).toHaveLength(0);
+  });
+
+  it('interrupteur coupé : aucune création, aucun crédit réservé, 503 provider_unavailable (generation_disabled)', async () => {
+    const s = setup();
+    s.gate.enabled = false;
+    const error = await create(s).catch((e: unknown) => e);
+    expect(error instanceof AppError ? [error.code, error.opts.meta] : null).toEqual([
+      'provider_unavailable',
+      { reason: 'generation_disabled' },
+    ]);
+    expect(s.db.jobs.size).toBe(0);
+    expect(s.db.balance).toBe(1000);
+  });
+
+  it('interrupteur coupé après la création : l’envoi ne part pas, la génération est abandonnée, crédits rendus', async () => {
+    const s = setup();
+    const out = await create(s, { count: 1 });
+    s.gate.enabled = false;
+    expect((await submitAttempt(s.service, s.deps, out.attempts[0]!)).kind).toBe('unavailable');
+    expect(s.fal.received()).toHaveLength(0);
+    expect(s.db.jobs.get(out.generationId)?.status).toBe('failed');
+    expect(s.db.balance).toBe(1000);
+  });
+
+  it('clé du fournisseur absente (aucun client) : modèle indisponible, jamais un plantage', async () => {
+    const s = setup();
+    const error = await createGeneration(
+      s.member(),
+      { ...s.deps, clients: {} },
+      { ...REQUEST },
+      'key-9',
+    ).catch((e: unknown) => e);
+    expect(error instanceof AppError ? [error.code, error.opts.meta] : null).toEqual([
+      'provider_unavailable',
+      { reason: 'not_configured' },
+    ]);
+    expect(s.db.jobs.size).toBe(0);
   });
 
   it('TR-MED-10 aucune relance d’un envoi ambigu : une seule requête reçue, même après la reprise', async () => {

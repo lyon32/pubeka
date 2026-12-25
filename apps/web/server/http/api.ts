@@ -44,7 +44,7 @@ export type Access =
       allowLocked?: boolean;
     } // /workspaces/{ws}/…
   | { auth: 'admin' } // /admin/* (aal2, sinon 404)
-  | { auth: 'webhook'; provider: WebhookProvider };
+  | { auth: 'webhook'; provider: WebhookProvider | 'dynamic' }; // 'dynamic' : route `[provider]`, le fournisseur vient de l'adresse
 
 export type RouteOptions<B extends z.ZodType, Q extends z.ZodType> = Access & {
   body?: B;

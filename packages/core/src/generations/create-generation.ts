@@ -14,12 +14,19 @@ export interface CreatedGeneration {
   generationId: string;
   /** `false` : la même `Idempotency-Key` a déjà créé cette génération (rien n'est réservé une seconde fois). */
   created: boolean;
+  /** Fournisseur des tentatives (choisit la file de lancement). */
+  provider: ProviderCode;
   /** Tentatives à envoyer (`media.submit`, une par identifiant). Vide quand `created` est faux. */
   attempts: AttemptRef[];
 }
 
 function unavailable(reason: string, extra: Record<string, unknown> = {}): AppError {
   return new AppError('provider_unavailable', { meta: { reason, ...extra } });
+}
+
+/** 503 : les générations réelles ne sont pas activées (interrupteur coupé). Rien n'est réservé ni envoyé. */
+export function assertGenerationEnabled(deps: Pick<GenerationDeps, 'generationEnabled'>): void {
+  if (!deps.generationEnabled()) throw unavailable('generation_disabled');
 }
 
 /** Chemins de l'espace seulement : jamais un fichier d'un autre espace, jamais `..`. */
@@ -56,6 +63,7 @@ export async function createGeneration(
   const parsed = generationRequestSchema.safeParse(body);
   if (!parsed.success) throw new AppError('validation_failed');
   const request: GenerationRequest = parsed.data;
+  assertGenerationEnabled(deps);
   const workspaceId = ctx.workspace.id;
 
   const states = toProviderStates(
@@ -68,6 +76,7 @@ export async function createGeneration(
     states,
     { ignoreBudget: false },
   );
+  if (deps.clients[model.providerCode] === undefined) throw unavailable('not_configured');
   const params = parseProviderParams(model.level.providerParams);
   if (params === null) throw unavailable('invalid_model_config');
 
@@ -121,12 +130,14 @@ export async function createGeneration(
   if (result.outcome === 'unavailable' || result.jobId === null) throw unavailable('not_active');
 
   const jobId = result.jobId;
-  if (result.outcome === 'existing') return { generationId: jobId, created: false, attempts: [] };
+  if (result.outcome === 'existing')
+    return { generationId: jobId, created: false, provider: model.providerCode, attempts: [] };
 
   const attempts = await deps.db.attemptsOfJob(jobId, workspaceId);
   return {
     generationId: jobId,
     created: true,
+    provider: model.providerCode,
     attempts: attempts.map((a) => ({ attemptId: a.id, jobId, workspaceId })),
   };
 }

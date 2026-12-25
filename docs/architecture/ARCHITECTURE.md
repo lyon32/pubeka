@@ -222,6 +222,11 @@ VisualSpec (Designer) ──►│──► génération de la scène (modèle c
 | `agents` | selon la passerelle IA | — |
 | `meta-publish` | 5 (à mesurer ; limites de débit de Meta par compte publicitaire) | Meta (S16 : `campaign.publish`) |
 | `meta-sync` | 3 (lectures seulement ; séparée des publications) | Meta (S17 : `campaign.sync-status`, `campaign.sync-stats`) |
+| `media-collect` | 5 (copie des résultats dans notre stockage) | S21 : `media.collect` (3 essais espacés de 30 s à 2 min) |
+| `media-sweep` | 1 (jamais deux passes en même temps) | S21 : `media.sweep` (toutes les 2 min), `media.cleanup` (toutes les heures) |
+
+`media.submit` part sur la file du fournisseur (`media-fal` ou `media-higgsfield`, choisie au lancement), `maxAttempts` 1. Limite de tâches planifiées de l'offre gratuite de Trigger.dev : 10 ([tarifs](https://trigger.dev/pricing)) ; il y en a 8 déclarées (fx.refresh, campaign.reconcile, campaign.lock-pause, campaign.sync-status, campaign.sync-stats, campaign.explain-rejections, media.sweep, media.cleanup).
+Interrupteur (S21) : tant que `PUBEKA_MEDIA_GENERATE` n'est pas `enabled`, aucune génération réelle ne part (ENV_SETUP).
 Interrupteur de sécurité (S16) : tant que `PUBEKA_META_PUBLISH` n'est pas `enabled`, `campaign.publish` refuse quand Meta est réel (SECURITY_NOTES, « Interrupteur de la publication réelle »).
 
 
