@@ -20,6 +20,10 @@
 
 ## Sessions terminées
 
+### Correctif hors session · Pannes de CI — 2026-12-25
+- **Port 54324 déjà pris** : cause **prouvée** par reproduction sur un runner GitHub `ubuntu-24.04` ([sonde](https://github.com/lyon32/pubeka/actions/runs/51752917161)). Linux donne parfois un port 5432x à une connexion sortante ordinaire (27 fois sur 60 000), et Docker échoue avec le même message. Non prouvable après coup : quel programme tenait le port lors des pannes passées. Correction : ports 54320 à 54329 réservés dès la première étape (0 fois sur 60 000).
+- **`jobs/src/project-ref.test.ts`** : `trigger.config.ts` chargeait tout le SDK Trigger.dev (503 fichiers) pour `defineConfig`, qui ne fait que rendre son argument. Remplacé par un objet simple vérifié par `satisfies TriggerConfig`. Suite `jobs` complète sur le poste Windows : 5,1 et 6,3 s (échec) → 0,25 et 0,21 s. Configuration lue par la CLI 4.6.4 identique ; vrai déploiement prouvé seulement au prochain passage en préproduction.
+
 ### S22 · Designer et calques — ⏳ 2026-12-25 (code fusionné, essai réel en attente)
 - **PR** : #144 (`6a9a05d`, rendu et 32 mises en page), #145 (`2ce6766`, agent Designer, migration `0027`), #146 (`a2ec0d5`, branchement). **Non cochée dans ROADMAP §2** : aucun vrai modèle n'a dessiné, écrit ni détouré.
 - **Fait** : rendu des calques (texte par notre code, jamais par l'IA) ; 8 mises en page × 4 formats (4:5, 9:16, 1:1, 1.91:1) ; agent Designer ; détourage du produit, qui est ensuite posé par le code (un seul redimensionnement) ; modification de texte, numéro ou logo à 0 crédit et sans fournisseur ; modification de scène par génération ; nouveaux formats par recadrage ; tâche `media.design`.

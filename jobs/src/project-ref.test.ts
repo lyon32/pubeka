@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolveProjectRef, STAGING_PROJECT_REF } from './project-ref';
 
 const PRODUCTION_PROJECT_REF = 'proj_wnjyspfoeknisnyzygkj';
@@ -29,6 +29,22 @@ describe('trigger.config.ts', () => {
       expect(config.project).toBe(STAGING_PROJECT_REF);
     } finally {
       if (saved !== undefined) process.env.TRIGGER_PROJECT_REF = saved;
+    }
+  });
+
+  it('ne charge pas le SDK Trigger.dev (environ 500 fichiers, plusieurs secondes sous Windows)', async () => {
+    const sdkLoaded = vi.fn();
+    vi.resetModules();
+    vi.doMock('@trigger.dev/sdk', () => {
+      sdkLoaded();
+      return { defineConfig: <T>(config: T): T => config };
+    });
+    try {
+      await import('../trigger.config');
+      expect(sdkLoaded).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock('@trigger.dev/sdk');
+      vi.resetModules();
     }
   });
 });
