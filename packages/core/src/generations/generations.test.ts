@@ -230,6 +230,13 @@ describe('submitAttempt · envoi, jamais deux fois (TR-MED-10, EC-CRED-05, EC-CR
     expect(job?.startedAt).toBeNull();
   });
 
+  it('S23 chaque tentative annonce le rang de son visuel au fournisseur (le faux de développement s’en sert)', async () => {
+    const s = setup();
+    const out = await create(s);
+    for (const ref of out.attempts) await submitAttempt(s.service, s.deps, ref);
+    expect(s.fal.received().map((r) => r.slot)).toEqual([0, 1, 2]);
+  });
+
   it('TR-MED-10 la même tentative envoyée deux fois n’est envoyée qu’une fois', async () => {
     const s = setup();
     const out = await create(s);

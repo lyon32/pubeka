@@ -265,3 +265,83 @@ export async function axeAnalyze(page: Page) {
   await waitForAnimations(page);
   return new AxeBuilder({ page }).analyze();
 }
+
+// ---- Génération de visuels sans dépense : modèles d'essai, crédits, ménage (S23) -------------------------------------------
+
+/**
+ * Modèles d'ESSAI semés par `supabase/seed.sql` (fictifs, jamais en production). Le faux fournisseur décide du sort de chaque
+ * visuel d'après leur `endpoint`, et poste lui-même le webhook (le serveur des parcours est lancé avec PUBEKA_FAKE_MEDIA_AUTO=1).
+ */
+export const TEST_MODELS = {
+  /** A : tout réussit, un visuel à la fois (~2 s, 4 s, 6 s). Recommandé pour « texte ». */
+  staggered: 'fal:essai-a',
+  /** B : le 3e visuel échoue, les autres réussissent (partiel, crédit rendu). Recommandé pour « produit ». */
+  oneInThreeFails: 'fal:essai-b',
+  /** C : tout est refusé. Recommandé pour « modifier ». */
+  allRefused: 'fal:essai-c',
+  /** D : le 3e visuel est refusé, les autres réussissent. */
+  oneInThreeRefused: 'fal:essai-d',
+  /** E : reste en file (bascule proposée après 10 s vers A, annulation). */
+  staysQueued: 'higgsfield:essai-e',
+  /** Détourage : se termine seul. */
+  cutout: 'fal:essai-detourage',
+} as const;
+
+/** Crédits ACHETÉS ajoutés à l'espace (même écriture que les tests d'intégration), pour pouvoir lancer une génération. */
+export async function grantCredits(workspaceId: string, credits: number): Promise<void> {
+  const response = await serviceRest('credit_ledger', {
+    method: 'POST',
+    body: JSON.stringify({
+      workspace_id: workspaceId,
+      bucket: 'purchased',
+      kind: 'purchase',
+      amount: credits,
+    }),
+  });
+  if (!response.ok) throw new Error('Crédits de test non écrits.');
+}
+
+/** Solde total de l'espace (tous les paniers), pour vérifier qu'une génération ou un remboursement a bien bougé. */
+export async function creditBalanceOf(workspaceId: string): Promise<number> {
+  const rows = (await (
+    await serviceRest(`credit_balances?workspace_id=eq.${workspaceId}&select=balance`)
+  ).json()) as { balance: number | null }[];
+  return rows.reduce((total, row) => total + (row.balance ?? 0), 0);
+}
+
+/**
+ * Passe un visuel à « fichiers supprimés » comme le ménage (`media.cleanup`, TR-DON-02) : échéance dépassée, réservation
+ * (`claim_expired_visuals`), puis suppression confirmée (`confirm_visuals_deleted`) ; les fichiers du stockage sont retirés aussi.
+ * Écrit les mêmes colonnes que ces deux fonctions, pour CE visuel seulement (la fonction réelle réserverait ceux de tout le monde).
+ */
+export async function expireVisual(visualId: string): Promise<void> {
+  const found = (await (
+    await serviceRest(`visuals?id=eq.${visualId}&select=scene_path,render_paths`)
+  ).json()) as { scene_path: string | null; render_paths: Record<string, unknown> | null }[];
+  const row = found[0];
+  if (row === undefined) throw new Error('Visuel de test introuvable.');
+  const past = new Date(Date.now() - 60_000).toISOString();
+  const marked = await serviceRest(`visuals?id=eq.${visualId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      files_expire_at: past,
+      files_purge_claimed_at: past,
+      files_deleted_at: new Date().toISOString(),
+    }),
+  });
+  if (!marked.ok) throw new Error('Visuel de test non expiré.');
+  const paths = [row.scene_path, ...Object.values(row.render_paths ?? {})].filter(
+    (path): path is string => typeof path === 'string',
+  );
+  const url = requireEnv('NEXT_PUBLIC_SUPABASE_URL');
+  const secret = requireEnv('SUPABASE_SECRET_KEY');
+  await fetch(`${url}/storage/v1/object/visuals`, {
+    method: 'DELETE',
+    headers: {
+      apikey: secret,
+      authorization: `Bearer ${secret}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ prefixes: paths }),
+  });
+}

@@ -60,6 +60,9 @@ export default defineConfig({
     port: 5173,
     reuseExistingServer: process.env.CI === undefined,
     timeout: 120_000,
+    // `next start` tourne en NODE_ENV=production : sans cette option explicite, le faux fournisseur de médias ne rendrait aucun
+    // résultat (il ne sert que les faux, PUBEKA_FAKE_PROVIDERS, jamais la production). Il poste lui-même son webhook (S23).
+    env: { PUBEKA_FAKE_MEDIA_AUTO: '1' },
   },
   projects: [
     {
