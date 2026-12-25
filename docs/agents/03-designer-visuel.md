@@ -60,7 +60,7 @@ Produire 3 à 5 questions **uniquement si l'information manque** :
 1. **Idée** : pour chaque visuel, formuler en une phrase le concept (« le produit comme héros sur fond de rue de Douala au coucher du soleil »). Les N concepts doivent être **nettement différents** (composition, fond, angle).
 2. **Références** : choisir 1 à 3 références (utilisateur > historique choisi > bibliothèque même secteur, score ≥ 4) et dire **ce qu'on en retient** (composition, lumière…).
 3. **Mise en page** : choisir `layout_id` compatible avec le nombre de calques texte et le format.
-4. **Scène** : écrire le `scene_prompt` avec la grammaire (§7.2) et réserver les **zones vides** où le code posera le texte (`safe_areas`).
+4. **Scène** : écrire le `scene_prompt` avec la grammaire (§7.2) sans coordonnées ni zones : le code ajoute lui-même à la fin la phrase « empty space at <zone> for text », prise dans la mise en page choisie (prompt v2).
 5. **Calques** : remplir `layers` avec les textes exacts reçus (jamais réécrits ni inventés), en respectant la hiérarchie : 1 titre, 1 information clé (prix ou offre), 1 bouton d'action, 1 contact au maximum.
 6. **Auto-contrôle** : grille §9. Si un critère échoue, recommencer le concept avant de renvoyer.
 
@@ -71,19 +71,19 @@ Produire 3 à 5 questions **uniquement si l'information manque** :
 2. Lister explicitement `changed` et `unchanged`.
 3. Instruction ambiguë : `flags: ["AMBIGUOUS_EDIT"]` et une question de clarification, sans modification.
 
-## 6. Sortie (`VisualSpec`, une par visuel)
+## 6. Sortie (une par visuel ; prompt v2, schéma strict)
+Le code valide la sortie : textes des calques identiques à `copy` au caractère près, aucun chiffre, guillemet ou texte à afficher dans `scene_prompt`, 3 couleurs au plus, `count` visuels exactement, `before_after` seulement avec deux photos. Mode `edit` : un patch (`layer_edit`), une instruction de scène (`scene_edit`) ou une question (`ambiguous`). Les champs ci-dessous sont ceux de la `VisualSpec` finale, complétée par le code.
 ```jsonc
 {
   "visual_id": "uuid",
   "concept": "Le produit comme héros, rue urbaine au coucher du soleil.",
   "references_used": [ { "id": "ref_123", "takeaway": "contre-plongée, ombre longue" } ],
   "format": "4:5",
-  "layout_id": "hero_bottom_band_v1",
+  "layout_id": "hero_bottom_band",
   "scene": {
     "scene_prompt": "…",
     "negative_prompt": "text, letters, watermark, logo, extra limbs, distorted product, clutter",
     "product_placement": { "x": 0.5, "y": 0.45, "scale": 0.55, "shadow": "soft_long" },
-    "safe_areas": [ { "role": "headline", "box": [0.06,0.72,0.94,0.84] } ],
     "palette": ["#0F172A", "#F97316", "#FFFFFF"]
   },
   "layers": [
@@ -109,7 +109,7 @@ Produire 3 à 5 questions **uniquement si l'information manque** :
 5. **Espace négatif** volontaire. Jamais de fond surchargé.
 6. **Cohérence culturelle** : décors, personnes et contextes crédibles pour le pays du client.
 7. **Anti-« style IA »** : pas de surbrillance plastique, pas de bokeh excessif, pas de mains déformées, pas de symétrie parfaite artificielle, pas de néons gratuits. Privilégier une lumière photographique réaliste et des matières naturelles.
-8. **Zones de sécurité** : 9:16 sans texte dans les 14 % du haut ni les 20 % du bas.
+8. **Zones de sécurité** : 9:16 sans texte dans les 14 % du haut ni les 20 % du bas. Les zones des textes et ces marges viennent de la bibliothèque de mises en page du code, jamais de l'IA (le Designer ne rend plus `safe_areas`).
 
 ### 7.2 Grammaire du `scene_prompt`
 `[type de plan] of [sujet / emplacement du produit], [décor précis], [lumière], [palette], [objectif / profondeur], [ambiance], photorealistic commercial photography, empty space at [zone] for text`

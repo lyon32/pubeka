@@ -11,3 +11,4 @@ export * from './analyste';
 export * from './runtime/model-catalog';
 export * from './stratege';
 export * from './moderateur';
+export * from './designer';

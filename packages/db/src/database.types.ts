@@ -958,6 +958,7 @@ export type Database = {
           count: number;
           created_by: string | null;
           credits_reserved: number;
+          design: Json | null;
           duration_s: number | null;
           error: string | null;
           fallback_accepted: boolean;
@@ -984,6 +985,7 @@ export type Database = {
           count?: number;
           created_by?: string | null;
           credits_reserved: number;
+          design?: Json | null;
           duration_s?: number | null;
           error?: string | null;
           fallback_accepted?: boolean;
@@ -1010,6 +1012,7 @@ export type Database = {
           count?: number;
           created_by?: string | null;
           credits_reserved?: number;
+          design?: Json | null;
           duration_s?: number | null;
           error?: string | null;
           fallback_accepted?: boolean;
@@ -2868,6 +2871,10 @@ export type Database = {
         }[];
       };
       record_meta_webhook: { Args: { p_event_id: string; p_events: Json }; Returns: number };
+      record_provider_usage: {
+        Args: { p_cost_usd: number; p_failed: boolean; p_provider: string };
+        Returns: undefined;
+      };
       record_rejection_pattern: { Args: { p_now: string; p_pattern: string }; Returns: number };
       record_webhook_event: { Args: { p_event_id: string; p_provider: string }; Returns: boolean };
       release_credits: { Args: { amount?: number; job: string }; Returns: number };
@@ -2889,6 +2896,10 @@ export type Database = {
       };
       set_queue_position: { Args: { p_job: string; p_position: number }; Returns: boolean };
       store_attempt_result: { Args: { p_attempt: string; p_result: Json }; Returns: string };
+      store_job_design: {
+        Args: { p_design: Json; p_job: string; p_workspace: string };
+        Returns: Json;
+      };
       stuck_attempts: {
         Args: {
           p_limit?: number;
@@ -2924,6 +2935,17 @@ export type Database = {
       transfer_ownership: {
         Args: { actor: string; new_owner: string; ws: string };
         Returns: undefined;
+      };
+      update_visual_render: {
+        Args: {
+          p_expected_rev: number;
+          p_layers: Json;
+          p_render_paths: Json;
+          p_spec: Json;
+          p_visual: string;
+          p_workspace: string;
+        };
+        Returns: number;
       };
       upsert_meta_connection: {
         Args: {
