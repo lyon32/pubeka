@@ -431,7 +431,7 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `idb-keyval` | **6.3.0** | File hors connexion (IndexedDB) |
 | `gsap` | **3.15.0** | Animations du site public uniquement |
 | `lenis` | **1.3.26** | Défilement doux du site public uniquement |
-| `@trigger.dev/sdk` | **4.9.5** | Déclencher des tâches depuis l'API |
+| `@trigger.dev/sdk` | **4.9.7** | Déclencher des tâches depuis l'API |
 | `@sentry/nextjs` | **11.23.0** | Erreurs |
 | `posthog-js` | **1.434.14** | Mesure produit |
 | `server-only` | **0.0.1** | Bloque l'import d'un module serveur côté navigateur |
@@ -472,8 +472,8 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `notifications` | `react-email` | **6.11.0** | Modèles d'e-mails. ⚠️ `@react-email/components` est abandonné sur npm |
 | `notifications` | `@react-email/render` | **2.1.0** | Rendu HTML des e-mails |
 | `i18n` | `next-intl` | **4.14.7** | Textes |
-| `jobs` | `@trigger.dev/sdk` | **4.9.5** | Définition des tâches |
-| `jobs` | `trigger.dev` *(dev, CLI)* | **4.9.5** | Toujours la même version que le SDK |
+| `jobs` | `@trigger.dev/sdk` | **4.9.7** | Définition des tâches |
+| `jobs` | `trigger.dev` *(dev, CLI)* | **4.9.7** | Toujours la même version que le SDK |
 | `jobs` | `@sentry/node` | 🧪 | À épingler à la version de `@sentry/nextjs` lors de la création du module |
 | `testing` *(dev)* | `msw` | **2.15.0** | Réponses HTTP simulées (la 3.0.0 date du 28/09, trop récente) |
 | `testing` *(dev)* | `otplib` | **13.5.0** | Codes TOTP des sessions d'administration de test |
