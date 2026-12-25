@@ -1,4 +1,4 @@
-import { defineConfig } from '@trigger.dev/sdk';
+import type { TriggerConfig } from '@trigger.dev/sdk';
 import { resolveProjectRef } from './src/project-ref';
 
 // Configuration Trigger.dev v4 (https://trigger.dev/docs/config/config-file). Le projet vient de la variable
@@ -15,7 +15,9 @@ if (process.env.TRIGGER_PROJECT_REF === undefined) {
 }
 const project = resolveProjectRef(process.env.TRIGGER_PROJECT_REF);
 
-export default defineConfig({
+// Objet simple vérifié par `satisfies` : `defineConfig` ne fait que rendre son argument, mais l'importer charge tout le SDK
+// (environ 500 fichiers) à chaque lecture de ce fichier. La CLI accepte les deux formes (`configPlugin`, CLI 4.6.4).
+export default {
   project,
   // `schedules/` : les tâches planifiées de la facturation (S19b). `tasks/` : toutes les autres.
   dirs: ['./src/tasks', './src/schedules'],
@@ -29,4 +31,4 @@ export default defineConfig({
   // or build a native binary or use WebAssembly (WASM) should be added to external … sharp »).
   build: { external: ['sharp', 'satori'] },
   retries: { enabledInDev: false, default: { maxAttempts: 1 } },
-});
+} satisfies TriggerConfig;

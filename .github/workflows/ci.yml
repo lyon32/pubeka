@@ -149,6 +149,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      # Tout premier geste : Linux prend les ports de sortie dans 32768-60999, donc parfois 5432x, et Supabase ne peut plus
+      # y écouter (« address already in use »). Réservés, ils ne sont plus attribués automatiquement
+      # (https://docs.kernel.org/networking/ip-sysctl.html, ip_local_reserved_ports ; CI_CD §3).
+      - name: Réserver les ports de Supabase (54320 à 54329)
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -177,6 +182,11 @@ jobs:
       matrix:
         partie: [1, 2, 3, 4]
     steps:
+      # Tout premier geste : Linux prend les ports de sortie dans 32768-60999, donc parfois 5432x, et Supabase ne peut plus
+      # y écouter (« address already in use »). Réservés, ils ne sont plus attribués automatiquement
+      # (https://docs.kernel.org/networking/ip-sysctl.html, ip_local_reserved_ports ; CI_CD §3).
+      - name: Réserver les ports de Supabase (54320 à 54329)
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

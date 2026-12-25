@@ -20,6 +20,10 @@
 
 ## Sessions terminées
 
+### Correctif hors session · Pannes de CI — 2026-12-25
+- **Port 54324 déjà pris** : cause **prouvée** par reproduction sur un runner GitHub `ubuntu-24.04` ([sonde](https://github.com/lyon32/pubeka/actions/runs/51752917161)). Linux donne parfois un port 5432x à une connexion sortante ordinaire (27 fois sur 60 000), et Docker échoue avec le même message. Non prouvable après coup : quel programme tenait le port lors des pannes passées. Correction : ports 54320 à 54329 réservés dès la première étape (0 fois sur 60 000).
+- **`jobs/src/project-ref.test.ts`** : `trigger.config.ts` chargeait tout le SDK Trigger.dev (503 fichiers) pour `defineConfig`, qui ne fait que rendre son argument. Remplacé par un objet simple vérifié par `satisfies TriggerConfig`. Suite `jobs` complète sur le poste Windows : 5,1 et 6,3 s (échec) → 0,25 et 0,21 s. Configuration lue par la CLI 4.6.4 identique ; vrai déploiement prouvé seulement au prochain passage en préproduction.
+
 ### S21 · Générations — ⏳ 2026-12-25 (code fusionné, essai réel en attente)
 - **PR** : #140 (`fdace43`), #141 (`9b1f52d`), #142 (`8c2a7c8`). **Non cochée dans ROADMAP §2** : « une génération réelle par fournisseur (capture) » coûte de l'argent et attend le « oui » de la personne (pas donné).
 - **Fait** : migrations `0025` (base, tentatives d'envoi, crédits atomiques) et `0026` ; clients fal et Higgsfield avec fausse implémentation ; cycle complet d'une génération ; 4 routes, webhooks des deux fournisseurs, 4 tâches de fond (reprise, ménage des fichiers après 7 jours). Interrupteur `PUBEKA_MEDIA_GENERATE` coupé par défaut.

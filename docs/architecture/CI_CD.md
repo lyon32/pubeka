@@ -94,6 +94,8 @@ Préversions de PR : elles partagent le projet Supabase de développement avec l
 | Build | `pnpm build` | 6 min | lancée |
 | **CI terminée** | réussit si aucune tâche n'a échoué ni été annulée | < 1 min | lancée |
 
+**Ports de Supabase réservés** : chaque tâche qui lance `supabase start` commence, avant toute connexion réseau, par `sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329`. Linux choisit les ports de sortie entre 32768 et 60999 ([documentation du noyau](https://docs.kernel.org/networking/ip-sysctl.html)) : une connexion ordinaire pouvait occuper 54324 (et encore environ 60 s après sa fermeture), d'où « address already in use ». Un nouveau port dans `supabase/config.toml` doit rester dans la plage réservée (test dans `scripts/ci/ci-scripts.test.mjs`).
+
 - Les tâches lourdes ne tournent pas sur un **brouillon** de PR ; elles se lancent dès que la PR passe « prête pour relecture ».
 - Une nouvelle poussée sur la même PR **annule** l'exécution en cours (économie de minutes).
 - **« CI terminée »** est la seule vérification à rendre obligatoire dans la protection de `main` (§9.4).
