@@ -120,7 +120,7 @@ Même contrôle (`.github/actions/security-scan`) à quatre moments : chaque pul
 - `pnpm audit` : toute faille moyenne, haute ou critique bloque, **outils de développement compris**.
 - [Trivy](https://trivy.dev) 0.77.0 : failles de **toute** gravité, secrets et mauvaises configurations. Binaire officiel, empreinte SHA-256 vérifiée. L'action GitHub de Trivy n'est pas utilisée : ses étiquettes ont été détournées en mars 2026 ([alertes officielles](https://github.com/aquasecurity/trivy/security/advisories)).
 - **Exceptions** : seulement dans `.trivyignore.yaml`, avec une raison et une date de fin (`expired_at`). Passé la date, le contrôle bloque de nouveau.
-- **Règle des 14 jours** appliquée par pnpm (`minimumReleaseAge` dans `pnpm-workspace.yaml`), dépendances indirectes comprises.
+- **Règle des 14 jours** appliquée par pnpm (`minimumReleaseAge` dans `pnpm-workspace.yaml`), dépendances indirectes comprises. Exception : accord de la personne, une version exacte dans `minimumReleaseAgeExclude`, raison écrite à côté.
 - Un contrôle planifié rouge se traite **avant** toute nouvelle fusion : c'est ce qui a manqué jusqu'au 25/12/2026.
 
 ---

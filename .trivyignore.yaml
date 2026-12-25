@@ -1,7 +1,3 @@
 # Exceptions du contrôle Trivy (CI_CD §3.4). Chacune a une raison ET une date de fin : passé cette date, elle bloque de nouveau.
-vulnerabilities:
-  - id: CVE-2026-154431
-    expired_at: 2026-12-27
-    statement: >-
-      hono, gravité faible (adaptateur AWS Lambda, non utilisé), tiré par la CLI trigger.dev. La version corrigée 4.13.26
-      n'atteint les 14 jours exigés (CONVENTIONS §1.1) que le 26/12/2026.
+# Aucune exception en cours.
+vulnerabilities: []
