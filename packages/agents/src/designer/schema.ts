@@ -124,22 +124,29 @@ const ALLOWED_SCENE_PARTS = [
   /\bf\/\d+(?:\.\d+)?\b/gi,
   /\b(?:no|without)\s+(?:any\s+)?(?:text|texts|letters|words|numbers|logos?|watermarks?|signs?)\b/gi,
 ];
-// Mots qui, après un nombre, en font un prix, une promotion, une date, une heure ou un numéro : le nombre reste alors refusé.
-const MONEY_PROMO_TIME_WORDS =
-  'fcfa|cfa|xaf|xof|usd|eur|euros?|dollars?|cents?|francs?|naira|ngn|ghs|cedis?|kes|shillings?|ugx|tzs|rwf|zar|rands?|mad|dirhams?|egp|pounds?|gnf|cdf|mga|mur|mzn|zmw|bwp|etb|birr|dinars?|dzd|tnd|pesos?|off|free|for|only|discounts?|sale|deal|promo|percent|pct|save|saves|plus|and|the|per|times|hours?|hrs?|minutes?|mins?|seconds?|days?|weeks?|months?|years?|jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december|numbers?|digits?|calls?|phones?|whatsapp|tel|stars?';
-// Permis : une résolution (2k, 4k, 8k), jamais devant une monnaie ni précédée d'un signe monétaire.
+// Règles FERMÉES : tout ce qui n'est pas dans une liste ci-dessous reste refusé (en cas de doute, refuser).
+const NOT_AFTER = '(?<![\\w#$€£¥.,:/+\\-−–])';
+// Résolution (2k, 4k, 8k) : permise seulement en fin de phrase, devant une ponctuation, ou devant un mot de qualité d'image. Devant
+// tout autre mot (monnaie, prix, « thousand », « bonus »…) elle est refusée ; jamais précédée d'un signe monétaire.
+const RESOLUTION_WORDS =
+  'resolution|render|rendering|quality|photo|photograph|photography|image|detail|detailed|uhd|hdr|sharp|texture|textures|shot|studio|lighting|light|background|scene|wallpaper|picture|footage|video|clarity|definition';
 const RESOLUTION = new RegExp(
-  `(?<![\\w#$€£¥.,:/+\\-−–])[248]k\\b(?!\\s*(?:${MONEY_PROMO_TIME_WORDS})\\b)`,
+  `${NOT_AFTER}[248]k\\b(?=\\s*(?:$|[,.;:!)]|(?:${RESOLUTION_WORDS})\\b))`,
   'gi',
 );
 // Permis : un pourcentage de réglage visuel (« 20 % darker »), jamais signé (« -20 % ») ni suivi d'autre chose (« 20 % off »).
 const ADJUSTMENT_PERCENT = new RegExp(
-  '(?<![\\w#$€£¥.,:/+\\-−–])\\d{1,3}\\s?(?:%|percent)\\s+(?:darker|lighter|brighter|dimmer|softer|warmer|cooler|sharper|more\\s+(?:saturated|contrast)|less\\s+(?:saturated|contrast))\\b',
+  `${NOT_AFTER}\\d{1,3}\\s?(?:%|percent)\\s+(?:darker|lighter|brighter|dimmer|softer|warmer|cooler|sharper|more\\s+(?:saturated|contrast)|less\\s+(?:saturated|contrast))\\b`,
   'gi',
 );
-// Permis : un petit nombre d'objets (1 à 12) suivi d'un nom commun d'au moins 3 lettres ; le nom reste examiné (« 3 labels » refusé).
+// Permis : un petit nombre d'objets (1 à 12), un adjectif simple facultatif, puis un nom d'objet ou de personne de la liste. Un
+// autre mot (« thousand », « bonus », « kwacha », « points »…) laisse le nombre en place, donc refusé. Le nom lui-même reste examiné.
+const COUNT_ADJECTIVES =
+  'small|large|big|tiny|tall|short|round|square|wooden|ceramic|glass|metal|golden|silver|fresh|ripe|dried|empty|full|white|black|red|green|blue|yellow|pink|purple|brown|grey|gray|beige|cream|clear|soft|warm|colorful|identical|different|vintage|modern|happy|smiling|young|old';
+const COUNT_NOUNS =
+  'plates?|dish(?:es)?|bowls?|cups?|mugs?|glass(?:es)?|bottles?|jars?|forks?|spoons?|knives|knife|apples?|oranges?|lemons?|limes?|olives?|tomato(?:es)?|eggs?|bananas?|grapes?|strawberr(?:y|ies)|berr(?:y|ies)|peppers?|leaf|leaves|flowers?|petals?|plants?|trees?|branch(?:es)?|sunflowers?|roses?|candles?|lamps?|lights?|bulbs?|chairs?|stools?|tables?|sofas?|cushions?|pillows?|mirrors?|books?|boxes|box|bags?|baskets?|shoes?|towels?|stones?|rocks?|pebbles?|shells?|clouds?|cubes?|spheres?|balls?|vases?|pots?|jugs?|trays?|persons?|people|men|man|women|woman|children|child|kids?|friends?|dogs?|cats?|birds?';
 const SMALL_COUNT = new RegExp(
-  `(?<![\\w#$€£¥.,:/+\\-−–])(?:[1-9]|1[0-2])\\s+(?!(?:${MONEY_PROMO_TIME_WORDS})\\b)(?=[a-z]{3})`,
+  `${NOT_AFTER}(?:[1-9]|1[0-2])\\s+(?:(?:${COUNT_ADJECTIVES})\\s+)?(?=(?:${COUNT_NOUNS})\\b)`,
   'gi',
 );
 const QUOTES = /["“”«»„]|(?:^|\s)'[^']+'(?=\s|$|[,.])/;
