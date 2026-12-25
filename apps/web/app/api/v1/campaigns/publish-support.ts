@@ -359,3 +359,57 @@ export function readiness(s: SeededWorkspace, who: Who, campaignId: string): Pro
     campaignParams(id, campaignId),
   );
 }
+
+// 1 pixel PNG : un vrai fichier dans le compartiment `visuals`, sans appel à un fournisseur.
+const PNG_1PX = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+const SPEC_V1 = {
+  version: 1,
+  source: 'designer',
+  concept: 'Produit sur fond clair',
+  layout_id: 'hero_bottom_band',
+  layout_library: 1,
+  format: '4:5',
+  scene: {
+    scene_prompt: 'warm light',
+    negative_prompt: 'text, letters, watermark, logo',
+    palette: ['#1B4D3E'],
+    model_id: 'fal:main',
+    level: 'standard',
+  },
+  product: { cutout_path: null, placement: null },
+  brand: { primary_hex: '#1B4D3E', accent_hex: null },
+  self_check: { readability_1s: true },
+  flags: [],
+  overflow: [],
+  rev: 0,
+};
+
+/** Un visuel IA de test (rendu 4:5 stocké pour de vrai, texte qui tient) ; il expire dans 3 jours tant qu'aucune campagne ne l'utilise. */
+export async function seedAiVisual(
+  workspaceId: string,
+  over: { overflow?: unknown[]; expireAt?: string } = {},
+): Promise<{ visualId: string; renderPath: string }> {
+  const svc = testServiceClient();
+  const renderPath = `${workspaceId}/s23-flow/${randomUUID()}.4x5.png`;
+  const stored = await svc.storage
+    .from('visuals')
+    .upload(renderPath, PNG_1PX, { contentType: 'image/png' });
+  expect(stored.error).toBeNull();
+  const made = await svc
+    .from('visuals')
+    .insert({
+      workspace_id: workspaceId,
+      kind: 'image' as const,
+      spec: { ...SPEC_V1, overflow: over.overflow ?? [] },
+      render_paths: { '4:5': renderPath },
+      scene_path: `${workspaceId}/s23-flow/${randomUUID()}.scene.png`,
+      files_expire_at: over.expireAt ?? new Date(Date.now() + 3 * 86_400_000).toISOString(),
+    })
+    .select('id')
+    .single();
+  expect(made.error).toBeNull();
+  return { visualId: made.data?.id ?? '', renderPath };
+}

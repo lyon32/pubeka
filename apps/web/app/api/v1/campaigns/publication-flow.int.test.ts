@@ -2,6 +2,7 @@
 // réel) : le clic sur Publier passe la campagne en publication, la tâche crée chez la fausse Meta, active, et la campagne arrive
 // en « envoyée à Meta ». C'est le parcours P2 côté serveur (le parcours d'écran vient en 9/9).
 import { randomUUID } from 'node:crypto';
+import { claimExpiredVisuals } from '@pubeka/db';
 import {
   queryTestDb,
   seedWorkspace,
@@ -9,8 +10,15 @@ import {
   type SeededWorkspace,
 } from '@pubeka/testing';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { resetRateLimits } from './int-support';
-import { campaignRow, json, publish, publishableCampaign } from './publish-support';
+import { patch, resetRateLimits } from './int-support';
+import {
+  campaignRow,
+  json,
+  publish,
+  publishableCampaign,
+  readiness,
+  seedAiVisual,
+} from './publish-support';
 import { overridePublishDeps } from './services';
 
 let s: SeededWorkspace;
@@ -75,5 +83,68 @@ describe('publication de bout en bout (fausse Meta, tâche inline)', () => {
     const again = await publish(s, s.owner, campaign.id);
     expect(again.status).toBe(409);
     expect(((await json(again)) as unknown as { code: string }).code).toBe('already_published');
+  });
+});
+
+describe('S23 : le visuel choisi est exactement l’image publiée (TR-VIS-PUB)', () => {
+  it('choix → aperçu → publication → publicité : le même visuel, et le ménage ne le prend pas', async () => {
+    const { campaign } = await publishableCampaign(s, { connected: true });
+    const { visualId, renderPath } = await seedAiVisual(s.workspace.id);
+    const svc = testServiceClient();
+
+    const chosen = await patch(s, s.owner, campaign.id, {
+      version: campaign.version,
+      visual_id: visualId,
+    });
+    expect(chosen.status).toBe(200);
+
+    // L'aperçu montre le rendu choisi (compartiment visuals), jamais la photo téléversée.
+    const ready = (await json(await readiness(s, s.owner, campaign.id))) as unknown as {
+      visual: { status: string; url: string };
+    };
+    expect(ready.visual.status).toBe('ready');
+    expect(ready.visual.url).toContain(`/visuals/${renderPath}`);
+
+    expect((await publish(s, s.owner, campaign.id, { accept_liability: true })).status).toBe(202);
+    expect((await campaignRow(campaign.id))?.status).toBe('in_review');
+
+    const ad = await svc.from('ads').select('visual_id').eq('campaign_id', campaign.id).single();
+    expect(ad.data?.visual_id).toBe(visualId);
+    const kept = await svc
+      .from('campaigns')
+      .select('visual_id, visual_source_id')
+      .eq('id', campaign.id)
+      .single();
+    expect(kept.data).toEqual({ visual_id: visualId, visual_source_id: null });
+
+    // Ménage : horloge de 1998, seule fenêtre où ces deux visuels sont échus. Le visuel utilisé n'est PAS pris, un visuel libre l'est.
+    const free = await seedAiVisual(s.workspace.id, { expireAt: '1997-12-31T00:00:00Z' });
+    const used = await svc
+      .from('visuals')
+      .update({ files_expire_at: '1997-12-31T00:00:00Z' })
+      .eq('id', visualId);
+    expect(used.error).toBeNull();
+    const claimed = (await claimExpiredVisuals(svc, '1998-01-01T00:00:00Z', 1000, 60)).map(
+      (v) => v.visualId,
+    );
+    expect(claimed).toContain(free.visualId);
+    expect(claimed).not.toContain(visualId);
+  });
+
+  it('visuel au texte qui déborde : la publication est refusée avant toute dépense, la photo n’est pas publiée à sa place', async () => {
+    const { campaign } = await publishableCampaign(s, { connected: true });
+    const { visualId } = await seedAiVisual(s.workspace.id, {
+      overflow: [{ role: 'headline', reason: 'too_long', minFontPx: 24 }],
+    });
+    expect(
+      (await patch(s, s.owner, campaign.id, { version: campaign.version, visual_id: visualId }))
+        .status,
+    ).toBe(200);
+    const res = await publish(s, s.owner, campaign.id, { accept_liability: true });
+    expect(res.status).toBe(400);
+    expect((await json(res)) as unknown as { meta: { reason: string } }).toMatchObject({
+      meta: { reason: 'visual_unusable' },
+    });
+    expect((await campaignRow(campaign.id))?.status).toBe('draft');
   });
 });
