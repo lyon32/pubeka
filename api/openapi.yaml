@@ -1177,14 +1177,19 @@ paths:
     get:
       tags: [ Médias ]
       operationId: listVisuals
-      summary: Atelier visuels
+      summary: Atelier visuels (tout membre)
+      description: "Du plus récent au plus ancien. Par défaut, les visuels dont les fichiers sont supprimés ou réservés par le ménage sont masqués ; include_expired=true les rend, avec status expired et aucune adresse. filter : chosen (choisis), used (utilisés dans une campagne), expiring (non utilisés, fichiers échus sous 48 h), video (vidéos). Le curseur est opaque : le rendre tel quel pour la page suivante. Curseur invalide : 400 validation_failed. Aucun chemin de stockage dans la réponse, seulement des adresses signées de 15 minutes."
       parameters:
         - { name: filter, in: query, required: false, schema: { type: string, enum: [ chosen, used, expiring, video ] } }
+        - { name: include_expired, in: query, required: false, schema: { type: boolean, default: false } }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Cursor' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VisualList' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/visuals/{visualId}:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -1192,21 +1197,31 @@ paths:
     get:
       tags: [ Médias ]
       operationId: getVisual
-      summary: Détail d'un visuel (URL signées temporaires)
+      summary: Détail d'un visuel (adresses signées temporaires, adresses de téléchargement)
+      description: "Tout membre. 404 not_found : inconnu ou autre espace. 410 gone : fichiers supprimés, réservés par le ménage ou échus."
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Visual' } } } }
-        '410': { $ref: '#/components/responses/Gone' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
     patch:
       tags: [ Médias ]
       operationId: chooseVisual
       summary: Marquer comme choisi (référence pour « similaire »)
+      description: "Propriétaire ou éditeur, espace en écriture. Idempotent : choisir deux fois donne le même résultat. 403 role_insufficient (lecteur) ; 404 not_found (autre espace) ; 410 gone (fichiers supprimés, réservés ou échus)."
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [ chosen ], properties: { chosen: { type: boolean } } } } }
+        content: { application/json: { schema: { type: object, required: [ chosen ], additionalProperties: false, properties: { chosen: { type: boolean } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Visual' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/visuals/{visualId}/edit:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -1215,16 +1230,23 @@ paths:
     post:
       tags: [ Médias ]
       operationId: editVisual
-      summary: Modifier un visuel (texte/numéro/logo = instantané et gratuit ; scène = IA et crédits)
+      summary: Modifier un visuel (texte, couleur, logo = instantané et gratuit ; scène = IA et crédits)
+      description: "Trois formes. (1) {layers} : modifications structurées, 200 type layers, 0 crédit, sans IA ; un texte qui déborde ou un caractère absent de la police donne saved false, rien n'est enregistré. (2) {instruction} : l'assistant classe la demande, sans dépenser un crédit : 200 type layers (appliquée), type question, ou type scene (la demande touche la scène : l'écran montre alors les modèles et leur coût). (3) {instruction, scene:{model_id, level}} : 202 Generation (crédits réservés), sans reclasser ; Idempotency-Key obligatoire (le même corps rend la même génération ; 409 idempotency_key_reused si le corps change). 400 validation_failed ; 402 insufficient_credits (meta.credits_missing) ; 403 role_insufficient ou workspace_read_only ; 404 not_found (autre espace) ; 409 conflict (meta.reason legacy_visual : visuel d'avant les calques ; stale_version : modifié entre-temps ; not_image) ; 410 gone ; 503 provider_unavailable."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/VisualEditRequest' } } }
       responses:
-        '200': { description: Modification de calque appliquée, content: { application/json: { schema: { $ref: '#/components/schemas/Visual' } } } }
+        '200': { description: Calque appliqué ou question ou scène à confirmer, content: { application/json: { schema: { $ref: '#/components/schemas/VisualEditResult' } } } }
         '202': { description: Modification de scène lancée, content: { application/json: { schema: { $ref: '#/components/schemas/Generation' } } } }
-        '402': { $ref: '#/components/responses/PaymentRequired' }
-        '422': { $ref: '#/components/responses/Unprocessable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/PaymentRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /workspaces/{workspaceId}/visuals/{visualId}/formats:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -1233,12 +1255,19 @@ paths:
       tags: [ Médias ]
       operationId: createVisualFormat
       summary: Créer un autre format (inclus, sans crédit)
+      description: "Recadrage par le code, sans IA ni crédit. Idempotent : un format déjà créé est rendu tel quel. 200 avec le visuel. 403 role_insufficient ; 404 not_found ; 409 conflict (legacy_visual, stale_version) ; 410 gone."
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [ format ], properties: { format: { $ref: '#/components/schemas/Format' } } } } }
+        content: { application/json: { schema: { type: object, required: [ format ], additionalProperties: false, properties: { format: { $ref: '#/components/schemas/Format' } } } } }
       responses:
-        '202': { description: En cours, content: { application/json: { schema: { $ref: '#/components/schemas/Visual' } } } }
+        '200': { description: Format créé, content: { application/json: { schema: { $ref: '#/components/schemas/Visual' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   # ------------------------------------------------------------------ Facturation
   /workspaces/{workspaceId}/billing:
@@ -1261,6 +1290,18 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/LedgerList' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /workspaces/{workspaceId}/credits/balance:
+    parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
+    get:
+      tags: [ Facturation et crédits ]
+      operationId: getCreditBalance
+      summary: Solde de crédits (tout membre, tout rôle)
+      description: "Le total des crédits disponibles (mensuels, bonus, achetés), en entier. Le détail par catégorie reste réservé au propriétaire (GET /billing)."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ credits ], properties: { credits: { type: integer, minimum: 0 } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/checkout:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -2605,9 +2646,16 @@ components:
         visual_brief: { type: string, maxLength: 500 }
         edit_of_visual_id: { type: string, format: uuid, description: "Modification de la scène d'un visuel existant (capacité c3_edit) : le produit et les calques restent intacts." }
         instruction: { type: string, maxLength: 500, description: "Consigne de modification de la scène, avec edit_of_visual_id." }
+    GenerationSlot:
+      type: object
+      required: [ slot, state, visual_id ]
+      properties:
+        slot: { type: integer, minimum: 0 }
+        state: { type: string, enum: [ waiting, running, ready, failed, refused, expired ] }
+        visual_id: { type: [ string, 'null' ], format: uuid }
     Generation:
       type: object
-      required: [ id, status, model_id, credits_reserved ]
+      required: [ id, status, model_id, credits_reserved, count, slots ]
       properties:
         id: { type: string, format: uuid }
         status: { type: string, enum: [ queued, running, completed, partial, failed, nsfw, canceled ] }
@@ -2618,33 +2666,96 @@ components:
         queue_position: { type: [ integer, 'null' ] }
         eta_seconds: { type: [ integer, 'null' ] }
         fallback_offer: { type: [ object, 'null' ], properties: { model_id: { type: string }, display_name: { type: string }, credits: { type: integer } } }
+        count: { type: integer, minimum: 1, description: "Nombre de visuels demandés ; slots en a un par visuel, dans l'ordre." }
+        slots: { type: array, items: { $ref: '#/components/schemas/GenerationSlot' } }
         visuals: { type: array, items: { $ref: '#/components/schemas/Visual' } }
+    VisualLayer:
+      type: object
+      required: [ role ]
+      description: "Un calque : texte (role, text, color éventuelle) ou logo (role logo, rien d'autre)."
+      properties:
+        role: { type: string }
+        text: { type: string }
+        color: { type: string }
     Visual:
       type: object
-      required: [ id, kind, status ]
+      required: [ id, kind, status, formats, chosen, used_in_campaign, files_expire_at, created_at, model_id, spec_version, rev, layers, overflow ]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [ image, video ] }
-        status: { type: string, enum: [ pending, ready, failed, expired ] }
+        status: { type: string, enum: [ ready, expired ], description: "expired : fichiers supprimés, réservés par le ménage ou échus ; plus aucune adresse." }
         formats: { type: object, additionalProperties: { type: string, format: uri }, description: "URL signées valables 15 minutes, par format" }
         chosen: { type: boolean }
         used_in_campaign: { type: boolean }
         files_expire_at: { type: [ string, 'null' ], format: date-time }
+        created_at: { type: string, format: date-time }
         concept: { type: string }
+        model_id: { type: [ string, 'null' ] }
+        spec_version: { type: integer, enum: [ 0, 1 ], description: "0 : visuel d'avant les calques (affichable, jamais modifiable : 409 legacy_visual)." }
+        rev: { type: [ integer, 'null' ] }
+        layers: { type: array, items: { $ref: '#/components/schemas/VisualLayer' }, description: "Jamais un chemin de fichier." }
+        overflow:
+          type: array
+          items:
+            type: object
+            required: [ role, reason, min_font_px ]
+            properties:
+              role: { type: string }
+              reason: { type: string, enum: [ too_long, missing_glyph ] }
+              min_font_px: { type: integer }
+              chars: { type: array, items: { type: string } }
+        download_urls: { type: object, additionalProperties: { type: string, format: uri }, description: "Détail seulement : mêmes fichiers, adresses qui forcent le téléchargement." }
     VisualList:
       type: object
       required: [ data ]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/Visual' } }
-        next_cursor: { type: [ string, 'null' ] }
+        next_cursor: { type: [ string, 'null' ], description: Opaque }
+    LayerEdit:
+      oneOf:
+        - { type: object, additionalProperties: false, required: [ role, op, value ], properties: { role: { type: string }, op: { type: string, enum: [ set_text ] }, value: { type: string, minLength: 1, maxLength: 120 } } }
+        - { type: object, additionalProperties: false, required: [ role, op, value ], properties: { role: { type: string }, op: { type: string, enum: [ set_color ] }, value: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' } } }
+        - { type: object, additionalProperties: false, required: [ role, op ], properties: { role: { type: string }, op: { type: string, enum: [ remove ] } } }
+        - { type: object, additionalProperties: false, required: [ role, op, value ], properties: { role: { type: string, enum: [ logo ] }, op: { type: string, enum: [ set_logo ] }, value: { type: string, minLength: 1, maxLength: 300 } } }
     VisualEditRequest:
-      type: object
-      required: [ instruction ]
-      additionalProperties: false
-      properties:
-        instruction: { type: string, minLength: 3, maxLength: 500 }
-        model_id: { type: string, description: Obligatoire si la modification touche la scène }
-        level: { type: string, enum: [ standard, high ] }
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ layers ]
+          properties:
+            layers: { type: array, minItems: 1, maxItems: 6, items: { $ref: '#/components/schemas/LayerEdit' } }
+        - type: object
+          additionalProperties: false
+          required: [ instruction ]
+          properties:
+            instruction: { type: string, minLength: 3, maxLength: 500 }
+            scene:
+              type: object
+              additionalProperties: false
+              required: [ model_id, level ]
+              description: "Confirmation de la modification de scène : dépense des crédits (202)."
+              properties:
+                model_id: { type: string }
+                level: { type: string, enum: [ standard, high ] }
+    VisualEditResult:
+      oneOf:
+        - type: object
+          required: [ type, saved, overflow, visual ]
+          properties:
+            type: { type: string, enum: [ layers ] }
+            saved: { type: boolean }
+            overflow: { type: array, items: { type: object } }
+            visual: { $ref: '#/components/schemas/Visual' }
+        - type: object
+          required: [ type, question ]
+          properties:
+            type: { type: string, enum: [ question ] }
+            question: { type: string }
+        - type: object
+          required: [ type, instruction ]
+          properties:
+            type: { type: string, enum: [ scene ] }
+            instruction: { type: string }
 
     # ---------- Facturation
     Billing:
