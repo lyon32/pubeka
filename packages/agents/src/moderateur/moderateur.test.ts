@@ -271,3 +271,23 @@ describe('mémoire des refus : motif anonyme', () => {
     expect(problems(output({ memory_pattern: 'question directe sur la peau' }))).toEqual([]);
   });
 });
+
+describe('R3 : la correction n’ajoute aucune accroche commerciale', () => {
+  const fixWith = (suggested: string) =>
+    output({ fix: { field: 'primary_text', original: null, suggested } });
+  it.each(['Crème en promotion, écris-nous.', 'Stock limité, écris-nous.', 'Livraison gratuite.'])(
+    'refuse « %s »',
+    (suggested) => {
+      expect(problems(fixWith(suggested)).join()).toContain('absente de la publicité d’origine');
+    },
+  );
+  it('garde une promotion déjà annoncée par le client', () => {
+    const ad = {
+      product: 'Crème',
+      primary_text: "Tu as de l'acné ? Crème en promo.",
+      headline: 'Crème',
+      visual: 'Pot',
+    };
+    expect(problems(fixWith('Crème hydratante en promotion.'), input({ ad }))).toEqual([]);
+  });
+});

@@ -2,7 +2,7 @@
 // complète. L'aperçu n'est jamais enregistré ni cru ; mais l'écran ne doit pas montrer, même un instant, une valeur absurde ou
 // inventée : un texte avec un nombre ou une adresse hors sources (R3) ou du HTML, un nombre hors bornes (budget, rayon), une
 // date passée ou inexistante, une valeur hors des listes fermées.
-import { previewSafe, type CopyContext } from './copy-rules';
+import { choiceGrounded, previewSafe, type CopyContext } from './copy-rules';
 import type { FieldEvent } from './field-stream';
 import { ANGLES, CTAS, DESTINATIONS, OBJECTIVES } from './schema';
 
@@ -14,6 +14,10 @@ const oneOf =
   (list: readonly string[]): Rule =>
   (value) =>
     typeof value === 'string' && list.includes(value);
+const choice =
+  (list: readonly string[]): Rule =>
+  (value, { context }) =>
+    typeof value === 'string' && list.includes(value) && choiceGrounded(value, context);
 const intBetween =
   (min: number, max: number): Rule =>
   (value) =>
@@ -39,8 +43,8 @@ const RULES: readonly (readonly [RegExp, Rule])[] = [
   [/^schedule\.(start_date|end_date)$/, realDay],
   [/^schedule\.reason$/, isText],
   [/^copy\.(primary_text|headline|description)$/, isText],
-  [/^copy\.cta$/, oneOf(CTAS)],
-  [/^copy\.angle$/, oneOf(ANGLES)],
+  [/^copy\.cta$/, choice(CTAS)],
+  [/^copy\.angle$/, choice(ANGLES)],
 ];
 
 export function previewAllowed(event: FieldEvent, today: string, context: CopyContext): boolean {
