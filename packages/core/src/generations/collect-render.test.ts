@@ -265,6 +265,73 @@ describe('ménage du détourage (S22, TR-DON-02)', () => {
     });
   });
 
+  describe('S22 collecte tuée : aucun fichier orphelin, jamais un fichier référencé ni celui d’un autre envoi', () => {
+    const png = fakeCutoutPng();
+    async function leftovers() {
+      const { s, created, ref } = await deliverOne();
+      const dir = `${WS}/${created.generationId}`;
+      const orphans = [
+        `${dir}/0.t2.png`,
+        `${dir}/0.cutout.t2.png`,
+        `${dir}/0.4x5.r0-t2.png`,
+        `${dir}/0.t3.jpg`,
+        `${dir}/0.4x5.r0-t3.png`,
+      ];
+      for (const path of orphans) await s.storage.putVisual(path, png);
+      return { s, created, ref, dir, orphans };
+    }
+
+    it('TR-DON-02 les fichiers d’un essai plus grand ou d’une autre extension sont retirés à la livraison', async () => {
+      const { s, ref, orphans } = await leftovers();
+      const { collected } = await deliverAndCollect(s, ref);
+      expect(collected).toMatchObject({ kind: 'delivered' });
+      for (const path of orphans) expect(s.storage.files.has(path)).toBe(false);
+      const visual = s.db.visuals[0];
+      for (const path of [
+        visual?.scenePath ?? '',
+        ...Object.values(readRenderPaths(visual?.renderPaths)),
+      ])
+        expect(s.storage.files.has(path)).toBe(true);
+    });
+
+    it('TR-DON-02 jamais un fichier d’un autre envoi de la génération, ni un rendu de modification', async () => {
+      const { s, ref, dir } = await leftovers();
+      const otherAttempt = `${dir}/5.t1.png`;
+      const editRender = `${dir}/0.4x5.r1-abc.png`;
+      await s.storage.putVisual(otherAttempt, png);
+      await s.storage.putVisual(editRender, png);
+      await deliverAndCollect(s, ref);
+      expect(s.storage.files.has(otherAttempt)).toBe(true);
+      expect(s.storage.files.has(editRender)).toBe(true);
+    });
+
+    it('TR-DON-02 une collecte tuée APRÈS la livraison : le ménage de 7 jours retire ses fichiers, jamais ceux d’un visuel gardé', async () => {
+      const { s, ref } = await deliverOne();
+      await deliverAndCollect(s, ref);
+      const visual = s.db.visuals[0];
+      if (visual === undefined) throw new Error('visuel absent');
+      const folder = visual.scenePath?.split('/').slice(0, 2).join('/') ?? '';
+      const late = `${folder}/0.t2.png`;
+      await s.storage.putVisual(late, png);
+      // Un second visuel du même envoi, utilisé dans une campagne : ses fichiers restent.
+      const kept = `${folder}/1.t1.png`;
+      await s.storage.putVisual(kept, png);
+      s.db.visuals.push({
+        ...visual,
+        id: 'v-kept',
+        slot: 1,
+        scenePath: kept,
+        renderPaths: {},
+        usedInCampaign: true,
+      });
+      s.clock.advance({ days: 8 });
+      await purgeExpiredVisuals(s.service, s.deps);
+      expect(s.storage.files.has(late)).toBe(false);
+      expect(s.storage.files.has(kept)).toBe(true);
+      expect(s.storage.files.has(visual.scenePath ?? '')).toBe(false);
+    });
+  });
+
   it('TR-DON-02 le faux se lit comme la vraie base : un espace très actif ne cache pas le suivant', async () => {
     const s = setup();
     const ids = ['a', 'a', 'a', 'b'].map((w, i) => ({ id: `j${String(i)}`, w }));

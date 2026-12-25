@@ -812,3 +812,134 @@ export async function workspacesWithJobsBetween(
   }
   return found.slice(0, limit);
 }
+
+// --- Détourage : une seule réservation payante par (espace, photo), migration 0028 ----------------------------------------
+
+export type CutoutClaim =
+  | { outcome: 'won' }
+  | {
+      outcome: 'lost';
+      state: 'reserved' | 'sent' | 'uncertain' | 'failed';
+      /** La réservation appartient à la MÊME génération (rejeu) : jamais de renvoi. */
+      own: boolean;
+      /** Seulement pour `sent` : la requête déjà envoyée, à relire sans repayer. */
+      request: { provider: string; requestId: string; endpoint: string } | null;
+    };
+
+function readCutoutClaim(value: Json): CutoutClaim {
+  const bad = () =>
+    new AppError('internal_error', { cause: new Error('Réservation de détourage illisible') });
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw bad();
+  if (value.outcome === 'won') return { outcome: 'won' };
+  const { state, own, provider, request_id: requestId, endpoint } = value;
+  if (value.outcome !== 'lost' || typeof state !== 'string' || typeof own !== 'boolean') {
+    throw bad();
+  }
+  const known = oneOf(state, ['reserved', 'sent', 'uncertain', 'failed'] as const);
+  if (known !== 'sent') return { outcome: 'lost', state: known, own, request: null };
+  if (
+    typeof provider !== 'string' ||
+    typeof requestId !== 'string' ||
+    typeof endpoint !== 'string'
+  ) {
+    throw bad();
+  }
+  return { outcome: 'lost', state: known, own, request: { provider, requestId, endpoint } };
+}
+
+/**
+ * Prend la réservation du détourage de cette photo AVANT l'envoi payant. `won` : la génération peut envoyer. `lost` : un autre
+ * (ou un envoi précédent) détient la réservation, voir l'état. Erreurs : `not_found` (génération d'un autre espace),
+ * `validation_failed` (empreinte invalide).
+ */
+export async function claimCutout(
+  svc: ServiceClient,
+  workspaceId: string,
+  photoSha: string,
+  jobId: string,
+  now: string,
+): Promise<CutoutClaim> {
+  return readCutoutClaim(
+    unwrap(
+      await svc.rpc('claim_cutout', {
+        p_workspace: workspaceId,
+        p_sha: photoSha,
+        p_job: jobId,
+        p_now: now,
+      }),
+    ),
+  );
+}
+
+/** Envoi accepté : l'identifiant de requête est gardé, tous les autres relisent cette requête sans repayer. */
+export async function markCutoutSent(
+  svc: ServiceClient,
+  workspaceId: string,
+  photoSha: string,
+  jobId: string,
+  request: { provider: string; requestId: string; endpoint: string },
+  now: string,
+): Promise<boolean> {
+  return unwrap(
+    await svc.rpc('mark_cutout_sent', {
+      p_workspace: workspaceId,
+      p_sha: photoSha,
+      p_job: jobId,
+      p_provider: request.provider,
+      p_request_id: request.requestId,
+      p_endpoint: request.endpoint,
+      p_now: now,
+    }),
+  );
+}
+
+/** Envoi au résultat incertain : plus jamais renvoyé automatiquement (EC-META-05). */
+export async function markCutoutUncertain(
+  svc: ServiceClient,
+  workspaceId: string,
+  photoSha: string,
+  jobId: string,
+  now: string,
+): Promise<boolean> {
+  return unwrap(
+    await svc.rpc('mark_cutout_uncertain', {
+      p_workspace: workspaceId,
+      p_sha: photoSha,
+      p_job: jobId,
+      p_now: now,
+    }),
+  );
+}
+
+/** Refus certain (rien n'est parti) : la réservation est libérée. */
+export async function releaseCutout(
+  svc: ServiceClient,
+  workspaceId: string,
+  photoSha: string,
+  jobId: string,
+): Promise<boolean> {
+  return unwrap(
+    await svc.rpc('release_cutout', { p_workspace: workspaceId, p_sha: photoSha, p_job: jobId }),
+  );
+}
+
+/** Échec certain après l'envoi : les générations qui attendaient échouent, une génération créée plus tard peut réessayer. */
+export async function failCutout(
+  svc: ServiceClient,
+  workspaceId: string,
+  photoSha: string,
+  now: string,
+): Promise<boolean> {
+  return unwrap(
+    await svc.rpc('fail_cutout', { p_workspace: workspaceId, p_sha: photoSha, p_now: now }),
+  );
+}
+
+/** Détourage copié dans le cache : la réservation est supprimée. */
+export async function completeCutout(
+  svc: ServiceClient,
+  workspaceId: string,
+  photoSha: string,
+): Promise<boolean> {
+  return unwrap(await svc.rpc('complete_cutout', { p_workspace: workspaceId, p_sha: photoSha }));
+}

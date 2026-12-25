@@ -423,6 +423,164 @@ await check('S22 update_visual_render : deux écritures de la même version se s
   return out[0] === 1 && out[1] === 0 && v.spec.concept === 'premier' && v.spec.rev === 1;
 });
 
+
+// --- Migration 0028 : une seule réservation de détourage payante par (espace, photo) -------------------------------------------
+// PGlite n'a qu'UNE connexion : la course entre deux connexions n'est pas rejouable ici. Elle repose sur la clé primaire
+// (espace, photo) et `insert ... on conflict do nothing` : une seule des deux instructions insère, l'autre lit la ligne du gagnant.
+const SHA = 'a'.repeat(64);
+const SHA2 = 'b'.repeat(64);
+const T0 = '2026-10-10T09:00:00Z';
+const at = (minutes) => new Date(new Date(T0).getTime() + minutes * 60000).toISOString();
+const claim = (ws, sha, jobId, now = T0) => svc(`select public.claim_cutout($1,$2,$3,$4) c`, [ws, sha, jobId, now]).then((r) => r[0].c);
+const newJob = async (sp) => { await fund(sp, 5); return (await create(sp)).job_id; };
+const claimRow = (ws, sha) => one(`select * from private.cutout_claims where workspace_id=$1 and photo_sha=$2`, [ws, sha]);
+
+await check('S22 0028 droits : anon, authenticated et un membre ne voient ni la table ni les fonctions de réservation', async () => {
+  const sp = await space();
+  const j = await newJob(sp);
+  const calls = [
+    [`select public.claim_cutout($1,$2,$3,now())`, [sp.ws, SHA, j]],
+    [`select public.mark_cutout_sent($1,$2,$3,'fal','r','e',now())`, [sp.ws, SHA, j]],
+    [`select public.mark_cutout_uncertain($1,$2,$3,now())`, [sp.ws, SHA, j]],
+    [`select public.release_cutout($1,$2,$3)`, [sp.ws, SHA, j]],
+    [`select public.fail_cutout($1,$2,now())`, [sp.ws, SHA]],
+    [`select public.complete_cutout($1,$2)`, [sp.ws, SHA]],
+    [`select private.claim_cutout($1,$2,$3,now())`, [sp.ws, SHA, j]],
+    [`select * from private.cutout_claims`, []],
+  ];
+  for (const role of ['anon', 'authenticated']) {
+    for (const [sql, p] of calls) {
+      const out = await as(role, sp.owner, (tx) => tx.query(sql, p)).then(() => false, denied);
+      if (!out) return false;
+    }
+  }
+  const rls = await one(`select relrowsecurity r from pg_class where oid = 'private.cutout_claims'::regclass`);
+  const fn = await svc(`select public.complete_cutout($1,$2) ok`, [sp.ws, SHA]);
+  return rls.r === true && fn[0].ok === false;
+});
+await check('S22 0028 : la première génération gagne, une autre perd tant que rien n’est enregistré, un rejeu se reconnaît', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  const first = await claim(sp.ws, SHA, a);
+  const other = await claim(sp.ws, SHA, b, at(1));
+  const replay = await claim(sp.ws, SHA, a, at(1));
+  const another = await claim(sp.ws, SHA2, b);
+  return first.outcome === 'won' && other.outcome === 'lost' && other.state === 'reserved' && other.own === false
+    && replay.own === true && replay.state === 'reserved' && another.outcome === 'won';
+});
+await check('S22 0028 : la réservation est propre à l’espace (même photo, autre espace = autre réservation)', async () => {
+  const sp1 = await space(), sp2 = await space();
+  const [a, b] = [await newJob(sp1), await newJob(sp2)];
+  return (await claim(sp1.ws, SHA, a)).outcome === 'won' && (await claim(sp2.ws, SHA, b)).outcome === 'won';
+});
+await check('S22 0028 : une génération d’un autre espace ou inconnue est refusée, une empreinte invalide aussi', async () => {
+  const sp1 = await space(), sp2 = await space();
+  const foreign = await newJob(sp2);
+  const notFound = (e) => e.code === 'P0002';
+  const invalid = (e) => e.code === '22023';
+  const a = await claim(sp1.ws, SHA, foreign).then(() => false, notFound);
+  const b = await claim(sp1.ws, SHA, randomUUID()).then(() => false, notFound);
+  const c = await claim(sp1.ws, 'xyz', foreign).then(() => false, invalid);
+  return a && b && c && (await claimRow(sp1.ws, SHA)) === undefined;
+});
+await check('S22 0028 envoi accepté : seul le détenteur enregistre l’identifiant, tous les autres relisent CETTE requête', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  await claim(sp.ws, SHA, a);
+  const mark = (jobId) => svc(`select public.mark_cutout_sent($1,$2,$3,'fal','req-1','fal-ai/bria',$4) ok`, [sp.ws, SHA, jobId, at(0)]).then((r) => r[0].ok);
+  const stranger = await mark(b);
+  const holder = await mark(a);
+  const again = await mark(a);
+  const lost = await claim(sp.ws, SHA, b, at(5));
+  const own = await claim(sp.ws, SHA, a, at(5));
+  return stranger === false && holder === true && again === false
+    && lost.outcome === 'lost' && lost.state === 'sent' && lost.request_id === 'req-1' && lost.provider === 'fal' && lost.endpoint === 'fal-ai/bria'
+    && own.own === true && own.state === 'sent';
+});
+await check('S22 0028 la table refuse un envoi « sent » sans identifiant', async () => {
+  const sp = await space();
+  const a = await newJob(sp);
+  await claim(sp.ws, SHA, a);
+  return db.query(`update private.cutout_claims set state='sent' where workspace_id=$1`, [sp.ws]).then(() => false, (e) => /cutout_claims_sent_has_request/.test(e.message));
+});
+await check('S22 0028 refus certain : seul le détenteur libère, la photo redevient libre', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  await claim(sp.ws, SHA, a);
+  const rel = (jobId) => svc(`select public.release_cutout($1,$2,$3) ok`, [sp.ws, SHA, jobId]).then((r) => r[0].ok);
+  const stranger = await rel(b);
+  const holder = await rel(a);
+  return stranger === false && holder === true && (await claim(sp.ws, SHA, b, at(1))).outcome === 'won';
+});
+await check('S22 0028 une libération ne touche jamais un envoi déjà accepté', async () => {
+  const sp = await space();
+  const a = await newJob(sp);
+  await claim(sp.ws, SHA, a);
+  await svc(`select public.mark_cutout_sent($1,$2,$3,'fal','req-1','e',$4)`, [sp.ws, SHA, a, at(0)]);
+  const rel = await svc(`select public.release_cutout($1,$2,$3) ok`, [sp.ws, SHA, a]);
+  return rel[0].ok === false && (await claimRow(sp.ws, SHA)).state === 'sent';
+});
+await check('S22 0028 EC-META-05 envoi incertain : jamais renvoyé par la même génération, une autre ne reprend qu’après 1 heure', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  await claim(sp.ws, SHA, a);
+  const marked = await svc(`select public.mark_cutout_uncertain($1,$2,$3,$4) ok`, [sp.ws, SHA, a, at(0)]);
+  const ownEarly = await claim(sp.ws, SHA, a, at(1));
+  const ownLate = await claim(sp.ws, SHA, a, at(600));
+  const otherEarly = await claim(sp.ws, SHA, b, at(59));
+  const otherLate = await claim(sp.ws, SHA, b, at(61));
+  const row = await claimRow(sp.ws, SHA);
+  return marked[0].ok && ownEarly.state === 'uncertain' && ownLate.outcome === 'lost' && ownLate.own === true
+    && otherEarly.outcome === 'lost' && otherLate.outcome === 'won' && row.job_id === b && row.state === 'reserved' && row.request_id === null;
+});
+await check('S22 0028 tâche tuée avant l’enregistrement : réservée, jamais renvoyée par la même génération, reprise par une autre après 1 heure', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  await claim(sp.ws, SHA, a);
+  const ownLate = await claim(sp.ws, SHA, a, at(600));
+  const otherEarly = await claim(sp.ws, SHA, b, at(30));
+  const otherLate = await claim(sp.ws, SHA, b, at(61));
+  return ownLate.outcome === 'lost' && ownLate.own === true && otherEarly.outcome === 'lost' && otherLate.outcome === 'won';
+});
+await check('S22 0028 tâche tuée après l’envoi : la requête reste lisible 24 h, puis la réservation se reprend', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  await claim(sp.ws, SHA, a);
+  await svc(`select public.mark_cutout_sent($1,$2,$3,'fal','req-1','e',$4)`, [sp.ws, SHA, a, at(0)]);
+  const early = await claim(sp.ws, SHA, b, at(23 * 60));
+  const late = await claim(sp.ws, SHA, b, at(25 * 60));
+  return early.outcome === 'lost' && early.request_id === 'req-1' && late.outcome === 'won';
+});
+await check('S22 0028 échec certain après l’envoi : les générations déjà créées échouent, une créée APRÈS peut réessayer', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  await claim(sp.ws, SHA, a);
+  await svc(`select public.mark_cutout_sent($1,$2,$3,'fal','req-1','e',$4)`, [sp.ws, SHA, a, at(0)]);
+  const failedNow = await svc(`select public.fail_cutout($1,$2,$3) ok`, [sp.ws, SHA, at(10)]);
+  const failedTwice = await svc(`select public.fail_cutout($1,$2,$3) ok`, [sp.ws, SHA, at(11)]);
+  await db.query(`update public.generation_jobs set queued_at=$2 where id=$1`, [b, at(5)]);
+  const waiting = await claim(sp.ws, SHA, b, at(12));
+  const c = await newJob(sp);
+  await db.query(`update public.generation_jobs set queued_at=$2 where id=$1`, [c, at(20)]);
+  const later = await claim(sp.ws, SHA, c, at(21));
+  return failedNow[0].ok === true && failedTwice[0].ok === false && waiting.outcome === 'lost' && waiting.state === 'failed'
+    && later.outcome === 'won';
+});
+await check('S22 0028 détourage réussi : la réservation est supprimée, la photo se redemande sans blocage', async () => {
+  const sp = await space();
+  const [a, b] = [await newJob(sp), await newJob(sp)];
+  await claim(sp.ws, SHA, a);
+  const done = await svc(`select public.complete_cutout($1,$2) ok`, [sp.ws, SHA]);
+  return done[0].ok === true && (await claimRow(sp.ws, SHA)) === undefined && (await claim(sp.ws, SHA, b, at(1))).outcome === 'won';
+});
+await check('S22 0028 les réservations partent avec l’espace (suppression en cascade)', async () => {
+  const sp = await space();
+  const a = await newJob(sp);
+  await claim(sp.ws, SHA, a);
+  await db.query(`delete from public.generation_jobs where id=$1`, [a]);
+  return (await claimRow(sp.ws, SHA)) === undefined;
+});
+
 console.log(results.join('\n'));
 console.log(`\n${pass} réussis, ${fail} échoués`);
 process.exit(fail === 0 ? 0 : 1);
