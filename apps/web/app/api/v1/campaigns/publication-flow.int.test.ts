@@ -17,6 +17,8 @@ import {
   publish,
   publishableCampaign,
   readiness,
+  relaunch,
+  update,
   seedAiVisual,
 } from './publish-support';
 import { overridePublishDeps } from './services';
@@ -146,5 +148,69 @@ describe('S23 : le visuel choisi est exactement l’image publiée (TR-VIS-PUB)'
       meta: { reason: 'visual_unusable' },
     });
     expect((await campaignRow(campaign.id))?.status).toBe('draft');
+  });
+
+  it('relance en copie : le visuel IA suit ; devenu indisponible, une erreur claire (410), jamais la photo à sa place', async () => {
+    const { campaign } = await publishableCampaign(s, { connected: true });
+    const { visualId } = await seedAiVisual(s.workspace.id);
+    const svc = testServiceClient();
+    expect(
+      (await patch(s, s.owner, campaign.id, { version: campaign.version, visual_id: visualId }))
+        .status,
+    ).toBe(200);
+    expect((await publish(s, s.owner, campaign.id, { accept_liability: true })).status).toBe(202);
+
+    const copied = await relaunch(s, s.owner, campaign.id, { mode: 'copy', visual_mode: 'same' });
+    expect(copied.status).toBe(201);
+    const copy = (await json(copied)) as unknown as { id: string; visual_id: string | null };
+    expect(copy.visual_id).toBe(visualId);
+
+    const gone = await svc
+      .from('visuals')
+      .update({ files_deleted_at: new Date().toISOString() })
+      .eq('id', visualId);
+    expect(gone.error).toBeNull();
+    const refused = await relaunch(s, s.owner, campaign.id, { mode: 'copy', visual_mode: 'same' });
+    expect(refused.status).toBe(410);
+    expect((await json(refused)) as unknown as { meta: { reason: string } }).toMatchObject({
+      meta: { reason: 'visual_expired' },
+    });
+  });
+
+  it('campagne publiée : remplacer le visuel IA par une photo, après l’accord de Meta, libère l’ancien visuel (7 jours neufs)', async () => {
+    const { campaign, sourceId } = await publishableCampaign(s, { connected: true });
+    const { visualId } = await seedAiVisual(s.workspace.id);
+    const svc = testServiceClient();
+    expect(
+      (await patch(s, s.owner, campaign.id, { version: campaign.version, visual_id: visualId }))
+        .status,
+    ).toBe(200);
+    expect((await publish(s, s.owner, campaign.id, { accept_liability: true })).status).toBe(202);
+    const version = (await campaignRow(campaign.id))?.version ?? 0;
+
+    const res = await update(s, s.owner, campaign.id, {
+      version,
+      visual_source_id: sourceId,
+      confirm_review: true,
+    });
+    expect(res.status).toBe(200);
+
+    const kept = await svc
+      .from('campaigns')
+      .select('visual_id, visual_source_id')
+      .eq('id', campaign.id)
+      .single();
+    expect(kept.data).toEqual({ visual_id: null, visual_source_id: sourceId });
+    const ad = await svc.from('ads').select('visual_id').eq('campaign_id', campaign.id).single();
+    expect(ad.data?.visual_id).toBeNull();
+    const old = await svc
+      .from('visuals')
+      .select('used_in_campaign, files_expire_at')
+      .eq('id', visualId)
+      .single();
+    expect(old.data?.used_in_campaign).toBe(false);
+    const days = (Date.parse(old.data?.files_expire_at ?? '') - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThan(7.1);
   });
 });
