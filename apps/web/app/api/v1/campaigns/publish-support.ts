@@ -390,7 +390,10 @@ const SPEC_V1 = {
 /** Un visuel IA de test (rendu 4:5 stocké pour de vrai, texte qui tient) ; il expire dans 3 jours tant qu'aucune campagne ne l'utilise. */
 export async function seedAiVisual(
   workspaceId: string,
-  over: { overflow?: unknown[]; expireAt?: string } = {},
+  over: {
+    overflow?: { role: string; reason: string; minFontPx: number }[];
+    expireAt?: string;
+  } = {},
 ): Promise<{ visualId: string; renderPath: string }> {
   const svc = testServiceClient();
   const renderPath = `${workspaceId}/s23-flow/${randomUUID()}.4x5.png`;
