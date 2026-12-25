@@ -612,6 +612,12 @@ export class MemoryGenerationDb implements GenerationDb {
       }
     return Promise.resolve(n);
   }
+  workspacesWithJobsBetween(from: string, to: string, limit: number) {
+    const ws = [...this.jobs.values()]
+      .filter((j) => j.queuedAt.toISOString() >= from && j.queuedAt.toISOString() < to)
+      .map((j) => j.workspaceId);
+    return Promise.resolve([...new Set(ws)].slice(0, limit));
+  }
   claimExpiredVisuals(now: string) {
     const out = this.visuals.filter(
       (v) =>

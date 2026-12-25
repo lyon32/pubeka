@@ -780,3 +780,24 @@ export async function updateVisualRender(
   );
   return rows === 1;
 }
+
+/**
+ * Espaces ayant une génération créée entre `from` (inclus) et `to` (exclu), au plus `limit` : ceux dont le cache de détourage peut
+ * contenir une photo sans visuel livré (génération échouée après le détourage). Lecture seule, sans fonction SQL propre.
+ */
+export async function workspacesWithJobsBetween(
+  svc: ServiceClient,
+  from: string,
+  to: string,
+  limit: number,
+): Promise<string[]> {
+  const rows = unwrap(
+    await svc
+      .from('generation_jobs')
+      .select('workspace_id')
+      .gte('queued_at', from)
+      .lt('queued_at', to)
+      .limit(limit),
+  );
+  return [...new Set(rows.map((r) => r.workspace_id))];
+}

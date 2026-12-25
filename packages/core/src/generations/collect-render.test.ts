@@ -177,6 +177,18 @@ describe('ménage du détourage (S22, TR-DON-02)', () => {
     expect(s.storage.files.has(cacheB)).toBe(true);
   });
 
+  it('TR-DON-02 génération échouée après le détourage : sa photo détourée du cache part aussi après 7 jours', async () => {
+    const { s, created } = await deliverOne();
+    const cache = `${WS}/cutouts/${'d'.repeat(64)}.png`;
+    await s.storage.putVisual(cache, fakeCutoutPng());
+    seedDesign(s, created.generationId, 1, cache);
+    // Aucun visuel n'est jamais livré : la génération est abandonnée.
+    await s.db.abandonGeneration(created.generationId, WS, 'generation_failed');
+    s.clock.advance({ days: 8 });
+    await purgeExpiredVisuals(s.service, s.deps);
+    expect(s.storage.files.has(cache)).toBe(false);
+  });
+
   it('la clé interne cutout n’apparaît jamais dans les formats montrés au client', async () => {
     const { s, created, ref } = await deliverOne();
     await s.storage.putVisual(`${WS}/cutouts/c.png`, fakeCutoutPng());

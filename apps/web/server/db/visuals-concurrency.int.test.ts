@@ -10,6 +10,7 @@ import {
   finishAttempt,
   markAttemptSent,
   updateVisualRender,
+  workspacesWithJobsBetween,
 } from '@pubeka/db';
 import { createTestUser, testServiceClient } from '@pubeka/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -138,5 +139,19 @@ describe('TR-MED-03 deux modifications de la même version au même instant (vra
     );
     const foreign = { ...update(base, 'X', 3), renderPaths: { '4:5': `${randomUUID()}/x.png` } };
     await expect(updateVisualRender(svc, visualId, workspaceId, 2, foreign)).rejects.toThrow();
+  });
+});
+
+describe('TR-DON-02 espaces dont le cache de détourage est à nettoyer (vraie base)', () => {
+  it('une génération créée dans la fenêtre rend son espace, une autre fenêtre non, la borne tient', async () => {
+    const { workspaceId } = await deliveredVisual();
+    const hour = 3_600_000;
+    const from = new Date(Date.now() - hour).toISOString();
+    const to = new Date(Date.now() + hour).toISOString();
+    expect(await workspacesWithJobsBetween(svc, from, to, 1000)).toContain(workspaceId);
+    const past = new Date(Date.now() - 48 * hour).toISOString();
+    const before = new Date(Date.now() - 24 * hour).toISOString();
+    expect(await workspacesWithJobsBetween(svc, past, before, 1000)).not.toContain(workspaceId);
+    expect((await workspacesWithJobsBetween(svc, from, to, 1)).length).toBeLessThanOrEqual(1);
   });
 });

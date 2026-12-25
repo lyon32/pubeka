@@ -126,6 +126,7 @@ export interface GenerationDb {
   waitingGenerations: Bound<typeof dbCalls.waitingGenerations>;
   providerBudgetState: Bound<typeof dbCalls.providerBudgetState>;
   claimExpiredVisuals: Bound<typeof dbCalls.claimExpiredVisuals>;
+  workspacesWithJobsBetween: Bound<typeof dbCalls.workspacesWithJobsBetween>;
   confirmVisualsDeleted: Bound<typeof dbCalls.confirmVisualsDeleted>;
   findAttemptById: Bound<typeof dbCalls.findAttemptById>;
   findAttemptByRequest: Bound<typeof dbCalls.findAttemptByRequest>;
@@ -238,6 +239,7 @@ export function bindDbCalls(
     waitingGenerations: (...a) => dbCalls.waitingGenerations(svc, ...a),
     providerBudgetState: (...a) => dbCalls.providerBudgetState(svc, ...a),
     claimExpiredVisuals: (...a) => dbCalls.claimExpiredVisuals(svc, ...a),
+    workspacesWithJobsBetween: (...a) => dbCalls.workspacesWithJobsBetween(svc, ...a),
     confirmVisualsDeleted: (...a) => dbCalls.confirmVisualsDeleted(svc, ...a),
     findAttemptById: (...a) => dbCalls.findAttemptById(svc, ...a),
     findAttemptByRequest: (...a) => dbCalls.findAttemptByRequest(svc, ...a),
