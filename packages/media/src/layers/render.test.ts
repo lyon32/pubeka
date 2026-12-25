@@ -145,7 +145,7 @@ describe('renderVisual : calques', () => {
     );
     let inside = 0;
     const row = a.width * 4;
-    expect(b.data.length).toBe(a.data.length);
+    expect([b.width, b.height]).toEqual([a.width, a.height]);
     for (let y = 0; y < a.height; y += 1) {
       // Lignes identiques écartées d'un bloc : 1,4 million de pixels comparés un à un dépassaient 5 s en CI.
       if (a.data.compare(b.data, y * row, (y + 1) * row, y * row, (y + 1) * row) === 0) continue;
