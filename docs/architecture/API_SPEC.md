@@ -456,6 +456,7 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | Méthode | Chemin | Rôle |
 |---|---|---|
 | GET | `{ws}/billing` | Abonnement, soldes, quotas |
+| GET | `{ws}/credits/balance` | Solde total de crédits (tout membre) |
 | GET | `{ws}/credits/ledger` | Mouvements de crédits |
 | POST 🔑 | `{ws}/checkout` | Session de paiement SasPay |
 | GET | `{ws}/payments` · `{ws}/payments/{id}` | Historique, état d'un paiement |
