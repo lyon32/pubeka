@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+// Panneau « Créer un visuel » : coût, solde insuffisant, un clic = une génération, catalogue vide. `fetch` est simulé.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderIntl } from '../../test-support-intl';
+import { CreateVisualPanel } from './create-panel';
+
+const WS = '44444444-4444-4444-8444-444444444444';
+const model = (id: string, standard: number, high: number, extra = {}) => ({
+  id,
+  display_name: `Modèle ${id}`,
+  provider: 'fal',
+  capabilities: ['c1_text_to_image'],
+  levels: [
+    { level: 'standard', credits: standard, est_seconds: 20 },
+    { level: 'high', credits: high, est_seconds: 40 },
+  ],
+  ...extra,
+});
+
+function stub(models: unknown[], credits: number, post?: (key: string | null) => void) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const json = (b: unknown, status = 200) =>
+      Promise.resolve(new Response(JSON.stringify(b), { status }));
+    if (url.includes('/media-models')) return json({ data: models });
+    if (url.includes('/credits/balance')) return json({ credits });
+    if (url.includes('/generations') && init?.method === 'POST') {
+      post?.(new Headers(init.headers).get('idempotency-key'));
+      return json(
+        { id: 'g1', status: 'queued', model_id: 'a', credits_reserved: 12, count: 3, slots: [] },
+        202,
+      );
+    }
+    return json({}, 404);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function show(onDone = vi.fn(), canWrite = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderIntl(
+    <QueryClientProvider client={client}>
+      <CreateVisualPanel workspaceId={WS} canWrite={canWrite} onDone={onDone} />
+    </QueryClientProvider>,
+  );
+  return onDone;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('Créer un visuel', () => {
+  it('TR-MEDIA-COST : le coût suit la qualité et les crédits restants sont montrés', async () => {
+    stub([model('a', 4, 9, { recommended: true })], 30);
+    show();
+    expect(await screen.findByText('18')).toBeTruthy(); // 30 − 12
+    fireEvent.click(screen.getByRole('radio', { name: 'Haute qualité' }));
+    expect(await screen.findByText('3')).toBeTruthy(); // 30 − 27
+  });
+
+  it('solde insuffisant : « Il te manque X crédits », bouton désactivé, modèle moins cher proposé', async () => {
+    stub([model('a', 4, 9, { recommended: true }), model('b', 1, 2)], 6);
+    show();
+    expect(await screen.findByText('Il te manque 6 crédits.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choisir un modèle moins cher' })).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Générer 3 visuels' }).disabled,
+    ).toBe(true);
+  });
+
+  it('solde insuffisant sans modèle moins cher : pas de bouton qui ne mène nulle part', async () => {
+    stub([model('a', 4, 9, { recommended: true })], 6);
+    show();
+    await screen.findByText('Il te manque 6 crédits.');
+    expect(screen.queryByRole('button', { name: 'Choisir un modèle moins cher' })).toBeNull();
+  });
+
+  it('EC-IDEMP : deux clics rapides = une seule génération', async () => {
+    const keys: (string | null)[] = [];
+    stub([model('a', 4, 9)], 30, (k) => keys.push(k));
+    const done = show();
+    // « sans photo » : aucune photo exigée
+    fireEvent.click(await screen.findByRole('radio', { name: 'Un visuel sans photo' }));
+    const button = await screen.findByRole('button', { name: 'Générer 3 visuels' });
+    await waitFor(() => {
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(done).toHaveBeenCalledWith('g1');
+    });
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('catalogue vide : message honnête, rien à générer', async () => {
+    stub([], 30);
+    show();
+    expect(await screen.findByText(/Aucun modèle n’est disponible/)).toBeTruthy();
+  });
+
+  it('lecteur ou espace en lecture seule : aucune action qui échoue', () => {
+    stub([model('a', 4, 9)], 30);
+    show(vi.fn(), false);
+    expect(screen.queryByRole('button', { name: 'Générer 3 visuels' })).toBeNull();
+  });
+
+  it('vidéo : « Bientôt », non cliquable', async () => {
+    stub([model('a', 4, 9)], 30);
+    show();
+    const video = (await screen.findByText('Une vidéo')).closest('button');
+    expect(video?.disabled).toBe(true);
+  });
+});
