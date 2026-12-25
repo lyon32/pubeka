@@ -216,7 +216,7 @@ export class MemoryGenerationDb implements GenerationDb {
         })),
     );
   }
-  creditsAvailable(_ws: string) {
+  creditsAvailable() {
     return Promise.resolve(this.balance);
   }
   creditsRefunded(jobId: string, ws: string) {

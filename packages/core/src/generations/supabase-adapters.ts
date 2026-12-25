@@ -426,7 +426,11 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
       // https://supabase.com/docs/reference/javascript/storage-from-createsignedurl
       const { data, error } = await svc.storage
         .from('visuals')
-        .createSignedUrl(path, ttl, downloadName === undefined ? undefined : { download: downloadName });
+        .createSignedUrl(
+          path,
+          ttl,
+          downloadName === undefined ? undefined : { download: downloadName },
+        );
       if (error !== null) throw new AppError('internal_error', { cause: error });
       return data.signedUrl;
     },

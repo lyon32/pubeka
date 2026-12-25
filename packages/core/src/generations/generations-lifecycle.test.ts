@@ -135,6 +135,19 @@ describe('acceptFallback et offre (EC-CRED-09, TR-MED-08)', () => {
     expect(s.db.balance).toBe(995);
   });
 
+  it('S23 getGeneration dit le nombre demandé et l’état de chaque visuel', async () => {
+    const s = setup();
+    const out = await create(s, { count: 3 });
+    const view = await getGeneration(s.member(), s.deps, out.generationId);
+    expect(view.count).toBe(3);
+    expect(view.slots).toEqual([
+      { slot: 0, state: 'waiting', visual_id: null },
+      { slot: 1, state: 'waiting', visual_id: null },
+      { slot: 2, state: 'waiting', visual_id: null },
+    ]);
+    expect(view.visuals).toEqual([]);
+  });
+
   it('bascule déjà acceptée : rien n’est réservé une seconde fois', async () => {
     const s = setup();
     const out = await create(s, { count: 1 });
