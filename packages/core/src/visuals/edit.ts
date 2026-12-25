@@ -3,6 +3,7 @@
 // l'ancien texte. Un débordement ou un caractère absent de la police : rien n'est enregistré, le client est prévenu (EC-CRED-13).
 // Écriture : les nouveaux fichiers vont sur un chemin propre à la version (jamais par-dessus l'ancien) ; la base ne met à jour que
 // si la version attendue est encore la bonne. Sinon le nouveau fichier est supprimé et la réponse est `conflict`.
+import { randomUUID } from 'node:crypto';
 import { AppError } from '@pubeka/contracts';
 import {
   inspectImage,
@@ -108,6 +109,7 @@ async function renderFormats(
   layers: Layer[],
   formats: readonly VisualFormat[],
   rev: number,
+  token: string,
 ): Promise<{
   paths: Record<string, string>;
   written: string[];
@@ -139,6 +141,7 @@ async function renderFormats(
         current.slot,
         format,
         rev,
+        token,
       );
       await deps.storage.putVisual(path, rendered.result.png, 'image/png');
       written.push(path);
@@ -171,7 +174,14 @@ export async function applyLayerEdit(
 
   const rev = current.spec.rev + 1;
   const formats = renderedFormats(current.paths);
-  const rendered = await renderFormats(deps, current, layers, formats, rev);
+  const rendered = await renderFormats(
+    deps,
+    current,
+    layers,
+    formats,
+    rev,
+    randomUUID().replaceAll('-', ''),
+  );
 
   // EC-CRED-13 : un texte qui ne tient pas (ou un caractère absent de la police) n'est PAS enregistré.
   const blocking = rendered.overflow.filter((o) => touched.has(o.role));

@@ -11,8 +11,9 @@ export function renderPathOf(
   slot: number,
   format: VisualFormat,
   rev = 0,
+  token = '',
 ): string {
-  const suffix = rev === 0 ? '' : `.r${String(rev)}`;
+  const suffix = rev === 0 ? '' : `.r${String(rev)}-${token}`;
   return `${workspaceId}/${jobId}/${String(slot)}.${fileName(format)}${suffix}.png`;
 }
 

@@ -64,10 +64,11 @@ async function deliveredVisual() {
   return { workspaceId, visualId: row.data?.id ?? '', base };
 }
 
+// Chemin propre à CHAQUE écriture (jeton), comme en production : deux écritures ne partagent jamais un fichier.
 const update = (base: string, text: string, rev: number) => ({
   spec: { version: 1, rev: 0, layout_id: 'hero_bottom_band' },
   layers: [{ role: 'contact', text }],
-  renderPaths: { '4:5': `${base}.4x5.r${String(rev)}.png` },
+  renderPaths: { '4:5': `${base}.4x5.r${String(rev)}-${randomUUID().replaceAll('-', '')}.png` },
 });
 
 beforeAll(async () => {
@@ -118,9 +119,10 @@ describe('TR-MED-03 deux modifications de la même version au même instant (vra
     expect(row.error).toBeNull();
     expect(row.data?.spec).toMatchObject({ rev: 1 });
     // Le texte enregistré est celui d'UN seul gagnant, jamais un mélange.
-    expect(['A', 'B', 'C']).toContain(
-      (row.data?.layers as { text: string }[] | undefined)?.[0]?.text,
-    );
+    const text = (row.data?.layers as { text: string }[] | undefined)?.[0]?.text ?? '';
+    expect(['A', 'B', 'C']).toContain(text);
+    // Le chemin enregistré est celui du gagnant (jamais celui d'un perdant).
+    expect(JSON.stringify(row.data?.render_paths)).toContain('.r1-');
   });
 
   it('la version suivante passe, un chemin d’un autre espace est refusé', async () => {

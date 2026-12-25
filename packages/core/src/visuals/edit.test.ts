@@ -233,6 +233,60 @@ describe('TR-MED-03 modifier un calque : gratuit, sans fournisseur, sans IA', ()
   });
 });
 
+describe('S22 chemins propres à chaque écriture (concurrence)', () => {
+  const referenced = (s: Awaited<ReturnType<typeof deliveredVisual>>['s']) =>
+    Object.entries(readRenderPaths(s.db.visuals[0]?.renderPaths)).filter(([k]) => k !== 'cutout');
+
+  it('deux modifications simultanées de la même version : le fichier référencé existe et porte le texte gagnant', async () => {
+    const { s, visual, design, ctx, scenePath } = await deliveredVisual();
+    const edit = (value: string) =>
+      applyLayerEdit(ctx, design.deps, visual.id, [{ role: 'contact', op: 'set_text', value }]);
+    const results = await Promise.allSettled([
+      edit('+237 6 11 11 11 11'),
+      edit('+237 6 22 22 22 22'),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const layers = readLayers(s.db.visuals[0]?.layers);
+    const expected = await renderVisual({
+      scene: s.storage.files.get(scenePath) ?? new Uint8Array(),
+      cutout:
+        s.storage.files.get(readRenderPaths(s.db.visuals[0]?.renderPaths).cutout ?? '') ?? null,
+      placement: { x: 0.5, y: 0.55, scale: 0.8, shadow: 'soft' },
+      layoutId: 'hero_bottom_band',
+      format: '4:5',
+      layers,
+      brand: { primaryHex: '#1B4D3E', accentHex: '#E8A33D' },
+    });
+    const path = referenced(s)[0]?.[1];
+    expect(
+      Buffer.from(s.storage.files.get(path ?? '') ?? []).equals(Buffer.from(expected.png)),
+    ).toBe(true);
+  }, 30_000);
+
+  it('deux créations simultanées du même format : le fichier référencé existe', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    await Promise.allSettled([
+      createVisualFormat(ctx, design.deps, visual.id, '9:16'),
+      createVisualFormat(ctx, design.deps, visual.id, '9:16'),
+    ]);
+    for (const [, path] of referenced(s)) expect(s.storage.files.has(path)).toBe(true);
+  });
+
+  it('une modification qui déborde pendant qu’une autre réussit : le fichier de la réussite reste', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    await Promise.allSettled([
+      applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT),
+      applyLayerEdit(ctx, design.deps, visual.id, [
+        { role: 'headline', op: 'set_text', value: 'Supercalifragilistic'.repeat(6) },
+      ]),
+    ]);
+    for (const [, path] of referenced(s)) expect(s.storage.files.has(path)).toBe(true);
+    expect(readLayers(s.db.visuals[0]?.layers).find((l) => l.role === 'contact')).toMatchObject({
+      text: '+237 6 99 00 11 22',
+    });
+  }, 30_000);
+});
+
 describe('version du visuel (garde de concurrence)', () => {
   it('deux écritures de la même version : la première passe, la seconde est refusée', async () => {
     const { s, visual } = await deliveredVisual();

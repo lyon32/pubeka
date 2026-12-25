@@ -1,6 +1,7 @@
 // Créer un autre format d'un visuel : gratuit, sans fournisseur ni IA. La scène livrée est recadrée par le CODE (jamais étendue par
 // une IA : C4 n'est pas branché), puis le produit est reposé dans la zone de la mise en page du nouveau format. Le produit
 // étant posé à part, un recadrage ne le coupe jamais. Chaque format porte `method: 'crop'`.
+import { randomUUID } from 'node:crypto';
 import { AppError } from '@pubeka/contracts';
 import { FORMATS, type VisualFormat } from '@pubeka/media';
 import type { MemberCtx } from '../context';
@@ -39,7 +40,8 @@ export async function createVisualFormat(
     current.folder,
     current.slot,
     format,
-    current.spec.rev,
+    current.spec.rev + 1,
+    randomUUID().replaceAll('-', ''),
   );
   await deps.storage.putVisual(path, rendered.result.png, 'image/png');
   const spec: VisualSpecV1 = {
