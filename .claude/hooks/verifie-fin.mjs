@@ -25,6 +25,7 @@ export function relaisManquant(agent, message) {
 
 const CHEMIN = `("[^"]+"|'[^']+'|[^\\s;&|)]+)`;
 const DEPLACEMENT = new RegExp(`(?:^|[;&|(\\n])\\s*(?:cd|Set-Location)\\s+${CHEMIN}|\\bgit\\s+-C\\s+${CHEMIN}`, 'g');
+const REGLAGE = /(?:^|[;&\n])\s*(?:export\s+)?(?:\w+=(?:"[^"]*"|'[^']*'|[^\s;&]*)\s*)+(?=[;&\n]|$)/g;
 /** Chemin écrit dans une commande : guillemets retirés, « /c/x » de Git Bash rendu à Windows. */
 const lisible = (c) => {
   const net = c.replace(/^["']|["']$/g, '');
@@ -34,7 +35,7 @@ const lisible = (c) => {
 /**
  * Dossiers de travail (worktrees de CE dépôt) où un historique montre du travail. `cwd` ne suffit pas : pour un sous-agent, Claude
  * Code donne celui de la conversation principale, même s'il a travaillé ailleurs avec `cd`.
- * `ecrits` : fichiers modifiés par un outil d'écriture, ou commit. `visites` : simples `cd`.
+ * `ecrits` : fichiers modifiés par un outil d'écriture, ou commit. `visites` : dossiers où une commande a tourné.
  */
 export function dossiersDeTravail(historique, root) {
   const cle = (p) => {
@@ -76,6 +77,12 @@ export function dossiersDeTravail(historique, root) {
       const commande = outil.input?.command;
       if (!/^(?:Bash|PowerShell)$/.test(outil.name) || typeof commande !== 'string') continue;
       let ici = entree.cwd ?? root;
+      // Ce qui précède le premier déplacement s'exécute dans le dossier de départ (les simples réglages ne comptent pas).
+      const depart = commande.slice(0, commande.search(DEPLACEMENT) === -1 ? undefined : commande.search(DEPLACEMENT));
+      if (depart.replace(REGLAGE, '').trim() !== '') {
+        const d = dossierDe(ici);
+        if (d !== undefined) visites.add(d);
+      }
       for (const [, cd, gitC] of commande.matchAll(DEPLACEMENT)) {
         const cible = path.resolve(ici, lisible(cd ?? gitC));
         if (cd !== undefined) ici = cible;
@@ -210,8 +217,9 @@ if (estLance(import.meta.url)) {
     const reponses = [];
     if (concerne) {
       const { ecrits, visites } = dossiersDeTravail(agent === undefined ? e.transcript_path : e.agent_transcript_path, root);
-      // Un agent répond de SES dossiers. La conversation principale répond du sien et de ceux où elle a écrit.
-      const siens = ecrits.length > 0 ? ecrits : visites;
+      // Un agent répond de TOUS les dossiers où il est passé : une commande peut écrire sans que cela se voie (sed, script).
+      // La conversation principale répond du sien et de ceux où elle a écrit : elle lit souvent ceux de ses agents.
+      const siens = [...ecrits, ...visites];
       const dossiers = agent === undefined ? [root, ...ecrits] : siens.length > 0 ? siens : [root];
       const uniques = new Map(dossiers.map((d) => [path.resolve(d).toLowerCase(), d]));
       for (const d of uniques.values()) {

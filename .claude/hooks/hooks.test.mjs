@@ -208,6 +208,14 @@ test('fin : contrôle le dossier où l’agent a travaillé, pas celui du chef d
     // Un dossier qui n'appartient pas au dépôt ne détourne jamais le contrôle.
     outils(['Write', { file_path: path.join(hors, 'c.ts') }]);
     assert.equal(agent('8').decision, 'block');
+    // Une commande dans le dossier de départ, puis un passage ou une écriture ailleurs : le dossier de départ reste contrôlé.
+    outils(['Bash', { command: 'sed -i s/a/b/ b.ts' }], ['Bash', { command: `cd "${msys}" && ls` }]);
+    assert.equal(agent('9').decision, 'block');
+    outils(['Bash', { command: `sed -i s/a/b/ b.ts; cd "${msys}"` }], ['Edit', { file_path: path.join(codeur, 'a.ts') }]);
+    assert.equal(agent('10').decision, 'block');
+    // Un simple réglage avant `cd` n'est pas un travail dans le dossier de départ.
+    outils(['Bash', { command: `export PATH="/x:$PATH" A=1; cd "${msys}" && ls` }]);
+    assert.equal(agent('11'), null);
   } finally {
     rmSync(chef, { recursive: true, force: true });
     rmSync(hors, { recursive: true, force: true });
