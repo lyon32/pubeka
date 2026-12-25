@@ -11,7 +11,9 @@ runs:
 
     # Binaire officiel, version de plus de 14 jours, empreinte vérifiée. Jamais l'action GitHub de Trivy : ses étiquettes ont été
     # détournées en mars 2026 (https://github.com/aquasecurity/trivy/security/advisories).
+    # `!cancelled()` : Trivy tourne même si l'audit a échoué, pour voir tous les problèmes en une fois. L'échec de l'audit reste bloquant.
     - name: Installer Trivy (version et empreinte fixes)
+      if: ${{ !cancelled() }}
       shell: bash
       env:
         TRIVY_VERSION: 0.77.0
@@ -24,6 +26,7 @@ runs:
         tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy" trivy
 
     - name: Trivy — failles, secrets et mauvaises configurations
+      if: ${{ !cancelled() }}
       shell: bash
       run: >-
         "$RUNNER_TEMP/trivy/trivy" fs --scanners vuln,secret,misconfig --include-dev-deps --ignorefile .trivyignore.yaml
