@@ -432,7 +432,7 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `gsap` | **3.15.0** | Animations du site public uniquement |
 | `lenis` | **1.3.26** | Défilement doux du site public uniquement |
 | `@trigger.dev/sdk` | **4.9.5** | Déclencher des tâches depuis l'API |
-| `@sentry/nextjs` | **11.9.0** | Erreurs |
+| `@sentry/nextjs` | **11.23.0** | Erreurs |
 | `posthog-js` | **1.434.14** | Mesure produit |
 | `server-only` | **0.0.1** | Bloque l'import d'un module serveur côté navigateur |
 | `tailwindcss`, `@tailwindcss/postcss` | **4.3.3** | Styles |
