@@ -388,8 +388,10 @@ describe('purgeExpiredVisuals (TR-DON-02)', () => {
     expect(await purgeExpiredVisuals(s.service, s.deps)).toMatchObject({ purged: 0 });
     s.clock.advance({ hours: 2 });
     expect(await purgeExpiredVisuals(s.service, s.deps)).toMatchObject({ purged: 1, failed: 0 });
-    expect(s.storage.removed).toEqual([first.scenePath]);
+    // La scène ET son rendu (4:5) sont effacés ; le visuel utilisé garde les deux.
+    expect(s.storage.removed).toEqual([first.scenePath, first.renderPaths['4:5']]);
     expect(s.storage.files.has(second.scenePath ?? '')).toBe(true);
+    expect(s.storage.files.has(second.renderPaths['4:5'] ?? '')).toBe(true);
     expect(await purgeExpiredVisuals(s.service, s.deps)).toMatchObject({ purged: 0 });
   });
 });

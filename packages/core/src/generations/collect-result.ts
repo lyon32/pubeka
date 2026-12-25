@@ -2,6 +2,7 @@
 // Ordre (TR-DON-04) : 1. copie privée  2. `finish_attempt` (visuels + coût, atomique)  3. `finalize_generation`.
 import type { AttemptRow } from '@pubeka/db';
 import type { ServiceCtx } from '../context';
+import { deliverRendered, type Delivery } from '../visuals/deliver';
 import { loadAttempt, loadRequest, resultFromJson } from './generation-common';
 import { FILES_RETENTION_DAYS, MAX_COLLECT_TRIES, isVideoCapability } from './generation-config';
 import type { AttemptRef, GenerationDeps } from './ports';
@@ -61,7 +62,7 @@ export async function collectResult(
   const kind = isVideoCapability(job.capability) ? 'video' : 'image';
   const provider = (await deps.db.getModel(attempt.modelId, job.level))?.providerCode;
 
-  const copied: { slot: number; path: string }[] = [];
+  const copied: { slot: number; path: string; bytes: Uint8Array }[] = [];
   let failed = provider === undefined;
   if (provider !== undefined) {
     const wanted = result.files.slice(0, attempt.expectedCount);
@@ -79,9 +80,26 @@ export async function collectResult(
         failed = true;
         break;
       }
-      copied.push({ slot, path });
+      copied.push({ slot, path, bytes: got.file.bytes });
     }
     if (wanted.length === 0) failed = true;
+  }
+
+  // S22 : le code pose produit, texte et logo sur la scène payée AVANT la livraison atomique : le visuel naît complet. Un rendu qui
+  // échoue est traité comme une copie qui échoue (EC-CRED-07) : jamais une scène sans texte livrée et facturée.
+  const request = await loadRequest(deps.db, ref);
+  let deliveries: Delivery[] | null = null;
+  if (!failed && request !== null && kind === 'image') {
+    try {
+      deliveries = await deliverRendered(deps, {
+        job,
+        request,
+        modelId: attempt.modelId,
+        scenes: copied,
+      });
+    } catch {
+      failed = true;
+    }
   }
 
   if (failed) {
@@ -93,7 +111,6 @@ export async function collectResult(
   }
 
   const expires = new Date(ctx.now().getTime() + FILES_RETENTION_DAYS * 86_400_000).toISOString();
-  const request = await loadRequest(deps.db, ref);
   const spec = {
     version: 0,
     source: 'generation',
@@ -107,12 +124,28 @@ export async function collectResult(
     ref,
     'delivered',
     attempt.estCostUsd,
-    copied.map((c) => ({ slot: c.slot, kind, spec, scenePath: c.path, filesExpireAt: expires })),
+    copied.map((c) => {
+      const rendered = deliveries?.find((d) => d.slot === c.slot);
+      return rendered === undefined
+        ? { slot: c.slot, kind, spec, scenePath: c.path, filesExpireAt: expires }
+        : {
+            slot: c.slot,
+            kind,
+            spec: rendered.spec,
+            scenePath: c.path,
+            filesExpireAt: expires,
+            layers: rendered.layers,
+            renderPaths: rendered.renderPaths,
+          };
+    }),
     undefined,
   );
   if (r.result.outcome === 'ignored') {
     // Copiée mais la tentative a été remplacée ou annulée : on ne garde pas de fichier sans visuel.
-    await deps.storage.removeVisuals(copied.map((c) => c.path));
+    await deps.storage.removeVisuals([
+      ...copied.map((c) => c.path),
+      ...(deliveries ?? []).flatMap((d) => d.written),
+    ]);
     return { kind: 'ignored' };
   }
   return { kind: 'delivered', delivered: r.result.delivered, finalized: r.finalized };

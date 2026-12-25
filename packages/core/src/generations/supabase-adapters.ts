@@ -366,7 +366,7 @@ function isNotFound(error: unknown): boolean {
 
 async function download(
   svc: ServiceClient,
-  bucket: 'sources' | 'visuals',
+  bucket: 'sources' | 'visuals' | 'brand',
   path: string,
 ): Promise<Uint8Array | null> {
   const { data, error } = await svc.storage.from(bucket).download(path);
@@ -402,6 +402,7 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
     },
     readSource: (path) => download(svc, 'sources', path),
     readVisual: (path) => download(svc, 'visuals', path),
+    readBrand: (path) => download(svc, 'brand', path),
     async existsVisual(path) {
       const { data, error } = await svc.storage.from('visuals').exists(path);
       if (error !== null) throw new AppError('internal_error', { cause: error });

@@ -168,6 +168,8 @@ export interface GenerationStorage {
   readSource(path: string): Promise<Uint8Array | null>;
   /** Octets d'un fichier généré (compartiment `visuals`). `null` : absent (supprimé après 7 jours). */
   readVisual(path: string): Promise<Uint8Array | null>;
+  /** Octets d'un fichier du kit de marque (compartiment `brand`, logo). `null` : absent. */
+  readBrand(path: string): Promise<Uint8Array | null>;
   existsVisual(path: string): Promise<boolean>;
   /** Fichiers de `<espace>/cutouts/` créés avant `before` (cache du détourage, ménage à 7 jours). Chemins complets. */
   listCutoutCache(workspaceId: string, before: Date): Promise<string[]>;

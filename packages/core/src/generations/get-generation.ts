@@ -2,6 +2,7 @@
 import { AppError } from '@pubeka/contracts';
 import type { MemberCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
+import { publicFormats } from '../visuals/visual-paths';
 import { creditsFor } from './generation-common';
 import { offerReason } from './fallback-offer';
 import type { GenerationDeps } from './ports';
@@ -28,6 +29,21 @@ export interface GenerationView {
 }
 
 export const SIGNED_URL_TTL_S = 15 * 60;
+
+/** La scène seule et les formats rendus (jamais la clé interne `cutout`) : adresses signées de 15 minutes. */
+async function signedFormats(
+  deps: GenerationDeps,
+  scenePath: string,
+  renderPaths: Record<string, string>,
+): Promise<Record<string, string>> {
+  const out: Record<string, string> = {
+    scene: await deps.storage.signVisual(scenePath, SIGNED_URL_TTL_S),
+  };
+  for (const [format, path] of publicFormats(renderPaths)) {
+    out[format] = await deps.storage.signVisual(path, SIGNED_URL_TTL_S);
+  }
+  return out;
+}
 
 export async function getGeneration(
   ctx: MemberCtx,
@@ -65,9 +81,7 @@ export async function getGeneration(
       kind: v.kind,
       status: ready ? 'ready' : 'expired',
       formats:
-        ready && v.scenePath !== null
-          ? { scene: await deps.storage.signVisual(v.scenePath, SIGNED_URL_TTL_S) }
-          : {},
+        ready && v.scenePath !== null ? await signedFormats(deps, v.scenePath, v.renderPaths) : {},
       chosen: v.chosen,
       used_in_campaign: v.usedInCampaign,
       files_expire_at: v.filesExpireAt,

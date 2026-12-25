@@ -710,6 +710,8 @@ function stringRecord(value: unknown): Record<string, string> {
 
 export class MemoryStorage implements GenerationStorage {
   files = new Map<string, Uint8Array>();
+  /** Compartiment `brand` (logos). */
+  brand = new Map<string, Uint8Array>();
   /** Compartiment `sources` (photos du client). */
   sources = new Map<string, Uint8Array>();
   created = new Map<string, Date>();
@@ -739,6 +741,9 @@ export class MemoryStorage implements GenerationStorage {
   }
   readSource(path: string) {
     return Promise.resolve(this.sources.get(path) ?? null);
+  }
+  readBrand(path: string) {
+    return Promise.resolve(this.brand.get(path) ?? null);
   }
   readVisual(path: string) {
     return Promise.resolve(this.files.get(path) ?? null);
