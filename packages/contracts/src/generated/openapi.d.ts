@@ -645,6 +645,11 @@ export interface paths {
          * @description `version` est obligatoire (EC-TEAM-08). Version périmée : `409 conflict` avec `meta.current_version`, rien n'est modifié.
          *     S15 ne modifie que les brouillons (`draft`) ; la modification d'une campagne publiée arrive avec S16. Chaque champ
          *     est revalidé par le serveur (budget 100 à 1 000 000 centimes, dates, textes) ; le coût est recalculé. `copy` et `targeting` sont fusionnés champ par champ ; `geo` et `targeting.interests` sont remplacés en entier.
+         *
+         *     `visual_id` (S23) choisit le visuel IA de la campagne (`null` : retour à la photo) et s'envoie SEUL avec `version` : mélangé à un
+         *     autre champ, `400 validation_failed` et rien n'est écrit. Le renvoyer à l'identique est sans effet (`200`). Visuel inconnu ou d'un
+         *     autre espace : `404`. Visuel supprimé, déjà réservé par le ménage ou échu : `410 gone` (`meta.reason` : `visual_deleted`,
+         *     `visual_reserved` ou `visual_expired`). Choisir un visuel retire la photo choisie (les deux sont exclusifs).
          */
         patch: operations["updateCampaign"];
         trace?: never;
@@ -2324,6 +2329,11 @@ export interface components {
                 pixel_id?: string;
             } | null;
             visual_brief?: string | null;
+            /**
+             * Format: uuid
+             * @description Visuel IA choisi pour la campagne ; `null` : la photo de l'analyse. C'est EXACTEMENT l'image publiée (rendu 4:5, texte compris).
+             */
+            visual_id?: string | null;
             ab_test?: boolean;
             editable: boolean;
             chosen_proposal_version?: number | null;
@@ -2503,6 +2513,11 @@ export interface components {
                 pixel_id?: string;
             } | null;
             ab_test?: boolean;
+            /**
+             * Format: uuid
+             * @description Choisir un visuel (`null` : revenir à la photo). Seul champ avec `version` : sinon 400 validation_failed. Visuel supprimé ou échu : 410.
+             */
+            visual_id?: string | null;
             /** @description Version lue ; périmée → 409 conflict avec meta.current_version */
             version: number;
         };
@@ -4478,6 +4493,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
             422: components["responses"]["Unprocessable"];
         };
     };

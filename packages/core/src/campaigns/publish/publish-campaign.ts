@@ -23,7 +23,12 @@ import { campaignCost } from '../cost';
 import { loadCostContext } from '../cost-context';
 import { loadAccountCurrency } from './account-rate';
 import { failPublication } from './fail-publication';
-import { loadPublishInputs, type PublishInputs } from './load-inputs';
+import {
+  loadPublishInputs,
+  unusableVisualError,
+  type PublishInputs,
+  type VisualInfo,
+} from './load-inputs';
 import { loadPublishRow } from './publish-row';
 import {
   PUBLISH_TASK,
@@ -179,6 +184,12 @@ function adjustedStart(row: PublishRow, today: string): string {
   return adjusted;
 }
 
+function gone(visual: VisualInfo): AppError {
+  return new AppError('gone', {
+    meta: { reason: 'visual_expired', source_id: visual.sourceId, visual_id: visual.visualId },
+  });
+}
+
 /** EC-CAMP-06 : la photo doit exister et ne pas être expirée. */
 async function assertVisualUsable(ctx: MemberCtx, inputs: PublishInputs): Promise<void> {
   const visual = inputs.visual;
@@ -192,13 +203,14 @@ async function assertVisualUsable(ctx: MemberCtx, inputs: PublishInputs): Promis
   }
   const expired = visual.expiresAt !== null && visual.expiresAt.getTime() <= ctx.now().getTime();
   let stored = false;
-  if (!expired) {
+  if (!expired && visual.defect === null) {
     const info = await ctx.svc.storage.from(visual.bucket).info(visual.filePath);
     stored = info.error === null;
   }
-  if (expired || !stored) {
-    throw new AppError('gone', { meta: { reason: 'visual_expired', source_id: visual.sourceId } });
-  }
+  if (expired) throw gone(visual);
+  const unusable = unusableVisualError(visual);
+  if (unusable !== null) throw unusable;
+  if (!stored) throw gone(visual);
 }
 
 /** EC-CAMP-05 : le total affiché doit rester à 2 % près du total recalculé avec le taux du jour. */

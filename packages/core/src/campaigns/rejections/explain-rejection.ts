@@ -83,6 +83,14 @@ interface AdMaterial {
   summary: NonNullable<Json>;
 }
 
+/** Ce que la publicité montre vraiment : un visuel créé par Pubeka (S23) n'est pas une photo du client. */
+function defaultVisual(visualId: string | null, language: 'fr' | 'en'): string {
+  if (visualId === null) return 'Photo envoyée par le client';
+  return language === 'en'
+    ? 'Image created by Pubeka’s AI, with the ad text laid over it by Pubeka'
+    : 'Image créée par l’IA de Pubeka, avec le texte de la pub posé dessus par Pubeka';
+}
+
 /** Tout ce que le Modérateur a le droit de voir, relu en base côté serveur (rien ne vient du navigateur). */
 async function gatherMaterial(svc: ServiceClient, rejection: RejectionRow): Promise<AdMaterial> {
   const campaign = unwrap<{
@@ -90,11 +98,12 @@ async function gatherMaterial(svc: ServiceClient, rejection: RejectionRow): Prom
     copy: unknown;
     destination: string | null;
     visual_brief: string | null;
+    visual_id: string | null;
     analysis_id: string | null;
   } | null>(
     await svc
       .from('campaigns')
-      .select('name, copy, destination, visual_brief, analysis_id')
+      .select('name, copy, destination, visual_brief, visual_id, analysis_id')
       .eq('workspace_id', rejection.workspace_id)
       .eq('id', rejection.campaign_id)
       .maybeSingle(),
@@ -157,7 +166,7 @@ async function gatherMaterial(svc: ServiceClient, rejection: RejectionRow): Prom
       primary_text: copy.primary_text ?? '',
       headline: copy.headline ?? '',
       description: copy.description ?? null,
-      visual: campaign.visual_brief ?? 'Photo envoyée par le client',
+      visual: campaign.visual_brief ?? defaultVisual(campaign.visual_id, language),
       landing_page: landing,
     },
     meta_rejection: rejection.meta_reason ?? 'Refus sans motif communiqué par Meta.',

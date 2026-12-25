@@ -304,7 +304,9 @@ async function copyCampaign(
       page_id: row.page_id,
       ad_account_id: account.data?.id ?? row.ad_account_id,
       analysis_id: row.analysis_id,
+      // Le visuel IA OU la photo, jamais les deux (exclusifs en base).
       visual_source_id: row.visual_source_id ?? null,
+      visual_id: row.visual_id ?? null,
       created_by: ctx.user.id,
       platform: row.platform,
       name,
@@ -326,6 +328,13 @@ async function copyCampaign(
     })
     .select(CAMPAIGN_COLUMNS)
     .single();
+  if (inserted.error?.code === '23514' && row.visual_id !== null && row.visual_id !== undefined) {
+    // Le visuel n'a plus ses fichiers : dit clairement, jamais remplacé en silence par la photo.
+    throw new AppError('gone', {
+      meta: { reason: 'visual_expired', visual_id: row.visual_id },
+      cause: inserted.error,
+    });
+  }
   if (inserted.error !== null) throw internal(inserted.error);
   return getCampaign(ctx, inserted.data.id);
 }

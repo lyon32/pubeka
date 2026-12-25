@@ -2917,6 +2917,14 @@ export type Database = {
         Args: { p_job: string; p_sha: string; p_workspace: string };
         Returns: boolean;
       };
+      replace_visual_with_photo: {
+        Args: { p_campaign: string; p_now: string; p_source: string; p_workspace: string };
+        Returns: {
+          outcome: string;
+          released_visual_ids: string[];
+          version: number;
+        }[];
+      };
       request_stats_refresh: {
         Args: { p_campaign: string; p_now: string; p_workspace: string };
         Returns: boolean;
@@ -2997,7 +3005,13 @@ export type Database = {
         Returns: string;
       };
       use_visual_in_campaign: {
-        Args: { p_campaign: string; p_now: string; p_visual: string; p_workspace: string };
+        Args: {
+          p_campaign: string;
+          p_expected_version?: number;
+          p_now: string;
+          p_visual: string;
+          p_workspace: string;
+        };
         Returns: {
           outcome: string;
           reason: string;

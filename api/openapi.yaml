@@ -647,6 +647,11 @@ paths:
         `version` est obligatoire (EC-TEAM-08). Version périmée : `409 conflict` avec `meta.current_version`, rien n'est modifié.
         S15 ne modifie que les brouillons (`draft`) ; la modification d'une campagne publiée arrive avec S16. Chaque champ
         est revalidé par le serveur (budget 100 à 1 000 000 centimes, dates, textes) ; le coût est recalculé. `copy` et `targeting` sont fusionnés champ par champ ; `geo` et `targeting.interests` sont remplacés en entier.
+
+        `visual_id` (S23) choisit le visuel IA de la campagne (`null` : retour à la photo) et s'envoie SEUL avec `version` : mélangé à un
+        autre champ, `400 validation_failed` et rien n'est écrit. Le renvoyer à l'identique est sans effet (`200`). Visuel inconnu ou d'un
+        autre espace : `404`. Visuel supprimé, déjà réservé par le ménage ou échu : `410 gone` (`meta.reason` : `visual_deleted`,
+        `visual_reserved` ou `visual_expired`). Choisir un visuel retire la photo choisie (les deux sont exclusifs).
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -654,6 +659,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /workspaces/{workspaceId}/campaigns/{campaignId}/proposals:
     parameters:
@@ -2126,6 +2132,7 @@ components:
         copy: { $ref: '#/components/schemas/AdCopy' }
         tracking: { type: [ object, 'null' ], properties: { pixel_id: { type: string } } }
         visual_brief: { type: [ string, 'null' ], maxLength: 1000 }
+        visual_id: { type: [ string, 'null' ], format: uuid, description: "Visuel IA choisi pour la campagne ; `null` : la photo de l'analyse. C'est EXACTEMENT l'image publiée (rendu 4:5, texte compris)." }
         ab_test: { type: boolean }
         editable: { type: boolean }
         chosen_proposal_version: { type: [ integer, 'null' ] }
@@ -2302,6 +2309,7 @@ components:
         copy: { $ref: '#/components/schemas/AdCopy' }
         tracking: { type: [ object, 'null' ], properties: { pixel_id: { type: string, pattern: '^[0-9]{5,25}$' } } }
         ab_test: { type: boolean }
+        visual_id: { type: [ string, 'null' ], format: uuid, description: "Choisir un visuel (`null` : revenir à la photo). Seul champ avec `version` : sinon 400 validation_failed. Visuel supprimé ou échu : 410." }
         version: { type: integer, minimum: 1, description: Version lue ; périmée → 409 conflict avec meta.current_version }
       required: [ version ]
     PublishedCampaignUpdate:
