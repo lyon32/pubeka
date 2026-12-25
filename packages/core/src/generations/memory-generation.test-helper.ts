@@ -693,9 +693,7 @@ export class MemoryGenerationDb implements GenerationDb {
     if (c === undefined) return take();
     const age = at.getTime() - c.updatedAt.getTime();
     if (c.state === 'failed' && queued > c.updatedAt) return take();
-    if (c.state === 'sent' && age > 24 * 3_600_000) return take();
-    if ((c.state === 'reserved' || c.state === 'uncertain') && c.jobId !== jobId && age > 3_600_000)
-      return take();
+    if (c.state !== 'failed' && c.jobId !== jobId && age > 3_600_000) return take();
     return Promise.resolve({
       outcome: 'lost',
       state: c.state,

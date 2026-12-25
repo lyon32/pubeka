@@ -9,9 +9,12 @@
 --   failed    : échec certain après l'envoi (fournisseur ou résultat inutilisable)
 -- Un détourage réussi supprime la réservation (le cache de stockage fait foi). Un refus certain (rien n'est parti) aussi.
 -- Règle d'une tâche tuée (jamais bloquée pour toujours, jamais renvoyée seule) :
---   * sent      : la requête est relue par son identifiant, sans payer ; la réservation ne se reprend qu'après 24 h.
---   * reserved / uncertain : la MÊME génération ne renvoie jamais ; une AUTRE génération (nouvelle demande du client) ne reprend
---     qu'après 1 heure d'inactivité.
+--   * toute réservation (reserved, sent, uncertain) : la MÊME génération ne renvoie jamais (elle relit la requête si elle est connue) ;
+--     une AUTRE génération (nouvelle demande du client) ne reprend qu'après 1 heure d'inactivité. Ainsi une photo livrée par le
+--     fournisseur mais dont le téléchargement est refusé à chaque fois ne bloque pas le client plus d'une heure.
+--   * sent, avant cette heure : la requête est relue par son identifiant, sans payer.
+--   * Toutes les fonctions qui modifient une réservation prennent le MÊME verrou consultatif (espace, photo) : une ligne ne peut pas
+--     disparaître entre l'insertion et la lecture de claim_cutout.
 --   * failed    : seule une génération créée APRÈS l'échec peut réessayer ; celles qui attendaient échouent franchement.
 -- Table dans le schéma `private` (non exposé), RLS activée sans aucune politique, fonctions réservées à service_role.
 -- Aucune ancienne migration n'est modifiée.
@@ -58,10 +61,13 @@ begin
     return jsonb_build_object('outcome', 'won');
   end if;
   select * into c from private.cutout_claims where workspace_id = p_workspace and photo_sha = p_sha for update;
+  if not found then
+    -- Impossible tant que toutes les écritures prennent le verrou ci-dessus : jamais un « lost » sans état.
+    raise exception 'Réservation de détourage disparue' using errcode = '40001';
+  end if;
   v_take := case c.state
-    when 'failed'    then v_queued > c.updated_at
-    when 'sent'      then p_now - c.updated_at > interval '24 hours'
-    else c.job_id <> p_job and p_now - c.updated_at > interval '1 hour'  -- reserved, uncertain
+    when 'failed' then v_queued > c.updated_at
+    else c.job_id <> p_job and p_now - c.updated_at > interval '1 hour'  -- reserved, sent, uncertain
   end;
   if v_take then
     update private.cutout_claims
@@ -79,6 +85,7 @@ create or replace function private.mark_cutout_sent(
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
+  perform pg_advisory_xact_lock(hashtextextended('cutout:' || p_workspace::text || ':' || p_sha, 0));
   update private.cutout_claims
      set state = 'sent', provider = p_provider, request_id = p_request_id, endpoint = p_endpoint, updated_at = p_now
    where workspace_id = p_workspace and photo_sha = p_sha and job_id = p_job and state = 'reserved';
@@ -91,6 +98,7 @@ create or replace function private.mark_cutout_uncertain(p_workspace uuid, p_sha
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
+  perform pg_advisory_xact_lock(hashtextextended('cutout:' || p_workspace::text || ':' || p_sha, 0));
   update private.cutout_claims set state = 'uncertain', updated_at = p_now
    where workspace_id = p_workspace and photo_sha = p_sha and job_id = p_job and state = 'reserved';
   get diagnostics n = row_count;
@@ -102,6 +110,7 @@ create or replace function private.release_cutout(p_workspace uuid, p_sha text, 
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
+  perform pg_advisory_xact_lock(hashtextextended('cutout:' || p_workspace::text || ':' || p_sha, 0));
   delete from private.cutout_claims
    where workspace_id = p_workspace and photo_sha = p_sha and job_id = p_job and state = 'reserved';
   get diagnostics n = row_count;
@@ -113,6 +122,7 @@ create or replace function private.fail_cutout(p_workspace uuid, p_sha text, p_n
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
+  perform pg_advisory_xact_lock(hashtextextended('cutout:' || p_workspace::text || ':' || p_sha, 0));
   update private.cutout_claims set state = 'failed', updated_at = p_now
    where workspace_id = p_workspace and photo_sha = p_sha and state = 'sent';
   get diagnostics n = row_count;
@@ -124,6 +134,7 @@ create or replace function private.complete_cutout(p_workspace uuid, p_sha text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
+  perform pg_advisory_xact_lock(hashtextextended('cutout:' || p_workspace::text || ':' || p_sha, 0));
   delete from private.cutout_claims where workspace_id = p_workspace and photo_sha = p_sha;
   get diagnostics n = row_count;
   return n = 1;

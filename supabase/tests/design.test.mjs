@@ -542,14 +542,15 @@ await check('S22 0028 tâche tuée avant l’enregistrement : réservée, jamais
   const otherLate = await claim(sp.ws, SHA, b, at(61));
   return ownLate.outcome === 'lost' && ownLate.own === true && otherEarly.outcome === 'lost' && otherLate.outcome === 'won';
 });
-await check('S22 0028 tâche tuée après l’envoi : la requête reste lisible 24 h, puis la réservation se reprend', async () => {
+await check('S22 0028 requête envoyée : relue avant 1 heure, la même génération ne renvoie jamais, une autre reprend après 1 heure', async () => {
   const sp = await space();
   const [a, b] = [await newJob(sp), await newJob(sp)];
   await claim(sp.ws, SHA, a);
   await svc(`select public.mark_cutout_sent($1,$2,$3,'fal','req-1','e',$4)`, [sp.ws, SHA, a, at(0)]);
-  const early = await claim(sp.ws, SHA, b, at(23 * 60));
-  const late = await claim(sp.ws, SHA, b, at(25 * 60));
-  return early.outcome === 'lost' && early.request_id === 'req-1' && late.outcome === 'won';
+  const early = await claim(sp.ws, SHA, b, at(59));
+  const ownLate = await claim(sp.ws, SHA, a, at(25 * 60));
+  const late = await claim(sp.ws, SHA, b, at(61));
+  return early.outcome === 'lost' && early.request_id === 'req-1' && ownLate.outcome === 'lost' && ownLate.own === true && late.outcome === 'won';
 });
 await check('S22 0028 échec certain après l’envoi : les générations déjà créées échouent, une créée APRÈS peut réessayer', async () => {
   const sp = await space();

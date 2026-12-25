@@ -219,6 +219,37 @@ describe('S22 cutout', () => {
       expect(s.fal.received()).toHaveLength(2);
     });
 
+    it('photo non bloquée : fournisseur livré mais téléchargement refusé, une AUTRE génération renvoie après 1 heure, la même jamais', async () => {
+      const { s, run } = withCutout();
+      s.files.fail = true;
+      expect(await run(JOB)).toEqual({ kind: 'failed', reason: 'provider_failed' });
+      s.files.fail = false;
+      s.clock.advance({ minutes: 30 });
+      // Avant 1 heure : la requête déjà envoyée est relue, personne ne repaie.
+      expect((await run(JOB2)).kind).toBe('ready');
+      expect(s.fal.received()).toHaveLength(1);
+    });
+
+    it('photo non bloquée : après 1 heure sans résultat copié, une autre génération repaie', async () => {
+      const { s, run } = withCutout();
+      s.files.fail = true;
+      await run(JOB);
+      s.clock.advance({ minutes: 61 });
+      s.files.fail = false;
+      expect((await run(JOB2)).kind).toBe('ready');
+      expect(s.fal.received()).toHaveLength(2);
+    });
+
+    it('photo non bloquée : la MÊME génération ne renvoie jamais, même après 1 heure', async () => {
+      const { s, run } = withCutout();
+      s.files.fail = true;
+      await run(JOB);
+      s.clock.advance({ minutes: 61 });
+      s.files.fail = false;
+      expect((await run(JOB)).kind).toBe('ready');
+      expect(s.fal.received()).toHaveLength(1);
+    });
+
     it('réservation d’une tâche tuée avant l’envoi : le perdant attend 45 s au plus sans payer, puis la photo se libère après 1 heure', async () => {
       const { s, run, sleeps } = withCutout();
       const photo = await readPhoto(s.deps, WS, PHOTO);

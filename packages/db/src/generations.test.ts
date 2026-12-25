@@ -467,6 +467,8 @@ describe('réservation du détourage (migration 0028)', () => {
       'x',
       [],
       { outcome: 'lost', state: 'autre', own: false },
+      { outcome: 'lost', state: null, own: false },
+      { outcome: 'lost', own: false },
       { outcome: 'lost', state: 'sent', own: false },
     ]) {
       await expect(claimCutout(fake(ok(bad)).svc, 'w', sha, 'j', 'n')).rejects.toMatchObject({
