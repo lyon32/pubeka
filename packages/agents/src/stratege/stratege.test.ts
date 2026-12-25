@@ -410,3 +410,108 @@ describe('R3 sur les justifications et les avertissements (affichés à l’écr
     ).toEqual([]);
   });
 });
+
+// Décision de la personne (25/12/2026) : une « affiche de vente » n'est ni une promotion ni un stock limité. L'IA n'écrit une
+// accroche commerciale que si le client l'a donnée.
+describe('R3 : aucune accroche commerciale que le client n’a pas donnée', () => {
+  const told = (answer: string, question = 'Une précision ?') =>
+    strategeInput({ answers: [{ question, answer }] });
+
+  it.each([
+    'Baskets en promotion à Cocody. Écrivez-nous.',
+    'Promo sur les baskets. Écrivez-nous.',
+    'Baskets soldées, écrivez-nous.',
+    'Profitez de notre offre spéciale sur les baskets.',
+    'Prix cassés sur les baskets.',
+    'Vente flash de baskets.',
+    'Baskets, stock limité. Écrivez-nous.',
+    'Stocks très limités, écrivez-nous.',
+    'Dernières pièces, écrivez-nous.',
+    'Dépêchez-vous, écrivez-nous.',
+    'Jusqu’à épuisement du stock.',
+    'Offre limitée, écrivez-nous.',
+    'Livraison gratuite à Abidjan.',
+    'Livraison offerte à Abidjan.',
+    'Une paire de lacets offerte.',
+    'Ne manquez pas la promotion de Cocody.',
+    'Baskets SALE à Cocody.',
+  ])('refuse « %s »', (primary_text) => {
+    expect(problems(withCopy({ primary_text })).join()).toContain('aucune source');
+  });
+
+  it.each([
+    'Baskets à 25 000 F à Cocody. Écrivez-nous.',
+    'Grand choix de baskets, vente à Cocody.',
+    'Nouvelle collection, dernière tendance. Écrivez-nous.',
+    'Notre offre : des baskets à 25 000 F.',
+    'Linge sale ou baskets sales ? Écrivez-nous.',
+  ])('accepte « %s »', (primary_text) => {
+    expect(problems(withCopy({ primary_text }))).toEqual([]);
+  });
+
+  it('accepte une accroche donnée par le client, même avec un autre mot de même sens', () => {
+    const promo = withCopy({ primary_text: 'Baskets en promotion à Cocody. Écrivez-nous.' });
+    expect(problems(promo, told('Oui, une remise cette semaine'))).toEqual([]);
+    expect(problems(promo, told('Ne manquez pas la promo de Noël'))).toEqual([]);
+    expect(problems(promo, told('Oui', 'Avez-vous une promotion en cours ?'))).toEqual([]);
+    const stock = withCopy({ primary_text: 'Baskets, stock limité. Écrivez-nous.' });
+    expect(problems(stock, told('Il reste les dernières pièces'))).toEqual([]);
+  });
+
+  it('une promotion niée par le client, ou seulement citée dans la question, n’est pas une source', () => {
+    const promo = withCopy({ primary_text: 'Baskets en promotion à Cocody. Écrivez-nous.' });
+    expect(problems(promo, told('Il n’y a pas de promotion'))).not.toEqual([]);
+    expect(problems(promo, told('Aucune remise'))).not.toEqual([]);
+    expect(problems(promo, told('Non', 'Avez-vous une promotion en cours ?'))).not.toEqual([]);
+  });
+
+  it('une livraison gratuite n’autorise ni un cadeau ni une promotion', () => {
+    const input = told('La livraison est gratuite à Abidjan');
+    const text = (primary_text: string) => problems(withCopy({ primary_text }), input);
+    expect(text('Livraison gratuite à Abidjan.')).toEqual([]);
+    expect(text('Une paire de lacets offerte.')).not.toEqual([]);
+    expect(text('Baskets en promotion.')).not.toEqual([]);
+  });
+
+  it('une livraison gratuite avec un lieu au milieu reste une livraison gratuite (sortie réelle du banc)', () => {
+    const input = strategeInput({
+      output_language: 'en',
+      answers: [{ question: 'Delivery?', answer: 'Free delivery to Lagos Island' }],
+    });
+    const text = (primary_text: string) => problems(withCopy({ primary_text }), input);
+    expect(text('Sneakers. Free Lagos Island Delivery.')).toEqual([]);
+    expect(text('Sneakers. Free gift with delivery.')).not.toEqual([]);
+  });
+
+  it('le titre, la description, l’angle, le bouton et la consigne visuelle suivent la même règle', () => {
+    expect(problems(withCopy({ headline: 'Promo baskets' }))).not.toEqual([]);
+    expect(problems(withCopy({ description: 'Stock limité' }))).not.toEqual([]);
+    expect(problems(withCopy({ angle: 'scarcity' })).join()).toContain('copy.angle');
+    expect(problems(withCopy({ cta: 'GET_OFFER' })).join()).toContain('copy.cta');
+    expect(problems(withCopy({ cta: 'GET_OFFER' }), told('Remise de fin d’année'))).toEqual([]);
+    expect(problems(strategeOutput({ visual_brief: 'Badge promotion en rouge.' }))).not.toEqual([]);
+    expect(problems(strategeOutput({ visual_brief: 'Baskets, sans badge promotion.' }))).toEqual(
+      [],
+    );
+  });
+
+  it('en anglais aussi', () => {
+    const input = strategeInput({ output_language: 'en' });
+    const text = (primary_text: string) => problems(withCopy({ primary_text }), input);
+    for (const bad of [
+      'Sneakers on sale in Cocody.',
+      'Limited stock, message us.',
+      'Hurry, message us.',
+      'Free delivery in Abidjan.',
+      'Special offer on sneakers.',
+      'Get a discount today.',
+    ])
+      expect(text(bad), bad).not.toEqual([]);
+    for (const good of [
+      'Sneakers for sale in Cocody.',
+      'We offer sneakers in Cocody. Feel free to message us.',
+      'Sugar-free drinks and sneakers.',
+    ])
+      expect(text(good), good).toEqual([]);
+  });
+});

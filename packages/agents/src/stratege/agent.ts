@@ -78,12 +78,20 @@ export function buildStrategeMessages(input: ParsedStrategeInput): ChatMessage[]
   ];
 }
 
+const YES = /^\s*(?:oui|yes)(?!\p{L})/iu;
+
 /** Contexte de contrôle R3 : tout ce que l'agent a le droit de citer (fiche, réponses, kit de marque). */
 export function strategeCopyContext(input: ParsedStrategeInput) {
   return buildCopyContext({
     language: input.output_language,
     address: input.ad_address,
     sources: [input.profile, input.answers.map((a) => [a.question, a.answer]), input.brand_kit],
+    // Une question de Pubeka (« Avez-vous une promotion ? ») ne prouve rien, sauf si le client répond oui.
+    statements: [
+      input.profile,
+      input.answers.map((a) => (YES.test(a.answer) ? [a.question, a.answer] : a.answer)),
+      input.brand_kit,
+    ],
   });
 }
 

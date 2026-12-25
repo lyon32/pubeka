@@ -5,6 +5,7 @@
 //  - ton : « vous » strict ou « tu » strict, jamais de mélange (TR-AGT-05).
 // Les contrôles de ton et de mots interdits reprennent ceux du banc (bench/scoring.mjs) pour que le banc et l'application
 // jugent de la même façon.
+import { CLAIM_LABELS, claimsIn, groundedClaims, type Claim } from './claim-rules';
 
 export interface CopyContext {
   language: 'fr' | 'en';
@@ -15,10 +16,18 @@ export interface CopyContext {
   digitRuns: readonly string[];
   /** Texte des sources en minuscules, pour retrouver une adresse ou un identifiant de réseau social. */
   haystack: string;
+  /** Accroches commerciales données par le client (promotion, rareté, gratuité). */
+  claims: ReadonlySet<Claim>;
 }
 
 export interface CopyFields {
-  copy: { primary_text: string; headline: string; description: string | null };
+  copy: {
+    primary_text: string;
+    headline: string;
+    description: string | null;
+    cta?: string;
+    angle?: string;
+  };
   visual_brief: string;
 }
 
@@ -61,7 +70,11 @@ export function buildCopyContext(args: {
   language: 'fr' | 'en';
   address: 'vous' | 'tu';
   sources: readonly unknown[];
+  /** Ce que le client a affirmé (sans nos propres questions) : seule source possible d'une accroche commerciale. */
+  statements: readonly unknown[];
 }): CopyContext {
+  const statements: string[] = [];
+  for (const statement of args.statements) leaves(statement, statements);
   const texts: string[] = [];
   for (const source of args.sources) leaves(source, texts);
   const numbers = new Set<string>();
@@ -72,7 +85,21 @@ export function buildCopyContext(args: {
     numbers,
     digitRuns: texts.map((t) => t.replace(/\D/g, '')).filter((d) => d.length >= 6),
     haystack: texts.join('\n').toLowerCase(),
+    claims: groundedClaims(statements, args.language),
   };
+}
+
+/** L'angle « rareté » et le bouton « Obtenir l'offre » sont eux-mêmes des accroches : même règle que les textes. */
+export function choiceGrounded(value: string, context: CopyContext): boolean {
+  if (value === 'scarcity') return context.claims.has('scarcity');
+  if (value === 'GET_OFFER') return context.claims.size > 0;
+  return true;
+}
+
+function ungroundedClaims(value: string, context: CopyContext, ignoreNegated = false): Claim[] {
+  return [...claimsIn(value, { language: context.language, ignoreNegated })].filter(
+    (claim) => !context.claims.has(claim),
+  );
 }
 
 function numberGrounded(token: string, context: CopyContext): boolean {
@@ -149,6 +176,9 @@ export function checkCopy(out: CopyFields, context: CopyContext): Violation[] {
   ];
   for (const [path, value] of checked) {
     const segments = path.split('.');
+    for (const claim of ungroundedClaims(value, context, path === 'visual_brief')) {
+      add(segments, `annonce ${CLAIM_LABELS[claim]} qui n'est dans aucune source : retire-la (R3)`);
+    }
     for (const token of numbersIn(value)) {
       if (!numberGrounded(token, context)) {
         add(
@@ -163,6 +193,12 @@ export function checkCopy(out: CopyFields, context: CopyContext): Violation[] {
       }
     }
   }
+  for (const key of ['cta', 'angle'] as const) {
+    const choice = out.copy[key];
+    if (choice !== undefined && !choiceGrounded(choice, context)) {
+      add(['copy', key], `« ${choice} » suppose une offre qui n'est dans aucune source (R3)`);
+    }
+  }
   return violations;
 }
 
@@ -172,6 +208,7 @@ export function checkCopy(out: CopyFields, context: CopyContext): Violation[] {
  */
 export function previewSafe(value: string, context: CopyContext): boolean {
   if (HTML.test(value)) return false;
+  if (ungroundedClaims(value, context, true).length > 0) return false;
   if (numbersIn(value).some((token) => !numberGrounded(token, context))) return false;
   return (value.match(LINK) ?? []).every((link) => context.haystack.includes(link.toLowerCase()));
 }

@@ -67,4 +67,10 @@ describe('previewAllowed', () => {
     expect(ok('geo.countries.0', 'CM')).toBe(true);
     expect(ok('geo.countries.0', 12)).toBe(false);
   });
+  it('R3 : une promotion ou une rareté inventée n’est jamais montrée, même un instant', () => {
+    expect(ok('copy.headline', 'Promo baskets')).toBe(false);
+    expect(ok('copy.primary_text', 'Baskets, stock limité')).toBe(false);
+    expect(ok('copy.angle', 'scarcity')).toBe(false);
+    expect(ok('copy.cta', 'GET_OFFER')).toBe(false);
+  });
 });
