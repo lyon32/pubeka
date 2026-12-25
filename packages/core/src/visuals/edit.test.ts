@@ -80,7 +80,7 @@ describe('TR-MED-03 modifier un calque : gratuit, sans fournisseur, sans IA', ()
         ),
       ).toBe(true);
     }
-  }, 30_000);
+  });
 
   it('TR-MED-03 instruction libre : classification sans appel image, sans crédit', async () => {
     const { s, visual, design, ctx } = await deliveredVisual();
@@ -261,7 +261,7 @@ describe('S22 chemins propres à chaque écriture (concurrence)', () => {
     expect(
       Buffer.from(s.storage.files.get(path ?? '') ?? []).equals(Buffer.from(expected.png)),
     ).toBe(true);
-  }, 30_000);
+  });
 
   it('deux créations simultanées du même format : le fichier référencé existe', async () => {
     const { s, visual, design, ctx } = await deliveredVisual();
@@ -284,7 +284,7 @@ describe('S22 chemins propres à chaque écriture (concurrence)', () => {
     expect(readLayers(s.db.visuals[0]?.layers).find((l) => l.role === 'contact')).toMatchObject({
       text: '+237 6 99 00 11 22',
     });
-  }, 30_000);
+  });
 });
 
 describe('version du visuel (garde de concurrence)', () => {
