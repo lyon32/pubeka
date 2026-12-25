@@ -44,7 +44,7 @@ const brandSchema = z.strictObject({
 
 export const designerInputSchema = z.strictObject({
   output_language: z.enum(['fr', 'en']),
-  count: z.number().int().min(1).max(5),
+  count: z.number().int().min(1).max(6),
   format: z.enum(DESIGNER_FORMATS).default('4:5'),
   profile: z.record(z.string(), z.unknown()),
   brand: brandSchema,
@@ -103,7 +103,7 @@ const designerVisualSchema = z.strictObject({
 export type DesignerVisual = z.infer<typeof designerVisualSchema>;
 
 const baseOutputSchema = z.strictObject({
-  visuals: z.array(designerVisualSchema).min(1).max(5),
+  visuals: z.array(designerVisualSchema).min(1).max(6),
   flags: z.array(z.string().min(1).max(60)).max(10),
 });
 export type DesignerOutput = z.infer<typeof baseOutputSchema>;

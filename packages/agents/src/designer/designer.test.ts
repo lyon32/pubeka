@@ -324,6 +324,12 @@ describe('schéma de sortie generate (règles du code)', () => {
     expect(problems(output({ visuals: [visual({}, 0)] }), input({ count: 1 }))).toEqual([]);
   });
 
+  it('6 visuels, le maximum de GenerationRequest, sont acceptés', () => {
+    const six = output({ visuals: [0, 1, 2, 3, 4, 5].map((n) => visual({}, n)) });
+    expect(problems(six, input({ count: 6 }))).toEqual([]);
+    expect(designerInputSchema.safeParse({ ...input(), count: 7 }).success).toBe(false);
+  });
+
   it('headline de plus de 7 mots : le flag HEADLINE_TOO_LONG est exigé', () => {
     const long = input({ copy: { headline: 'Un deux trois quatre cinq six sept huit' } });
     const layers = [{ role: 'headline' as const, text: 'Un deux trois quatre cinq six sept huit' }];
