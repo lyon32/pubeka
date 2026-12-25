@@ -59,6 +59,13 @@ export interface FakeMediaProviderOptions {
   flavor?: FakeFlavor;
   /** Higgsfield : la même clé d'idempotence rend la même requête (une seule facturation). */
   idempotent?: boolean;
+  /**
+   * Développement seulement : une requête encore en file ou en cours réussit toute seule après ce nombre de secondes (horloge
+   * injectée). Absent : elle ne bouge que par les leviers (`start`, `succeed`, `fail`), comme dans les tests.
+   */
+  autoCompleteAfterS?: number;
+  /** Fichiers rendus par l'achèvement automatique (par défaut : une adresse `files.fake.test`). */
+  fileFor?: (request: FakeRequest) => readonly MediaFile[];
 }
 
 export interface SignedWebhook {
@@ -77,6 +84,8 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
   private readonly requests: FakeRequest[] = [];
   private readonly now: () => Date;
   private readonly startDelayS: number | null;
+  private readonly autoCompleteAfterS: number | null;
+  private readonly fileFor: ((request: FakeRequest) => readonly MediaFile[]) | undefined;
   private readonly flavor: FakeFlavor;
   private readonly idempotent: boolean;
   private scripted: ScriptedSubmit | null = null;
@@ -87,6 +96,8 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
   constructor(options: FakeMediaProviderOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.startDelayS = options.startDelayS ?? null;
+    this.autoCompleteAfterS = options.autoCompleteAfterS ?? null;
+    this.fileFor = options.fileFor;
     this.flavor = options.flavor ?? 'fal';
     this.idempotent = options.idempotent ?? false;
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -270,6 +281,17 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
   }
 
   private advance(r: FakeRequest): void {
+    if (
+      this.autoCompleteAfterS !== null &&
+      (r.state === 'queued' || r.state === 'running') &&
+      this.now().getTime() - r.submittedAt.getTime() >= this.autoCompleteAfterS * 1000
+    ) {
+      r.state = 'succeeded';
+      r.files = this.fileFor?.(r) ?? [
+        { url: `https://files.fake.test/${r.requestId}.png`, contentType: 'image/png' },
+      ];
+      return;
+    }
     if (r.state !== 'queued' || this.startDelayS === null) return;
     if (this.now().getTime() - r.submittedAt.getTime() >= this.startDelayS * 1000)
       r.state = 'running';
