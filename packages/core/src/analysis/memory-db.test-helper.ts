@@ -104,6 +104,19 @@ export class MemoryDb {
     return new Query(this, table);
   }
 
+  /** Fonctions SQL simulées par un test (`nom` → réponse) ; la logique réelle est prouvée sur la vraie base. */
+  readonly rpcHandlers = new Map<string, (args: Row) => Result['data']>();
+  /** Appels reçus, dans l'ordre : `nom` et arguments. */
+  readonly rpcCalls: { name: string; args: Row }[] = [];
+
+  rpc(name: string, args: Row = {}): Promise<Result> {
+    this.rpcCalls.push({ name, args });
+    const handler = this.rpcHandlers.get(name);
+    if (handler === undefined)
+      return Promise.resolve({ data: null, error: { code: '42883', message: `${name} absente` } });
+    return Promise.resolve({ data: handler(args), error: null });
+  }
+
   readonly storage = {
     from: (bucket: string) => ({
       info: (
