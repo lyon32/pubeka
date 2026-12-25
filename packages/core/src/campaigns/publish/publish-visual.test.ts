@@ -57,6 +57,22 @@ function aiWorld(visual: Record<string, unknown> = {}): PublishWorld {
   return w;
 }
 
+async function runTask(w: PublishWorld, fake: FakeMetaConnector): Promise<void> {
+  const svcCtx: ServiceCtx = { requestId: 'req_TASK', svc: w.db.asService(), now: () => NOW };
+  await runPublication(
+    svcCtx,
+    { campaignId: w.campaignId, workspaceId: W },
+    {
+      connector: fake,
+      loadToken: () => Promise.resolve(TOKEN),
+      metaPublishEnabled: () => true,
+      beforeSpend: w.hooks.beforeSpend,
+      afterAccepted: w.hooks.afterAccepted,
+      release: w.hooks.release,
+    },
+  );
+}
+
 async function failure(promise: Promise<unknown>): Promise<AppError> {
   try {
     await promise;
@@ -106,19 +122,7 @@ describe('TR-VIS-PUB : l’image publiée est le visuel choisi', () => {
     const w = aiWorld();
     await publishCampaign(w.ctx, w.campaignId, accept, w.deps);
     const fake = new FakeMetaConnector();
-    const svcCtx: ServiceCtx = { requestId: 'req_TASK', svc: w.db.asService(), now: () => NOW };
-    await runPublication(
-      svcCtx,
-      { campaignId: w.campaignId, workspaceId: W },
-      {
-        connector: fake,
-        loadToken: () => Promise.resolve(TOKEN),
-        metaPublishEnabled: () => true,
-        beforeSpend: w.hooks.beforeSpend,
-        afterAccepted: w.hooks.afterAccepted,
-        release: w.hooks.release,
-      },
-    );
+    await runTask(w, fake);
     const sent = [...fake.campaigns.values()][0]?.spec.creative.mediaUrl;
     expect(sent).toContain(`/visuals/${RENDER_4X5}`);
     expect(sent).not.toContain('/sources/');
@@ -185,5 +189,42 @@ describe('TR-VIS-PUB : l’image publiée est le visuel choisi', () => {
     });
     const { data } = await listCampaignAds(w.ctx, w.campaignId);
     expect(data[0]?.photo_url).toContain(`/visuals/${RENDER_4X5}`);
+  });
+
+  it('la publicité enregistrée garde le visuel publié (ads.visual_id), et un rejeu n’en crée pas une seconde', async () => {
+    const w = aiWorld();
+    await publishCampaign(w.ctx, w.campaignId, accept, w.deps);
+    const fake = new FakeMetaConnector();
+    await runTask(w, fake);
+    expect(w.db.rows('ads')).toHaveLength(1);
+    expect(w.db.rows('ads')[0]).toMatchObject({ campaign_id: w.campaignId, visual_id: VISUAL });
+    await runTask(w, fake);
+    expect(w.db.rows('ads')).toHaveLength(1);
+    expect(fake.createAttempts).toBe(1);
+  });
+
+  it('republication après un refus : la ligne vidée est réutilisée et reçoit le visuel publié', async () => {
+    const w = aiWorld();
+    await publishCampaign(w.ctx, w.campaignId, accept, w.deps);
+    w.db.rows('ads').push({
+      id: w.db.nextId(),
+      workspace_id: W,
+      campaign_id: w.campaignId,
+      meta_ad_id: null,
+      meta_creative_id: null,
+      format: '4:5',
+      status: 'paused',
+      visual_id: null,
+    });
+    await runTask(w, new FakeMetaConnector());
+    expect(w.db.rows('ads')).toHaveLength(1);
+    expect(w.db.rows('ads')[0]).toMatchObject({ visual_id: VISUAL });
+  });
+
+  it('campagne avec une photo : ads.visual_id reste nul', async () => {
+    const w = publishWorld();
+    await publishCampaign(w.ctx, w.campaignId, accept, w.deps);
+    await runTask(w, new FakeMetaConnector());
+    expect(w.db.rows('ads')[0]?.visual_id ?? null).toBeNull();
   });
 });
