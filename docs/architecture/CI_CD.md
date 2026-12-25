@@ -107,7 +107,7 @@ Lance `node bench/run.mjs` avec les **vraies** clés (environnement GitHub `pube
 
 ### 3.3 `scheduled.yml` — chaque lundi à 06:00 UTC
 
-- Tous les parcours sur **Chromium, Firefox et WebKit** (TESTING §3.4).
+- Tous les parcours sur **Chromium, Firefox et WebKit** (TESTING §3.4). Les navigateurs viennent de l'[image officielle Playwright](https://playwright.dev/docs/docker#remote-connection), à la **même version** que `@playwright/test` : les changer ensemble. L'installation par paquets Ubuntu a pris jusqu'à 40 min le 25/12/2026.
 - **Chaque jour à 05:00 UTC** : failles, secrets et mauvaises configurations (§3.4).
 - **Contrôle des vrais fournisseurs** (TESTING §2.7) avec les clés de test de l'environnement `pubeka-provider-tests`.
 
