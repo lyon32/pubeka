@@ -73,6 +73,13 @@ export interface VisualRow {
   usedInCampaign: boolean;
   filesExpireAt: string | null;
   filesDeleted: boolean;
+  /** Réservé par le ménage à 7 jours (`files_purge_claimed_at`) : vu comme expiré, jamais modifié. */
+  purgeClaimed: boolean;
+  slot: number | null;
+  createdAt: string;
+  /** À valider avant usage (`readVisualSpec`, `readLayers`). */
+  spec: unknown;
+  layers: unknown;
   /** Format → chemin ; peut contenir la clé interne `cutout` (jamais montrée au client : voir `publicFormats`). */
   renderPaths: Record<string, string>;
 }
@@ -90,6 +97,8 @@ export interface VisualRecord {
   renderPaths: unknown;
   scenePath: string | null;
   filesDeleted: boolean;
+  /** Réservé par le ménage : les modifications répondent `gone`. */
+  filesPurgeClaimed: boolean;
   filesExpireAt: string | null;
 }
 
@@ -176,7 +185,7 @@ export interface GenerationStorage {
   putVisual(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   removeVisuals(paths: readonly string[]): Promise<void>;
   /** Adresse signée de 15 minutes. */
-  signVisual(path: string, ttlSeconds: number): Promise<string>;
+  signVisual(path: string, ttlSeconds: number, downloadName?: string): Promise<string>;
   /** Adresse signée d'une image de référence de l'espace, lue par le fournisseur. */
   signReference(path: string, ttlSeconds: number): Promise<string>;
   /** Octets d'un fichier de l'espace (compartiment `sources`, photo du produit). `null` : absent. */

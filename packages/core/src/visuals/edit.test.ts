@@ -322,6 +322,57 @@ describe('version du visuel (garde de concurrence)', () => {
   });
 });
 
+describe('S23 course modification ↔ ménage (visuel réservé = expiré)', () => {
+  const claim = (s: Awaited<ReturnType<typeof deliveredVisual>>['s']) => {
+    const v = s.db.visuals[0];
+    if (v !== undefined) v.leaseUntil = '2026-12-25T12:00:00.000Z';
+  };
+
+  it('S23 un visuel déjà réservé : calque, format, scène et classement répondent gone', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    claim(s);
+    expect(await code(applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT))).toBe('gone');
+    expect(await code(createVisualFormat(ctx, design.deps, visual.id, '9:16'))).toBe('gone');
+    const scene = startSceneEdit(ctx, s.deps, visual.id, {
+      instruction: 'fond plus sombre',
+      model_id: 'fal:edit',
+      level: 'standard',
+      idempotencyKey: 'gone-1',
+    });
+    expect(await code(scene)).toBe('gone');
+    expect(await code(classifyEdit(ctx, design.deps, visual.id, 'change le prix'))).toBe('gone');
+  });
+
+  it('S23 la réservation arrive PENDANT le rendu du calque : gone, rien d’enregistré, aucun fichier orphelin', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    const before = new Set(s.storage.files.keys());
+    const record = JSON.stringify(s.db.visuals[0]);
+    const put = s.storage.putVisual.bind(s.storage);
+    s.storage.putVisual = async (path: string, bytes: Uint8Array) => {
+      await put(path, bytes);
+      claim(s);
+    };
+    expect(await code(applyLayerEdit(ctx, design.deps, visual.id, SET_CONTACT))).toBe('gone');
+    expect(JSON.stringify({ ...s.db.visuals[0], leaseUntil: null })).toBe(
+      JSON.stringify({ ...JSON.parse(record), leaseUntil: null }),
+    );
+    expect(new Set(s.storage.files.keys())).toEqual(before);
+  });
+
+  it('S23 la réservation arrive PENDANT la création d’un format : gone, rien d’enregistré, aucun fichier orphelin', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    const before = new Set(s.storage.files.keys());
+    const put = s.storage.putVisual.bind(s.storage);
+    s.storage.putVisual = async (path: string, bytes: Uint8Array) => {
+      await put(path, bytes);
+      claim(s);
+    };
+    expect(await code(createVisualFormat(ctx, design.deps, visual.id, '9:16'))).toBe('gone');
+    expect(Object.keys(readRenderPaths(s.db.visuals[0]?.renderPaths))).not.toContain('9:16');
+    expect(new Set(s.storage.files.keys())).toEqual(before);
+  });
+});
+
 describe('TR-MED-04 autres formats', () => {
   it('TR-MED-04 format 9:16 créé sans crédit et sans appel fournisseur', async () => {
     const { s, visual, design, ctx } = await deliveredVisual();

@@ -45,7 +45,9 @@ export async function loadEditable(
   if (visual.kind !== 'image') throw new AppError('conflict', { meta: { reason: 'not_image' } });
   // Fichiers effacés (ménage à 7 jours) ou échus : plus rien à modifier.
   const expired = visual.filesExpireAt !== null && new Date(visual.filesExpireAt) <= ctx.now();
-  if (visual.filesDeleted || expired || visual.scenePath === null) throw new AppError('gone');
+  if (visual.filesDeleted || visual.filesPurgeClaimed || expired || visual.scenePath === null) {
+    throw new AppError('gone');
+  }
   const spec = readVisualSpec(visual.spec);
   // Une scène de S21 n'a ni calques ni mise en page : elle reste affichable telle quelle, jamais modifiée.
   if (spec.version !== 1) throw new AppError('conflict', { meta: { reason: 'legacy_visual' } });
@@ -58,6 +60,20 @@ export async function loadEditable(
     folder: visual.jobId ?? visual.id,
     slot: visual.slot ?? 0,
   };
+}
+
+/**
+ * La base a refusé l'écriture d'un rendu : version périmée (`conflict`) OU visuel réservé par le ménage / supprimé pendant le rendu
+ * (`gone`). Le code relit le visuel pour dire lequel ; l'appelant a déjà supprimé ses nouveaux fichiers.
+ */
+export async function refusedWrite(
+  ctx: MemberCtx,
+  deps: Pick<GenerationDeps, 'db'>,
+  visualId: string,
+): Promise<AppError> {
+  const now = await deps.db.getVisual(visualId, ctx.workspace.id);
+  if (now === null || now.filesDeleted || now.filesPurgeClaimed) return new AppError('gone');
+  return new AppError('conflict', { meta: { reason: 'stale_version' } });
 }
 
 /** Formats déjà rendus, dans l'ordre de la bibliothèque. */

@@ -21,6 +21,7 @@ import { assertLogoPath } from '../meta/brand-kit';
 import {
   assertCanEdit,
   loadEditable,
+  refusedWrite,
   renderedFormats,
   toView,
   type EditableVisual,
@@ -211,7 +212,7 @@ export async function applyLayerEdit(
   if (!written) {
     // Version périmée (une autre modification est passée) : le nouveau fichier part, l'ancien rendu reste.
     await deps.storage.removeVisuals(rendered.written);
-    throw new AppError('conflict', { meta: { reason: 'stale_version' } });
+    throw await refusedWrite(ctx, deps, visualId);
   }
   // La base a accepté : l'ancien rendu n'est plus référencé. Une suppression en échec laisse un fichier orphelin (journalisé).
   const old = formats.map((f) => current.paths[f]).filter((p): p is string => p !== undefined);

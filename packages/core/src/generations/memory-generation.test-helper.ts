@@ -42,7 +42,7 @@ export class MemoryGenerationDb implements GenerationDb {
     }
   >();
   attempts: MemAttempt[] = [];
-  visuals: (VisualRow & {
+  visuals: (Omit<VisualRow, 'purgeClaimed' | 'createdAt' | 'slot' | 'spec' | 'layers'> & {
     jobId: string;
     slot: number;
     ws: string;
@@ -208,7 +208,12 @@ export class MemoryGenerationDb implements GenerationDb {
     return Promise.resolve(
       this.visuals
         .filter((v) => v.jobId === jobId && v.ws === ws)
-        .map((v) => ({ ...v, filesDeleted: v.deleted })),
+        .map((v) => ({
+          ...v,
+          filesDeleted: v.deleted,
+          purgeClaimed: v.leaseUntil !== null,
+          createdAt: '2026-12-25T10:00:00.000Z',
+        })),
     );
   }
   creditsAvailable(_ws: string) {
@@ -781,6 +786,7 @@ export class MemoryGenerationDb implements GenerationDb {
       renderPaths: v.renderPaths,
       scenePath: v.scenePath,
       filesDeleted: v.deleted,
+      filesPurgeClaimed: v.leaseUntil !== null,
       filesExpireAt: v.filesExpireAt,
     });
   }
@@ -837,8 +843,10 @@ export class MemoryStorage implements GenerationStorage {
     }
     return Promise.resolve();
   }
-  signVisual(path: string, ttl: number) {
-    return Promise.resolve(`https://signed.test/${path}?ttl=${String(ttl)}`);
+  signVisual(path: string, ttl: number, downloadName?: string) {
+    return Promise.resolve(
+      `https://signed.test/${path}?ttl=${String(ttl)}${downloadName === undefined ? '' : `&download=${downloadName}`}`,
+    );
   }
   signReference(path: string) {
     return Promise.resolve(`https://signed.test/ref/${path}`);
