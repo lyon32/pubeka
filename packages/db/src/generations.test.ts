@@ -20,8 +20,11 @@ import {
   markAttemptSent,
   overdueGenerations,
   providerBudgetState,
+  recordProviderUsage,
   storeAttemptResult,
+  storeJobDesign,
   stuckAttempts,
+  updateVisualRender,
   waitingGenerations,
 } from './generations';
 
@@ -336,5 +339,83 @@ describe('migration 0026', () => {
     const { svc, calls } = fake(ok(true));
     expect(await setQueuePosition(svc, 'j', 3)).toBe(true);
     expect(calls[0]).toEqual({ fn: 'set_queue_position', args: { p_job: 'j', p_position: 3 } });
+  });
+});
+
+describe('S22 : design, coût du détourage, rendu (migration 0027)', () => {
+  it('finishAttempt envoie layers et render_paths seulement quand ils sont donnés', async () => {
+    const draft = {
+      slot: 0,
+      kind: 'image' as const,
+      spec: {},
+      scenePath: 'w/0.png',
+      filesExpireAt: null,
+    };
+    const without = fake(ok([{ outcome: 'done', remaining: 0, delivered: 1 }]));
+    await finishAttempt(without.svc, 'a', 'delivered', 0, [draft]);
+    expect(Object.keys((without.calls[0]?.args.p_visuals as object[])[0] ?? {})).toEqual([
+      'slot',
+      'kind',
+      'spec',
+      'scene_path',
+      'files_expire_at',
+    ]);
+    const withLayers = fake(ok([{ outcome: 'done', remaining: 0, delivered: 1 }]));
+    await finishAttempt(withLayers.svc, 'a', 'delivered', 0, [
+      { ...draft, layers: [{ role: 'headline' }], renderPaths: { '4:5': 'w/0.4x5.png' } },
+    ]);
+    expect((withLayers.calls[0]?.args.p_visuals as object[])[0]).toMatchObject({
+      layers: [{ role: 'headline' }],
+      render_paths: { '4:5': 'w/0.4x5.png' },
+    });
+  });
+  it('storeJobDesign rend le design gagnant et traduit les erreurs', async () => {
+    const win = fake(ok({ version: 1 }));
+    expect(await storeJobDesign(win.svc, 'j', 'w', { version: 2 })).toEqual({ version: 1 });
+    expect(win.calls[0]).toEqual({
+      fn: 'store_job_design',
+      args: { p_job: 'j', p_workspace: 'w', p_design: { version: 2 } },
+    });
+    await expect(storeJobDesign(fake(ko('P0002')).svc, 'j', 'w', {})).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    await expect(storeJobDesign(fake(ko('23505')).svc, 'j', 'w', {})).rejects.toMatchObject({
+      code: 'conflict',
+    });
+    await expect(storeJobDesign(fake(ko('22023')).svc, 'j', 'w', {})).rejects.toBeInstanceOf(
+      AppError,
+    );
+  });
+  it('recordProviderUsage envoie le coût tel quel et refuse sans le cacher', async () => {
+    const { svc, calls } = fake(ok(null));
+    await recordProviderUsage(svc, 'fal', 0.0375, true);
+    expect(calls[0]).toEqual({
+      fn: 'record_provider_usage',
+      args: { p_provider: 'fal', p_cost_usd: 0.0375, p_failed: true },
+    });
+    await expect(
+      recordProviderUsage(fake(ko('22023')).svc, 'fal', -1, false),
+    ).rejects.toMatchObject({
+      code: 'validation_failed',
+    });
+  });
+  it('updateVisualRender : 1 ligne = vrai, 0 ligne = faux (version périmée), erreur traduite', async () => {
+    const update = { spec: { rev: 0 }, layers: [], renderPaths: { '4:5': 'w/a.png' } };
+    const done = fake(ok(1));
+    expect(await updateVisualRender(done.svc, 'v', 'w', 0, update)).toBe(true);
+    expect(done.calls[0]?.args).toEqual({
+      p_visual: 'v',
+      p_workspace: 'w',
+      p_expected_rev: 0,
+      p_spec: { rev: 0 },
+      p_layers: [],
+      p_render_paths: { '4:5': 'w/a.png' },
+    });
+    expect(await updateVisualRender(fake(ok(0)).svc, 'v', 'w', 0, update)).toBe(false);
+    await expect(
+      updateVisualRender(fake(ko('22023')).svc, 'v', 'w', 0, update),
+    ).rejects.toMatchObject({
+      code: 'validation_failed',
+    });
   });
 });

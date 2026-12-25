@@ -1,4 +1,4 @@
-// Générations : appels aux fonctions SQL de la migration 0025 (S21). Serveur uniquement (service_role).
+// Générations : appels aux fonctions SQL des migrations 0025 (S21) et 0027 (S22). Serveur uniquement (service_role).
 // Chaque fonction est atomique côté base : ici on ne fait que typer les entrées et les sorties.
 // Erreurs : P0002 → not_found, 42501 → forbidden, 22023 → validation_failed, 23505 → conflict (voir errors.ts).
 // Les montants en dollars (`...Usd`) sont des décimaux : un visuel coûte moins d'un centime, les centimes entiers ne suffisent pas.
@@ -228,13 +228,18 @@ export async function storeAttemptResult(
   return oneOf(value, ['stored', 'noop', 'ignored'] as const);
 }
 
-/** Un visuel à livrer. `scenePath` commence par `<workspaceId>/` (la base le vérifie). */
+/**
+ * Un visuel à livrer. `scenePath` et chaque chemin de `renderPaths` (format → chemin) commencent par `<workspaceId>/` (la base le vérifie).
+ * `layers` (tableau) et `renderPaths` (objet) sont facultatifs : absents, la base écrit `[]` et `{}` (S21).
+ */
 export interface VisualDraft {
   slot: number;
   kind: 'image' | 'video';
   spec: Json;
   scenePath: string;
   filesExpireAt: string | null;
+  layers?: Json;
+  renderPaths?: Json;
 }
 
 export type AttemptOutcome = 'delivered' | 'failed' | 'nsfw';
@@ -270,6 +275,8 @@ export async function finishAttempt(
           spec: v.spec,
           scene_path: v.scenePath,
           files_expire_at: v.filesExpireAt,
+          ...(v.layers === undefined ? {} : { layers: v.layers }),
+          ...(v.renderPaths === undefined ? {} : { render_paths: v.renderPaths }),
         })),
       }),
     ),
@@ -703,4 +710,73 @@ export async function confirmVisualsDeleted(
       ...(now === undefined ? {} : { p_now: now }),
     }),
   );
+}
+
+// --- S22 : design, coût du détourage, rendu d'un visuel modifié (migration 0027) ---------------------------------------------
+
+/**
+ * Écrit le design d'une génération UNE seule fois et rend le design gagnant (le sien, ou celui d'un appel concurrent ou précédent).
+ * Erreurs : `not_found` (autre espace ou inconnue), `conflict` (génération terminée sans design),
+ * `validation_failed` (pas un objet, plus de 20 000 octets).
+ */
+export async function storeJobDesign(
+  svc: ServiceClient,
+  jobId: string,
+  workspaceId: string,
+  design: Json,
+): Promise<Json> {
+  return unwrap(
+    await svc.rpc('store_job_design', { p_job: jobId, p_workspace: workspaceId, p_design: design }),
+  );
+}
+
+/**
+ * Compte le coût d'un appel fournisseur hors génération (détourage) : dépense, requête et échec du mois. Aucun crédit, aucune ligne de
+ * registre, aucune tentative. Erreurs : `validation_failed` (coût négatif ou absent), `not_found` (fournisseur inconnu).
+ */
+export async function recordProviderUsage(
+  svc: ServiceClient,
+  provider: string,
+  costUsd: number,
+  failed: boolean,
+): Promise<void> {
+  unwrap(
+    await svc.rpc('record_provider_usage', {
+      p_provider: provider,
+      p_cost_usd: costUsd,
+      p_failed: failed,
+    }),
+  );
+}
+
+export interface VisualRenderUpdate {
+  spec: Json;
+  layers: Json;
+  /** Format → chemin de stockage de l'espace (la base le vérifie). */
+  renderPaths: Json;
+}
+
+/**
+ * Met à jour un visuel modifié en une instruction, gardée par la version du spec. `true` : écrit, et la base pose `spec.rev = expectedRev + 1`.
+ * `false` : version périmée ou absente (visuel v0), autre espace, visuel inconnu, fichiers supprimés ou en cours de ménage : rien n'est écrit.
+ * Formes invalides ou chemin hors de l'espace : `validation_failed`.
+ */
+export async function updateVisualRender(
+  svc: ServiceClient,
+  visualId: string,
+  workspaceId: string,
+  expectedRev: number,
+  update: VisualRenderUpdate,
+): Promise<boolean> {
+  const rows = unwrap(
+    await svc.rpc('update_visual_render', {
+      p_visual: visualId,
+      p_workspace: workspaceId,
+      p_expected_rev: expectedRev,
+      p_spec: update.spec,
+      p_layers: update.layers,
+      p_render_paths: update.renderPaths,
+    }),
+  );
+  return rows === 1;
 }
