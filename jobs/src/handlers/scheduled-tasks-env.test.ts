@@ -50,6 +50,7 @@ vi.mock('@pubeka/core', async (importOriginal) => {
       return Promise.resolve({
         submit: [],
         collect: [],
+        design: [],
         madeAmbiguous: 0,
         abandoned: 0,
         collecting: 0,

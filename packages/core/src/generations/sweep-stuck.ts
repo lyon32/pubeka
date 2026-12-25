@@ -3,15 +3,20 @@
 // ambiguë et n'est jamais renvoyée (TR-MED-10).
 import type { AttemptRow } from '@pubeka/db';
 import type { ServiceCtx } from '../context';
+import { readJobDesign } from '../visuals/job-design';
+import { loadRequest } from './generation-common';
 import { recordResult } from './provider-result';
-import { ABANDON_MINUTES, SENT_READ_AFTER_S } from './generation-config';
+import { ABANDON_MINUTES, isDesignedCapability, SENT_READ_AFTER_S } from './generation-config';
 import type { AttemptRef, GenerationDeps } from './ports';
+import type { DesignRef } from './tasks';
 
 export interface SweepReport {
   /** À envoyer : `media.submit` (clé `media.submit:<attemptId>`). */
   submit: AttemptRef[];
   /** À copier : `media.collect` (clé `media.collect:<attemptId>`). */
   collect: AttemptRef[];
+  /** À (re)lancer : `media.design` (clé `media.design:<jobId>`) d'une génération désignée restée sans design, une fois par génération. */
+  design: DesignRef[];
   madeAmbiguous: number;
   abandoned: number;
   /** Résultat déjà reçu : l'abandon laisse la collecte finir. */
@@ -25,11 +30,29 @@ const refOf = (a: AttemptRow): AttemptRef => ({
   workspaceId: a.workspaceId,
 });
 
+/** Génération désignée sans design : `media.submit` la sauterait. Rend `true` (rien à envoyer) et note le design à lancer, une fois. */
+async function awaitsDesign(
+  deps: GenerationDeps,
+  a: AttemptRow,
+  design: DesignRef[],
+): Promise<boolean> {
+  const job = await deps.db.getJob(a.generationJobId, a.workspaceId);
+  if (job === null || !isDesignedCapability(job.capability)) return false;
+  const request = await loadRequest(deps.db, refOf(a));
+  if (request?.edit_of_visual_id !== undefined) return false;
+  if (readJobDesign(await deps.db.getDesign(a.generationJobId, a.workspaceId)) !== null)
+    return false;
+  if (!design.some((d) => d.jobId === a.generationJobId))
+    design.push({ jobId: a.generationJobId, workspaceId: a.workspaceId });
+  return true;
+}
+
 export async function sweepStuck(ctx: ServiceCtx, deps: GenerationDeps): Promise<SweepReport> {
   const now = ctx.now().toISOString();
   const report: SweepReport = {
     submit: [],
     collect: [],
+    design: [],
     madeAmbiguous: 0,
     abandoned: 0,
     collecting: 0,
@@ -40,6 +63,7 @@ export async function sweepStuck(ctx: ServiceCtx, deps: GenerationDeps): Promise
   const positions = new Map<string, { workspaceId: string; position: number }>();
   for (const a of await deps.db.stuckAttempts(now, { sentS: SENT_READ_AFTER_S })) {
     if (a.state === 'prepared') {
+      if (await awaitsDesign(deps, a, report.design)) continue;
       report.submit.push(refOf(a));
     } else if (a.state === 'sending') {
       if (await deps.db.markAttemptAmbiguous(a.id)) report.madeAmbiguous += 1;

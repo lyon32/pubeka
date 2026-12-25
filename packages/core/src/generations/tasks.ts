@@ -69,10 +69,16 @@ export async function enqueueCollect(
   }
 }
 
+/** Met `media.design` en file. Clé unique par génération : lancée deux fois, la tâche ne s'exécute qu'une fois. */
+export async function enqueueDesign(jobs: JobEnqueuer, ref: DesignRef): Promise<void> {
+  await jobs.enqueue(MEDIA_DESIGN_TASK, ref, `${MEDIA_DESIGN_TASK}:${ref.jobId}`);
+}
+
 /**
  * Lancement d'une génération créée. Une génération « designée » (images c1/c2) part par `media.design` : aucun envoi payant ne part
  * avant que le Designer et le détourage aient écrit le design (clé `media.design:<jobId>`, un seul lancement). Les autres (modification
- * de scène, vidéo) envoient directement. Ne fait jamais échouer la réponse : une tâche non mise en file est reprise par `media.sweep`.
+ * de scène, vidéo) envoient directement. Ne fait jamais échouer la réponse : une tâche non mise en file est reprise par `media.sweep`
+ * (`SweepReport.design`), avec la MÊME clé : une tâche déjà lancée n'est jamais relancée.
  */
 export async function launchGeneration(
   jobs: JobEnqueuer,
@@ -89,8 +95,7 @@ export async function launchGeneration(
   if (!created.created) return { queued: 0, failed: 0 };
   if (!created.designed) return enqueueSubmits(jobs, created.provider, created.attempts, onError);
   try {
-    const ref: DesignRef = { jobId: created.generationId, workspaceId };
-    await jobs.enqueue(MEDIA_DESIGN_TASK, ref, `${MEDIA_DESIGN_TASK}:${created.generationId}`);
+    await enqueueDesign(jobs, { jobId: created.generationId, workspaceId });
     return { queued: 1, failed: 0 };
   } catch (error) {
     onError(error);

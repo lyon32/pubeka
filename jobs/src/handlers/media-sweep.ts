@@ -1,5 +1,6 @@
 import {
   collectResult,
+  enqueueDesign,
   MEDIA_SWEEP_TASK,
   submitAttempt,
   sweepStuck,
@@ -7,6 +8,7 @@ import {
 } from '@pubeka/core';
 import { z } from 'zod';
 import type { JobHandlerDefinition } from '../dispatcher';
+import { enqueuerFor } from './media-design';
 import { mediaTaskContext } from './media-runtime';
 
 // Tâche `media.sweep` (toutes les 2 minutes, S21) : reprend ce qui est resté en route. Elle ne renvoie JAMAIS une requête au
@@ -19,7 +21,8 @@ export const MEDIA_SWEEP_CRON = '*/2 * * * *';
 export const mediaSweepPayloadSchema = z.strictObject({});
 export type MediaSweepPayload = z.infer<typeof mediaSweepPayloadSchema>;
 
-export interface MediaSweepResult extends Omit<SweepReport, 'submit' | 'collect'> {
+export interface MediaSweepResult extends Omit<SweepReport, 'submit' | 'collect' | 'design'> {
+  designed: number;
   submitted: number;
   collected: number;
 }
@@ -29,9 +32,17 @@ export const mediaSweepHandler: JobHandlerDefinition<MediaSweepPayload, MediaSwe
   payloadSchema: mediaSweepPayloadSchema,
   run: async (_payload, ctx) => {
     const { ctx: service, runtime } = mediaTaskContext(ctx.now);
-    const { submit, collect, ...rest } = await sweepStuck(service, runtime.deps);
+    const { submit, collect, design, ...rest } = await sweepStuck(service, runtime.deps);
+    // Génération désignée jamais lancée : MÊME clé `media.design:<jobId>` (une tâche déjà lancée n'est pas relancée).
+    const jobs = enqueuerFor(ctx);
+    for (const ref of design) await enqueueDesign(jobs, ref);
     for (const ref of submit) await submitAttempt(service, runtime.deps, ref);
     for (const ref of collect) await collectResult(service, runtime.deps, ref);
-    return { ...rest, submitted: submit.length, collected: collect.length };
+    return {
+      ...rest,
+      designed: design.length,
+      submitted: submit.length,
+      collected: collect.length,
+    };
   },
 };

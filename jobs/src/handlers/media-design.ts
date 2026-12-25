@@ -24,7 +24,7 @@ export type MediaDesignPayload = DesignRef;
 let inline: JobDispatcher | undefined;
 
 /** Lance les `media.submit` : Trigger.dev depuis une tâche ; en mode `inline` (développement, tests) le lanceur local. */
-function enqueuerFor(ctx: JobContext): JobEnqueuer {
+export function enqueuerFor(ctx: JobContext): JobEnqueuer {
   return {
     async enqueue(taskId, payload, idempotencyKey, options) {
       if (ctx.runtime === 'trigger') {
