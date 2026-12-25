@@ -111,6 +111,8 @@ export class MemoryDb {
 
   rpc(name: string, args: Row = {}): Promise<Result> {
     this.rpcCalls.push({ name, args });
+    if (this.failNext.delete(`rpc:${name}`))
+      return Promise.resolve({ data: null, error: { message: 'down' } });
     const handler = this.rpcHandlers.get(name);
     if (handler === undefined)
       return Promise.resolve({ data: null, error: { code: '42883', message: `${name} absente` } });

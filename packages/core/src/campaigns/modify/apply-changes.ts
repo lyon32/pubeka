@@ -10,7 +10,7 @@
 //  - textes, image et zone relancent l'examen de Meta (https://www.facebook.com/business/help/204798856225114) : la campagne passe en
 //    vérification. En pause, elle y reste : Meta l'examine sans la diffuser.
 import { AppError } from '@pubeka/contracts';
-import type { TablesUpdate } from '@pubeka/db';
+import { replaceVisualWithPhoto, type TablesUpdate } from '@pubeka/db';
 import { isAmbiguousMetaFailure, toAppError, type PublishPatch } from '@pubeka/platforms';
 import { createLogger } from '@pubeka/shared';
 import type { MemberCtx } from '../../context';
@@ -96,6 +96,8 @@ interface Step {
   fields: ChangedField[];
   patch: PublishPatch;
   values: TablesUpdate<'campaigns'>;
+  /** Photo qui remplace le visuel IA de la campagne : écrite en base APRÈS l'accord de Meta (S23). */
+  photoSourceId?: string;
 }
 
 /** Tout est lu et vérifié ici, avant le premier envoi : une valeur refusée n'envoie rien du tout. */
@@ -157,13 +159,18 @@ async function planSteps(
   }
   const content = fields.filter((f) => f === 'copy' || f === 'visual');
   if (content.length > 0) {
+    // Visuel IA remplacé par une photo : `campaigns.visual_id` et `visual_source_id` sont exclusifs, la bascule se fait en une
+    // transaction après l'accord de Meta (`replaceVisualWithPhoto`), pas par une écriture directe.
+    const photoSourceId = changes.visual?.sourceId ?? null;
+    const replacesAi = typeof row.visual_id === 'string' && photoSourceId !== null;
     steps.push({
       fields: content,
       patch: { creative: { spec, keepImage: changes.visual === undefined } },
       values: {
         ...(changes.copy === undefined ? {} : { copy: compact(changes.copy) }),
-        ...(changes.visual === undefined ? {} : { visual_source_id: changes.visual.sourceId }),
+        ...(changes.visual === undefined || replacesAi ? {} : { visual_source_id: photoSourceId }),
       },
+      ...(replacesAi ? { photoSourceId } : {}),
     });
   }
   return steps;
@@ -188,6 +195,27 @@ async function saveCreative(
       campaignId: row.id,
       code: written.error.code,
     });
+}
+
+/**
+ * Meta a accepté la photo : la base la suit. Un échec ici n'arrête rien et ne rappelle JAMAIS Meta (EC-META-05) : il est journalisé,
+ * et la même modification renvoyée rattrape la base (la fonction SQL se rejoue sans effet double).
+ */
+async function replaceAfterMeta(ctx: MemberCtx, row: PublishRow, sourceId: string): Promise<void> {
+  try {
+    await replaceVisualWithPhoto(ctx.svc, {
+      workspaceId: row.workspace_id,
+      campaignId: row.id,
+      sourceId,
+      now: ctx.now().toISOString(),
+    });
+  } catch (error) {
+    logger.error('Photo acceptée par Meta, base non mise à jour', {
+      campaignId: row.id,
+      sourceId,
+      err: error,
+    });
+  }
 }
 
 function reviewEvent(status: PublishRow['status']): CampaignEvent | null {
@@ -223,6 +251,7 @@ export async function applyChanges(
       const result = await deps.connector.updateCampaign(remote.token, remote.refs, step.patch);
       applied.push(...step.fields);
       await save(ctx, row, step.values);
+      if (step.photoSourceId !== undefined) await replaceAfterMeta(ctx, row, step.photoSourceId);
       if (result.creativeId !== null)
         await saveCreative(ctx, row, remote.refs.adId, result.creativeId);
     }
