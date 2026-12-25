@@ -251,6 +251,27 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       return row === null ? null : loadModel(svc, row.id, 'standard');
     },
 
+    async activeCutoutRefs(workspaceId) {
+      const rows = unwrap(
+        await svc
+          .from('generation_jobs')
+          .select('design, request')
+          .eq('workspace_id', workspaceId)
+          .in('status', ['queued', 'running'])
+          .limit(1000),
+      );
+      const paths: string[] = [];
+      let pending = false;
+      for (const row of rows) {
+        const cutout = isRecord(row.design) ? row.design.cutout_path : undefined;
+        if (typeof cutout === 'string') paths.push(cutout);
+        else if (row.design === null && isRecord(row.request)) {
+          pending ||= typeof row.request.product_image_path === 'string';
+        }
+      }
+      return { paths, pending };
+    },
+
     async getDesign(jobId, workspaceId) {
       const row = maybe(
         await svc
@@ -407,6 +428,13 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
       const { data, error } = await svc.storage.from('visuals').exists(path);
       if (error !== null) throw new AppError('internal_error', { cause: error });
       return data;
+    },
+    async listJobFiles(workspaceId, jobId) {
+      const { data, error } = await svc.storage
+        .from('visuals')
+        .list(`${workspaceId}/${jobId}`, { limit: 1000 });
+      if (error !== null) throw new AppError('internal_error', { cause: error });
+      return data.filter((f) => f.id !== null).map((f) => `${workspaceId}/${jobId}/${f.name}`);
     },
     async listCutoutCache(workspaceId, before) {
       const { data, error } = await svc.storage

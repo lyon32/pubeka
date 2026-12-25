@@ -215,7 +215,7 @@ Puis remplacer la section 6 par le contenu de `/tmp/schema.md`.
 | ticket_status | open · waiting_user · closed |
 | workspace_status | active · read_only · suspended |
 
-### Tables (60)
+### Tables (61)
 
 #### `audit.admin_log`
 
@@ -299,6 +299,39 @@ RLS : activée · 0 politique(s) · schéma non exposé par l’API
 | n | `NOT NULL updated_at` |
 | n | `NOT NULL value` |
 | Clé primaire | `PRIMARY KEY (key)` |
+
+RLS : activée · 0 politique(s) · schéma non exposé par l’API
+
+#### `private.cutout_claims`
+
+| Colonne | Type | Null | Défaut |
+|---|---|---|---|
+| workspace_id | uuid | non |  |
+| photo_sha | text | non |  |
+| job_id | uuid | non |  |
+| state | text | non |  |
+| provider | text | oui |  |
+| request_id | text | oui |  |
+| endpoint | text | oui |  |
+| created_at | timestamp with time zone | non | now() |
+| updated_at | timestamp with time zone | non | now() |
+
+| Contrainte | Définition |
+|---|---|
+| Contrôle | `CHECK (((endpoint IS NULL) OR ((char_length(endpoint) >= 1) AND (char_length(endpoint) <= 200))))` |
+| Contrôle | `CHECK ((photo_sha ~ '^[0-9a-f]{64}$'::text))` |
+| Contrôle | `CHECK (((request_id IS NULL) OR ((char_length(request_id) >= 1) AND (char_length(request_id) <= 200))))` |
+| Contrôle | `CHECK (((state <> 'sent'::text) OR ((provider IS NOT NULL) AND (request_id IS NOT NULL) AND (endpoint IS NOT NULL))))` |
+| Contrôle | `CHECK ((state = ANY (ARRAY['reserved'::text, 'sent'::text, 'uncertain'::text, 'failed'::text])))` |
+| Clé étrangère | `FOREIGN KEY (job_id) REFERENCES generation_jobs(id) ON DELETE CASCADE` |
+| Clé étrangère | `FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE` |
+| n | `NOT NULL created_at` |
+| n | `NOT NULL job_id` |
+| n | `NOT NULL photo_sha` |
+| n | `NOT NULL state` |
+| n | `NOT NULL updated_at` |
+| n | `NOT NULL workspace_id` |
+| Clé primaire | `PRIMARY KEY (workspace_id, photo_sha)` |
 
 RLS : activée · 0 politique(s) · schéma non exposé par l’API
 

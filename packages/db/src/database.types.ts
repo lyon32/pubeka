@@ -2732,6 +2732,10 @@ export type Database = {
         }[];
       };
       claim_attempt: { Args: { p_attempt: string }; Returns: boolean };
+      claim_cutout: {
+        Args: { p_job: string; p_now: string; p_sha: string; p_workspace: string };
+        Returns: Json;
+      };
       claim_expired_visuals: {
         Args: { p_lease_s?: number; p_limit?: number; p_now: string };
         Returns: {
@@ -2742,6 +2746,7 @@ export type Database = {
         }[];
       };
       clear_login_failures: { Args: { p_key: string }; Returns: undefined };
+      complete_cutout: { Args: { p_sha: string; p_workspace: string }; Returns: boolean };
       confirm_visuals_deleted: { Args: { p_ids: string[]; p_now?: string }; Returns: number };
       consume_credits: { Args: { job: string }; Returns: undefined };
       create_generation: {
@@ -2763,6 +2768,10 @@ export type Database = {
           job_id: string;
           outcome: string;
         }[];
+      };
+      fail_cutout: {
+        Args: { p_now: string; p_sha: string; p_workspace: string };
+        Returns: boolean;
       };
       finalize_generation: {
         Args: { p_error?: string; p_job: string };
@@ -2831,6 +2840,22 @@ export type Database = {
       mark_attempt_ambiguous: { Args: { p_attempt: string }; Returns: boolean };
       mark_attempt_rejected: { Args: { p_attempt: string }; Returns: boolean };
       mark_attempt_sent: { Args: { p_attempt: string; p_request_id: string }; Returns: string };
+      mark_cutout_sent: {
+        Args: {
+          p_endpoint: string;
+          p_job: string;
+          p_now: string;
+          p_provider: string;
+          p_request_id: string;
+          p_sha: string;
+          p_workspace: string;
+        };
+        Returns: boolean;
+      };
+      mark_cutout_uncertain: {
+        Args: { p_job: string; p_now: string; p_sha: string; p_workspace: string };
+        Returns: boolean;
+      };
       mark_generation_running: {
         Args: { p_attempt: string; p_started_at?: string };
         Returns: boolean;
@@ -2878,6 +2903,10 @@ export type Database = {
       record_rejection_pattern: { Args: { p_now: string; p_pattern: string }; Returns: number };
       record_webhook_event: { Args: { p_event_id: string; p_provider: string }; Returns: boolean };
       release_credits: { Args: { amount?: number; job: string }; Returns: number };
+      release_cutout: {
+        Args: { p_job: string; p_sha: string; p_workspace: string };
+        Returns: boolean;
+      };
       request_stats_refresh: {
         Args: { p_campaign: string; p_now: string; p_workspace: string };
         Returns: boolean;
