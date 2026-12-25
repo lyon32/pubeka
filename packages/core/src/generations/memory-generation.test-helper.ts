@@ -382,7 +382,7 @@ export class MemoryGenerationDb implements GenerationDb {
     for (const v of visuals) {
       if (this.visuals.some((x) => x.jobId === j.id && x.slot === v.slot)) continue;
       this.visuals.push({
-        id: this.id('v'),
+        id: this.id('e'),
         kind: v.kind,
         scenePath: v.scenePath,
         chosen: false,

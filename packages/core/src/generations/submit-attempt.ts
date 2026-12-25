@@ -116,6 +116,8 @@ export async function submitAttempt(
   } catch {
     return reject();
   }
+  // Modification de scène : un modèle sans champ de référence ne peut pas recevoir la scène à modifier.
+  if (sceneReference !== null && params.referenceField === undefined) return reject();
   const visual = design?.visuals[attempt.slot] ?? design?.visuals[0];
   const prompt =
     visual !== undefined
