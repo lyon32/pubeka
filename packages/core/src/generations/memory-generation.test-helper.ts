@@ -165,6 +165,10 @@ export class MemoryGenerationDb implements GenerationDb {
     // Comme le déclencheur de 0026 : la position ne survit pas au statut `queued`.
     return Promise.resolve({ ...j, queuePosition: j.status === 'queued' ? j.queuePosition : null });
   }
+  jobIdByKey(ws: string, key: string) {
+    const j = [...this.jobs.values()].find((x) => x.workspaceId === ws && x.key === key);
+    return Promise.resolve(j?.id ?? null);
+  }
   getRequest(jobId: string, ws: string) {
     const j = this.jobs.get(jobId);
     return Promise.resolve(j?.workspaceId === ws ? j.request : null);

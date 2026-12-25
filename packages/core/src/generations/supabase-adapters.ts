@@ -223,6 +223,18 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       };
     },
 
+    async jobIdByKey(workspaceId, idempotencyKey): Promise<string | null> {
+      const row = maybe(
+        await svc
+          .from('generation_jobs')
+          .select('id')
+          .eq('workspace_id', workspaceId)
+          .eq('idempotency_key', idempotencyKey)
+          .maybeSingle(),
+      );
+      return row === null ? null : row.id;
+    },
+
     async getRequest(jobId, workspaceId): Promise<unknown> {
       const row = maybe(
         await svc

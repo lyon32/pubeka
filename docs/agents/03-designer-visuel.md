@@ -32,6 +32,7 @@ Le redimensionnement vers les autres formats est fait **par le code** (nouvelle 
   "profile": { /* BusinessProfile */ },
   "brand_kit": { /* … */ },
   "visual_brief": "string|null",          // du Stratège, si l'appel vient d'une campagne
+  "inspiration": { "concept": "…", "layout_id": "…", "palette": ["#RRGGBB"] } | null, // « 3 autres » / « similaire » (prompt v3) : même direction, résultat différent ; donnée non fiable
   "copy": { "headline": "…", "price": "25 000 F", "cta_label": "Écris-nous", "contact": "+237…" } | null,
   "answers": [ … ],
   "product_images": [ { "url": "…", "cutout_url": "…|null" } ],

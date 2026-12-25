@@ -237,3 +237,40 @@ describe('S22 designGeneration', () => {
     expect(readJobDesign(s.db.designs.get(created.generationId))?.visuals).toHaveLength(3);
   });
 });
+
+describe('TR-MED-01 (S23 décision 4) designGeneration : « similaire »', () => {
+  it('l’inspiration gardée dans la demande arrive au Designer, encadrée comme donnée, sans changer le reste de la sortie contrôlée', async () => {
+    const { s, created, ref, design } = await start();
+    const job = s.db.jobs.get(created.generationId);
+    if (job === undefined) throw new Error('génération absente');
+    job.request = {
+      ...(job.request as Record<string, unknown>),
+      inspiration: {
+        concept: 'Basket sur béton',
+        layout_id: 'minimal_frame',
+        palette: ['#0F172A'],
+      },
+    };
+    expect((await designGeneration(s.service, design.deps, ref)).kind).toBe('designed');
+    const sent = JSON.stringify(design.gateway.calls[0]);
+    expect(sent).toContain('inspiration');
+    expect(sent).toContain('untrusted_source');
+    expect(sent).toContain('minimal_frame');
+    expect(sent).toContain('Basket sur béton');
+    expect(readJobDesign(s.db.designs.get(created.generationId))?.prompt_version).toBe(
+      'designer@3',
+    );
+  });
+
+  it('une inspiration illisible dans la demande fait échouer la génération franchement (crédits rendus, rien d’envoyé)', async () => {
+    const { s, created, ref, design } = await start();
+    const job = s.db.jobs.get(created.generationId);
+    if (job === undefined) throw new Error('génération absente');
+    job.request = { ...(job.request as Record<string, unknown>), inspiration: { layout_id: 'x' } };
+    expect(await designGeneration(s.service, design.deps, ref)).toEqual({
+      kind: 'failed',
+      reason: 'designer',
+    });
+    expect(design.gateway.calls).toHaveLength(0);
+  });
+});

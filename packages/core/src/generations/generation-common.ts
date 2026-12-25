@@ -3,7 +3,7 @@ import { AppError } from '@pubeka/contracts';
 import type { AttemptRow, Json } from '@pubeka/db';
 import type { MediaResult } from '@pubeka/media';
 import { z } from 'zod';
-import { generationRequestSchema, type GenerationRequest } from './generation-schemas';
+import { parseStoredRequest, type GenerationRequest } from './generation-schemas';
 import type { AttemptRef, GenerationDb } from './ports';
 
 /** La tentative d'un travail : introuvable ou d'un autre espace = `not_found`. */
@@ -19,8 +19,7 @@ export async function loadRequest(
   db: GenerationDb,
   ref: AttemptRef,
 ): Promise<GenerationRequest | null> {
-  const parsed = generationRequestSchema.safeParse(await db.getRequest(ref.jobId, ref.workspaceId));
-  return parsed.success ? parsed.data : null;
+  return parseStoredRequest(await db.getRequest(ref.jobId, ref.workspaceId))?.request ?? null;
 }
 
 const resultSchema = z.union([

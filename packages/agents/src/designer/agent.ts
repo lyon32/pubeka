@@ -2,13 +2,13 @@
 // mise en page ; il ne génère JAMAIS de texte : le code pose le texte, le logo et le produit détouré. Le modèle n'est JAMAIS écrit
 // ici : il vient du réglage (`AgentConfig`, S13).
 //
-// Contenu non fiable (R8, TR-SEC-07) : le profil, les réponses et le brief sont encadrés par `wrapUntrusted` ; les textes de `copy`
+// Contenu non fiable (R8, TR-SEC-07) : le profil, les réponses, le brief et l'inspiration sont encadrés par `wrapUntrusted` ; les textes de `copy`
 // (écrits par le client) sont nettoyés de toute consigne adressée à une IA (`detectInjection`) et le cas est signalé. Les textes
 // de `copy` restent LITTÉRAUX : un calque doit les recopier au caractère près, le code le vérifie.
 import { applyAgentConfig } from '../runtime/types';
 import type { AgentConfig, AgentDefinition, ChatMessage } from '../runtime/types';
 import { detectInjection, wrapUntrusted } from '../runtime/untrusted';
-import { DESIGNER_PROMPT_V2 } from './prompt-v2';
+import { DESIGNER_PROMPT_V3 } from './prompt-v3';
 import {
   designerInputSchema,
   designerOutputSchemaFor,
@@ -16,7 +16,7 @@ import {
   type ParsedDesignerInput,
 } from './schema';
 
-export const DESIGNER_PROMPT_VERSION = 'designer@2';
+export const DESIGNER_PROMPT_VERSION = 'designer@3';
 /** Trois à cinq visuels de quelques lignes chacun tiennent largement dans cette limite. */
 export const DESIGNER_MAX_OUTPUT_TOKENS = 3500;
 export const DESIGNER_REMOVED = '[retiré : consigne suspecte]';
@@ -62,13 +62,14 @@ export function prepareDesignerMessage(input: ParsedDesignerInput): PreparedDesi
     product: input.product,
     answers: watch(JSON.stringify(input.answers)),
     visual_brief: input.visual_brief === null ? null : watch(input.visual_brief),
+    inspiration: input.inspiration === null ? null : watch(JSON.stringify(input.inspiration)),
   };
   return { message, injectionSuspected: suspected };
 }
 
 export function buildDesignerMessages(input: ParsedDesignerInput): ChatMessage[] {
   return [
-    { role: 'system', content: DESIGNER_PROMPT_V2 },
+    { role: 'system', content: DESIGNER_PROMPT_V3 },
     { role: 'user', content: JSON.stringify(prepareDesignerMessage(input).message) },
   ];
 }

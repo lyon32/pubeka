@@ -170,6 +170,8 @@ export interface GenerationDb {
     pageId: string | null,
     campaignId: string | null,
   ): Promise<DesignContext>;
+  /** Génération déjà créée avec cette `Idempotency-Key` dans CET espace (un rejeu), `null` sinon. */
+  jobIdByKey(workspaceId: string, idempotencyKey: string): Promise<string | null>;
   /** Génération d'un espace, `null` si elle n'existe pas dans CET espace. */
   getJob(jobId: string, workspaceId: string): Promise<GenerationJob | null>;
   getModel(modelId: string, level: 'standard' | 'high'): Promise<ModelForGeneration | null>;
@@ -236,6 +238,7 @@ export function bindDbCalls(
 ): Omit<
   GenerationDb,
   | 'getJob'
+  | 'jobIdByKey'
   | 'getModel'
   | 'getRequest'
   | 'routingRule'
