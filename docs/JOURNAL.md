@@ -8,6 +8,7 @@
 | Session | Question ou action 👤 | Depuis le |
 |---|---|---|
 | S07 | 👤 Créer les identifiants Google OAuth et Apple (Services ID et clé), puis les mettre dans `supabase/.env` ; marche à suivre dans la PR #13 | 2026-10-12 |
+| S21 | 👤 Dire « oui » à l'essai réel des générations (fal et Higgsfield) : montant annoncé avant, clés et secret à poser (voir entrée S21) | 2026-12-25 |
 | S19b | 👤 Poser les variables Trigger.dev (liste dans l'entrée S19b et ENV_SETUP §1.9) : sans elles aucune tâche planifiée ne tourne et S36 est bloqué | 2026-11-06 |
 
 ## Décisions de la personne
@@ -18,6 +19,19 @@
 | 2026-10-12 | S04 | D-1 : CAPTCHA **Cloudflare Turnstile**. Google et Apple passent par Supabase Auth (docs supabase.com/docs/guides/auth/social-login/auth-google et auth-apple). S04 démarre avec de faux fournisseurs ; la connexion devient réelle quand la personne ajoute les identifiants (👤, avant S07). |
 
 ## Sessions terminées
+
+### S21 · Générations — ⏳ 2026-12-25 (code fusionné, essai réel en attente)
+- **PR** : #140 (`fdace43`), #141 (`9b1f52d`), #142 (`8c2a7c8`). **Non cochée dans ROADMAP §2** : « une génération réelle par fournisseur (capture) » coûte de l'argent et attend le « oui » de la personne (pas donné).
+- **Fait** : migrations `0025` (base, tentatives d'envoi, crédits atomiques) et `0026` ; clients fal et Higgsfield avec fausse implémentation ; cycle complet d'une génération ; 4 routes, webhooks des deux fournisseurs, 4 tâches de fond (reprise, ménage des fichiers après 7 jours). Interrupteur `PUBEKA_MEDIA_GENERATE` coupé par défaut.
+- **Preuves (contrôleur, tête `67b57b3` de la PR 142)** : intégration générations 42/42 ; concurrence 11/11 ; web 606 ; `core` générations 81 ; `test:db` 31 + 106 ; couverture des routes 62 opérations.
+- **Couverture réelle** : EC-CRED-01, 02, 03, 05, 06, 08, 09, 11 sur la vraie base par les routes. EC-CRED-04, 07, 10 et TR-MED-08 dans `core` avec une base en mémoire seulement. TR-MED-10, TR-DON-02, TR-DON-04 sur la vraie base ou le vrai stockage. **Aucun test avec les vrais fournisseurs ni le vrai Trigger.dev.**
+- **Décision** : signature Higgsfield = Standard Webhooks ([documentation](https://docs.higgsfield.ai/docs/how-to/webhooks)).
+- **Réserves** : valeurs provisoires sans réponse de la personne (solde bas sous 5 $, 20 Mo image / 50 Mo vidéo, abandon après 30 min) ; hôtes de fichiers Higgsfield à fixer à l'essai réel ; `unconfirmed_usd` hors budget (S31) ; demande du client gardée sans fin (S34) ; refuser un visuel en cours de ménage (S23) ; envois de `media.sweep` sans limite par fournisseur (S35/S36) ; faux fournisseurs pas refusés dans `createMediaRuntime`.
+- **Essai réel à venir** : fal `fal-ai/flux/schnell` à [0,003 $ par mégapixel](https://fal.ai/models/fal-ai/flux/schnell) ; Higgsfield `higgsfield-ai/soul/v2/standard`, prix absent de la documentation, à lire dans la console. Prérequis : `FAL_KEY`, `HF_KEY`, `HIGGSFIELD_WEBHOOK_SECRET` (à révéler en console, sinon livraisons non signées), interrupteur sur Vercel et Trigger.dev, lignes `media_models` et `model_quality_levels`.
+- **Mesures** : 24/12/2026 21:39 → 25/12/2026 01:12 (heure du poste), soit 3 h 33 ; 3 PR de code ; 0 arrêt en attente de la personne ; 1 refus du contrôleur (PR 141 : annulation acceptée sur un état inconnu du fournisseur) ; CI de PR 14 à 17 min. Pour comparaison, S16 : 11 PR de code plus 1 de journal, 14 h 48 ; ses refus et arrêts ne sont pas écrits au journal : non mesurés.
+- **CI rouges (2)** : une valeur d'exemple prise pour un secret dans #141 (corrigée, sans exception au détecteur) ; une panne du runner sur `main` (port 54324 déjà pris au démarrage de Supabase, tests non lancés, tâche relancée puis verte). Cause du port : plage de ports éphémères de Linux, probable, non prouvée.
+- **Garde-fous** : `--no-verify` refusé en vrai par `garde-commandes` ; fusion refusée quand la CI était rouge ; « Passe à : » et `verifie-fin` prouvés. Constat : `verifie-fin` juge le travail inachevé d'un autre agent dans le même dossier, donc un dossier par agent codeur. Modifier le hook demande l'accord de la personne.
+- **Autres notes** : `openapi:lint` sans `--force` peut donner un faux vert (cache turbo) ; `jobs/src/project-ref.test.ts` a dépassé 5 s sous charge, deux fois, vert seul.
 
 ### S18b · Modifier une publicité lancée — ⏳ 2026-12-24 (code prêt, preuve sur le vrai Meta en attente)
 - **PR** : #137. **Non cochée dans ROADMAP §2** : le « Fait quand » exige chaque champ prouvé sur le vrai compte de test, avec le « oui » de la personne avant toute dépense.

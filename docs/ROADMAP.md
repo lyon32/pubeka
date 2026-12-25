@@ -46,7 +46,7 @@
 | 3. Meta | S10-S12 | ✅ ✅ ✅ |
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
 | 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
-| 6. Images | S20-S23 | ✅ ⬜ ⬜ ⬜ |
+| 6. Images | S20-S23 | ✅ ⏳ ⬜ ⬜ |
 | 7. Argent | S24-S26 | ⬜ ⬜ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
 | 9. Administration, site public, lancement | S30-S36 | ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ |
@@ -241,6 +241,7 @@
 - **Livrables** : clients fal et Higgsfield + `FakeMediaProvider` (suite de contrat commune) ; routes `generations`, `cancel`, `fallback` ; réservation, consommation, libération partielle ; webhooks fal (ED25519) et Higgsfield ; copie immédiate dans le stockage privé ; tâche de reprise des générations bloquées ; ménage des fichiers après 7 jours (TR-DON-02).
 - **Fait quand** : EC-CRED-01 à 11 ; TR-MED-08, TR-MED-10 ; TR-DON-04 ; une génération réelle par fournisseur (capture).
 - **Hors périmètre** : calques et Designer (S22).
+- **État (S21, 25/12/2026)** : ⏳ code fusionné (PR #140, #141, #142), essai réel en attente : la génération réelle par fournisseur coûte de l'argent et attend le « oui » de la personne. Tout le reste du « Fait quand » est prouvé par des tests (réserves : JOURNAL S21). Ne bloque pas S22.
 
 #### S22 · Designer et calques · L · après : S21 · ❓ moteur de rendu (D-3, tranché dans la session)
 - **But** : la scène par l'IA, le texte par notre code.
