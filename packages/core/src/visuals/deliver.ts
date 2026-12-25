@@ -1,5 +1,5 @@
 // Livraison d'une scène (`media.collect`) : le code pose le produit détouré, le texte et le logo sur la scène payée, puis écrit le
-// rendu. Rien ici n'est payant. Chemins fixes (`<espace>/<génération>/<créneau>.…`) : un rejeu réécrit les mêmes octets.
+// rendu. Rien ici n'est payant. Chemins propres à l'ESSAI de collecte (`<créneau>.t<essai>.…`, numéro rendu par `record_collect_try`, unique par appel) : deux collectes simultanées n'écrivent ni ne suppriment jamais le même fichier.
 // Cas : génération « designée » (design écrit par `media.design`) ou modification de scène (`edit_of_visual_id`, la source
 // donne produit, mise en page et calques : ils restent intacts par conception).
 import type { Layer } from '@pubeka/media';
@@ -37,6 +37,8 @@ export interface DeliverInput {
   request: GenerationRequest;
   modelId: string;
   scenes: readonly SceneFile[];
+  /** Numéro d'essai de la collecte : dans le nom de chaque fichier écrit. */
+  tries: number;
 }
 
 /** `null` : ni design ni modification de scène (vidéo, ancien flux) : la scène est livrée telle quelle, spec version 0. */
@@ -46,6 +48,7 @@ export async function deliverRendered(
 ): Promise<Delivery[] | null> {
   const { job, request, modelId } = input;
   const format = request.format ?? '4:5';
+  const token = `t${String(input.tries)}`;
   const written: string[] = [];
   const out: Delivery[] = [];
   const write = async (path: string, bytes: Uint8Array) => {
@@ -66,7 +69,7 @@ export async function deliverRendered(
         if (sourceCutout !== null) {
           const bytes = await deps.storage.readVisual(sourceCutout);
           if (bytes === null) throw new Error('détourage de la source absent');
-          cutoutPath = cutoutCopyPath(job.workspaceId, job.id, scene.slot);
+          cutoutPath = cutoutCopyPath(job.workspaceId, job.id, scene.slot, token);
           await write(cutoutPath, bytes);
           own.push(cutoutPath);
         }
@@ -79,7 +82,7 @@ export async function deliverRendered(
           layers,
           brand: spec.brand,
         });
-        const renderPath = renderPathOf(job.workspaceId, job.id, scene.slot, format);
+        const renderPath = renderPathOf(job.workspaceId, job.id, scene.slot, format, 0, token);
         await write(renderPath, rendered.result.png);
         out.push({
           slot: scene.slot,
@@ -119,7 +122,7 @@ export async function deliverRendered(
       if (design.cutout_path !== null) {
         const bytes = await deps.storage.readVisual(design.cutout_path);
         if (bytes === null) throw new Error('détourage absent du stockage');
-        cutoutPath = cutoutCopyPath(job.workspaceId, job.id, scene.slot);
+        cutoutPath = cutoutCopyPath(job.workspaceId, job.id, scene.slot, token);
         await write(cutoutPath, bytes);
       }
       const layers: Layer[] = [
@@ -138,7 +141,7 @@ export async function deliverRendered(
         layers,
         brand: design.brand,
       });
-      const renderPath = renderPathOf(job.workspaceId, job.id, scene.slot, format);
+      const renderPath = renderPathOf(job.workspaceId, job.id, scene.slot, format, 0, token);
       await write(renderPath, rendered.result.png);
       out.push({
         slot: scene.slot,

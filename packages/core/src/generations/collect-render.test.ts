@@ -121,7 +121,14 @@ describe('collectResult avec rendu (S22)', () => {
     expect(again).toMatchObject({ kind: 'delivered', delivered: 1 });
     expect(twice).toEqual({ kind: 'noop' });
     expect(s.db.visuals).toHaveLength(1);
-    expect([...s.storage.files.keys()].sort()).toEqual(before);
+    // Les fichiers de l'essai tué (chemins de l'essai 1) sont partis : il reste autant de fichiers, tous ceux du visuel livré (essai 2).
+    const files = [...s.storage.files.keys()].sort();
+    expect(files).toHaveLength(before.length);
+    expect(files.some((f) => before.includes(f))).toBe(false);
+    const visual = s.db.visuals[0];
+    expect(files).toEqual(
+      [visual?.scenePath ?? '', ...Object.values(readRenderPaths(visual?.renderPaths))].sort(),
+    );
     expect((await attemptOf(s, ref)).state).toBe('done');
   });
 
@@ -165,7 +172,7 @@ describe('ménage du détourage (S22, TR-DON-02)', () => {
     seedDesign(s, created.generationId, 1, cacheA);
     await deliverAndCollect(s, ref);
     const copy = readRenderPaths(s.db.visuals[0]?.renderPaths).cutout ?? '';
-    expect(copy).toBe(`${WS}/${created.generationId}/0.cutout.png`);
+    expect(copy).toBe(`${WS}/${created.generationId}/0.cutout.t1.png`);
     expect(s.storage.files.has(copy)).toBe(true);
 
     s.clock.advance({ days: 4 });
@@ -187,6 +194,75 @@ describe('ménage du détourage (S22, TR-DON-02)', () => {
     s.clock.advance({ days: 8 });
     await purgeExpiredVisuals(s.service, s.deps);
     expect(s.storage.files.has(cache)).toBe(false);
+  });
+
+  describe('S22 deux media.collect simultanés (tâche + media.sweep) : chacun ne supprime que ses fichiers', () => {
+    async function twoCollects(fail: 'none' | 'download' | 'render') {
+      const { s, created, ref } = await deliverOne();
+      const cache = `${WS}/cutouts/${'e'.repeat(64)}.png`;
+      await s.storage.putVisual(cache, fakeCutoutPng());
+      seedDesign(s, created.generationId, 1, cache);
+      await deliver(s, ref);
+      if (fail === 'download') {
+        const real = s.deps.fetchFile;
+        let calls = 0;
+        vi.spyOn(s.deps, 'fetchFile').mockImplementation((url, policy) => {
+          calls += 1;
+          return calls === 2
+            ? Promise.resolve({ ok: false, reason: 'unreachable' })
+            : real(url, policy);
+        });
+      }
+      if (fail === 'render') {
+        const real = s.storage.putVisual.bind(s.storage);
+        let renders = 0;
+        vi.spyOn(s.storage, 'putVisual').mockImplementation((path: string, bytes: Uint8Array) => {
+          if (path.includes('4x5')) {
+            renders += 1;
+            if (renders === 2) return Promise.reject(new Error('rendu en échec'));
+          }
+          return real(path, bytes);
+        });
+      }
+      const outcomes = await Promise.all([
+        collectResult(s.service, s.deps, ref),
+        collectResult(s.service, s.deps, ref),
+      ]);
+      return { s, created, outcomes, cache };
+    }
+
+    function expectIntact(s: Awaited<ReturnType<typeof twoCollects>>['s'], cache: string) {
+      expect(s.db.visuals).toHaveLength(1);
+      const visual = s.db.visuals[0];
+      const referenced = [
+        visual?.scenePath ?? '',
+        ...Object.values(readRenderPaths(visual?.renderPaths)),
+      ];
+      for (const path of referenced) expect(s.storage.files.has(path)).toBe(true);
+      // Aucun fichier orphelin : tout ce qui est stocké est référencé (ou le cache du détourage).
+      expect([...s.storage.files.keys()].filter((p) => p !== cache).sort()).toEqual(
+        [...referenced].sort(),
+      );
+      expect(s.db.balance).toBe(1000 - 4);
+    }
+
+    it('(a) la seconde échoue au téléchargement : le visuel gagnant garde tous ses fichiers', async () => {
+      const { s, outcomes, cache } = await twoCollects('download');
+      expect(outcomes.map((o) => o.kind).sort()).toEqual(['delivered', 'retry']);
+      expectIntact(s, cache);
+    });
+
+    it('(b) la seconde échoue au rendu : le visuel gagnant garde tous ses fichiers', async () => {
+      const { s, outcomes, cache } = await twoCollects('render');
+      expect(outcomes.map((o) => o.kind).sort()).toEqual(['delivered', 'retry']);
+      expectIntact(s, cache);
+    });
+
+    it('(c) les deux réussissent : un seul visuel, aucun orphelin, crédits consommés une fois', async () => {
+      const { s, outcomes, cache } = await twoCollects('none');
+      expect(outcomes.map((o) => o.kind).sort()).toEqual(['delivered', 'noop']);
+      expectIntact(s, cache);
+    });
   });
 
   it('la clé interne cutout n’apparaît jamais dans les formats montrés au client', async () => {

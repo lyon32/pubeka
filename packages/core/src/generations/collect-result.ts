@@ -73,7 +73,7 @@ export async function collectResult(
         break;
       }
       const slot = attempt.slot + i;
-      const path = `${ref.workspaceId}/${ref.jobId}/${String(slot)}.${got.file.ext}`;
+      const path = `${ref.workspaceId}/${ref.jobId}/${String(slot)}.t${String(tries)}.${got.file.ext}`;
       try {
         await deps.storage.putVisual(path, got.file.bytes, got.file.contentType);
       } catch {
@@ -96,6 +96,7 @@ export async function collectResult(
         request,
         modelId: attempt.modelId,
         scenes: copied,
+        tries,
       });
     } catch {
       failed = true;
@@ -140,15 +141,38 @@ export async function collectResult(
     }),
     undefined,
   );
+  const own = [...copied.map((c) => c.path), ...(deliveries ?? []).flatMap((d) => d.written)];
   if (r.result.outcome === 'ignored') {
     // Copiée mais la tentative a été remplacée ou annulée : on ne garde pas de fichier sans visuel.
-    await deps.storage.removeVisuals([
-      ...copied.map((c) => c.path),
-      ...(deliveries ?? []).flatMap((d) => d.written),
-    ]);
+    await deps.storage.removeVisuals(own);
     return { kind: 'ignored' };
   }
+  if (r.result.outcome === 'noop') {
+    // Une autre collecte a déjà livré : SES fichiers sont référencés, les nôtres (chemins d'essai) ne le sont pas.
+    await deps.storage.removeVisuals(own);
+    return { kind: 'noop' };
+  }
+  // Livrée : les fichiers des essais précédents (tâche tuée) ne sont plus référencés ; suppression au mieux, un absent est un succès.
+  await deps.storage.removeVisuals(staleTryPaths(copied, deliveries, tries)).catch(() => undefined);
   return { kind: 'delivered', delivered: r.result.delivered, finalized: r.finalized };
+}
+
+/** Chemins que les essais précédents ont pu laisser (même forme que ceux de cet essai, numéro plus petit). */
+function staleTryPaths(
+  copied: readonly { path: string }[],
+  deliveries: readonly { written: string[] }[] | null,
+  tries: number,
+): string[] {
+  const mine = [...copied.map((c) => c.path), ...(deliveries ?? []).flatMap((d) => d.written)];
+  const out: string[] = [];
+  for (let earlier = 1; earlier < tries; earlier += 1)
+    for (const path of mine)
+      out.push(
+        path
+          .replace(`.t${String(tries)}.`, `.t${String(earlier)}.`)
+          .replace(`-t${String(tries)}.`, `-t${String(earlier)}.`),
+      );
+  return out;
 }
 
 /** Utile aux tâches : une tentative est-elle prête à être collectée ? */

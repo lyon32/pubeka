@@ -13,13 +13,19 @@ export function renderPathOf(
   rev = 0,
   token = '',
 ): string {
-  const suffix = rev === 0 ? '' : `.r${String(rev)}-${token}`;
+  const suffix =
+    rev === 0 && token === '' ? '' : `.r${String(rev)}${token === '' ? '' : `-${token}`}`;
   return `${workspaceId}/${jobId}/${String(slot)}.${fileName(format)}${suffix}.png`;
 }
 
 /** Copie du détourage PROPRE à un visuel (ménage à 7 jours avec lui, TR-DON-02) ; clé `cutout` de `render_paths`. */
-export function cutoutCopyPath(workspaceId: string, jobId: string, slot: number): string {
-  return `${workspaceId}/${jobId}/${String(slot)}.cutout.png`;
+export function cutoutCopyPath(
+  workspaceId: string,
+  jobId: string,
+  slot: number,
+  token = '',
+): string {
+  return `${workspaceId}/${jobId}/${String(slot)}.cutout${token === '' ? '' : `.${token}`}.png`;
 }
 
 export const CUTOUT_KEY = 'cutout';
