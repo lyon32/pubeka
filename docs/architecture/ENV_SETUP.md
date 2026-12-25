@@ -463,7 +463,9 @@ Source unique des versions du projet. Règles d'épinglage : [CONVENTIONS §1](C
 | `db` | `@supabase/supabase-js` | **2.117.2** | Accès à la base |
 | `db` | `@electric-sql/pglite` *(dev)* | **0.5.8** | Tests de sécurité de la base |
 | `media` | `@fal-ai/client` | **1.10.1** | Client fal |
-| `media` | moteur de rendu des calques | ❓ | Satori + resvg **ou** sharp (ARCHITECTURE §19, point 3) |
+| `media` | `satori` | **0.64.3** | Rendu des calques : texte en tracés (D-3, ARCHITECTURE §19 point 3) |
+| `media` | `sharp` | **0.35.5** | Rendu des calques : pose du produit, recadrage, image finale (même version que `apps/web`) |
+| `media` | `@fontsource/sora` *(dev)* | **5.3.0** | Source des `.woff` Sora embarqués (licence OFL) |
 | `media` | Higgsfield, BytePlus | — | Appels HTTP avec `fetch`, sans bibliothèque |
 | `agents` | client de la passerelle IA | — | OpenRouter (D-2) : appels HTTP avec `fetch`, sans bibliothèque ; `zod` 4.6.5 |
 | `notifications` | `resend` | **6.30.0** | Envoi des e-mails |

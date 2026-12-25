@@ -671,15 +671,19 @@ export interface PlatformConnector {
 ### 6.15 Rendu des calques — `packages/media/src/layers/render.ts`
 
 ```ts
-export async function renderVisual(args: {
-  scene: Uint8Array;                    // image de scène (+ produit détouré déjà composé)
-  layoutId: LayoutId;                   // bibliothèque fermée, ex. 'hero_bottom_band_v1'
+export function renderVisual(input: {
+  scene: Uint8Array;                    // scène livrée (4:5), SANS le produit
+  cutout: Uint8Array | null;            // produit détouré (PNG avec alpha), posé par renderVisual
+  placement: ProductPlacement | null;   // x, y, scale (part de la zone du produit), shadow
+  layoutId: LayoutId;                   // bibliothèque fermée, ex. 'hero_bottom_band' (sans suffixe de version)
   format: '4:5' | '9:16' | '1:1' | '1.91:1';
-  layers: Layer[];                      // titre, prix, numéro, logo, bouton (du VisualSpec)
-  brand: BrandKit;
-}): Promise<{ png: Uint8Array; overflow: LayerOverflow[] }>;
-// Le texte est TOUJOURS posé ici, jamais par l'IA. `overflow` signale un texte trop long pour sa zone.
-// Moteur ❓ (Satori + resvg ou sharp, ARCHITECTURE §19 point 3) : caché derrière cette signature.
+  layers: Layer[];                      // titre, prix, contact, promo, bouton, logo (du VisualSpec)
+  brand: RenderBrand;                   // couleurs du kit (#RRGGBB) et octets du logo
+}): Promise<{ png: Uint8Array; overflow: LayerOverflow[]; width: number; height: number }>;
+// Le texte est TOUJOURS posé ici, jamais par l'IA. `overflow` signale un texte trop long (`too_long`, jamais sous la
+// taille minimale de la zone) ou un caractère absent de Sora (`missing_glyph`). Le produit n'est jamais redessiné :
+// un seul redimensionnement uniforme du détourage (TR-MED-02). `layoutSpec(id, format)` donne les zones.
+// Moteur : Satori (texte en tracés) + sharp (image finale), ARCHITECTURE §19 point 3 : caché derrière cette signature.
 ```
 
 ### 6.16 Contexte des cas d'usage — `packages/core/src/context.ts`

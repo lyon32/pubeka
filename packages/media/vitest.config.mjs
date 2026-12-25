@@ -6,11 +6,12 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/pricing.ts', 'src/router.ts'],
+      include: ['src/pricing.ts', 'src/router.ts', 'src/layers/*.ts'],
       reporter: ['text', 'json-summary'],
       thresholds: {
         'src/pricing.ts': { lines: 95, branches: 90 },
         'src/router.ts': { lines: 95, branches: 90 },
+        'src/layers/**': { lines: 90, branches: 80 },
       },
     },
   },

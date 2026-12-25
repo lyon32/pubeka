@@ -196,9 +196,9 @@ VisualSpec (Designer) ──►│──► génération de la scène (modèle c
                          ▼
         rendu final 4:5 (+ 9:16, 1:1, 1.91:1 à la demande)
 ```
-- **Rendu des calques :** côté serveur, mise en page en SVG/HTML convertie en image (moteur à choisir : Satori + resvg ou sharp) avec la police Sora ; **jamais de texte dessiné par l'IA**.
+- **Rendu des calques :** côté serveur, mise en page en SVG/HTML convertie en image (**Satori + sharp**, décision D-3) avec la police Sora embarquée ; **jamais de texte dessiné par l'IA**.
 - **Changer un texte, un numéro, un logo** = nouveau rendu des calques, sans IA, instantané, 0 crédit.
-- **Autre format :** nouvelle mise en page ; si la scène manque de place → extension par IA (C4 : Luma Photon Flash Reframe chez fal, 🧪), incluse sans crédit.
+- **Autre format :** nouveau rendu, sans crédit : la scène est recadrée par le code et le produit, détouré à part, est reposé dans la zone du nouveau format. L'extension par IA (C4) n'est **pas branchée** (modèle non testé, 🧪) : à brancher seulement si la qualité d'un recadrage est jugée insuffisante, après un essai réel.
 - **Zones de texte** fixées par le code selon `layout_id` (pas par l'IA), avec zones de sécurité Stories (9:16).
 
 ### 8.3 Capacités et routage
@@ -443,7 +443,7 @@ Fonctions (Q17, Q27) :
 |---|---|---|
 | 1 | Modèles texte définitifs par agent | Banc de test (Higgsfield, fal et BytePlus pour les médias ; passerelle pour le texte) |
 | 2 | ✅ Outil de passerelle IA texte : **OpenRouter** (15/10/2026) | Décision D-2, ROADMAP §5. Reste ouverte : la **confidentialité des modèles gratuits** (§16) |
-| 3 | Moteur de rendu des calques | Essai Satori + resvg contre sharp sur 3 mises en page |
+| 3 | ✅ Moteur de rendu des calques : **Satori** (texte en tracés) **+ sharp** (image finale) (25/12/2026) | Décision D-3. Essai sur 3 mises en page : `sharp` seul remplace Sora sans erreur par une police du poste ; `resvg` donne le même rendu que `sharp`, plus lentement et avec un binaire de plus ([mesures](../suivi/S22.md)) |
 | 4 | Modèles médias visibles et crédits exacts | Tests un par un (C2, C1, C3, C4, puis vidéo) |
 | 5 | Plafond quotidien de générations | Après mesure des coûts réels |
 | 6 | Crédits Seedance si BytePlus est branché | Test vidéo BytePlus |
