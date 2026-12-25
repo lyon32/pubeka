@@ -28,6 +28,8 @@ export interface FitResult {
   tooLong: boolean;
   /** Caractères que Sora ne contient pas (Satori les afficherait en carré). */
   missing: string[];
+  /** Nombre de lignes tracées à la taille retenue. */
+  lines: number;
   /** Encombrement réellement dessiné à la taille retenue. */
   ink: { width: number; height: number };
 }
@@ -132,39 +134,75 @@ const NUMBER = /-?\d*\.?\d+(?:e-?\d+)?/g;
 export function pathBounds(
   svg: string,
 ): { minX: number; minY: number; maxX: number; maxY: number } | null {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
+  const boxes = pathBoxes(svg);
+  if (boxes.length === 0) return null;
+  return {
+    minX: Math.min(...boxes.map((box) => box.minX)),
+    minY: Math.min(...boxes.map((box) => box.minY)),
+    maxX: Math.max(...boxes.map((box) => box.maxX)),
+    maxY: Math.max(...boxes.map((box) => box.maxY)),
+  };
+}
+
+interface PathBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** Une boîte par <path> (un tracé par glyphe chez Satori). */
+function pathBoxes(svg: string): PathBox[] {
+  const boxes: PathBox[] = [];
   for (const match of svg.matchAll(PATH_TAG)) {
-    for (const command of (match[1] ?? '').split(/(?=[A-Za-z])/)) {
-      const letter = command.charAt(0).toUpperCase();
+    const box: PathBox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const command of (match[1] ?? '').split(/(?=[A-DF-Za-df-z])/)) {
+      const letter = command.charAt(0);
+      if (letter === '') continue;
+      // Seules M, L, Q, Z en absolu sont lues : une autre commande (relative, courbe, arc) fausserait la mesure en silence.
+      if (!'MLQZ'.includes(letter)) {
+        throw new Error(
+          `pathBounds : commande SVG « ${letter} » non prise en charge (Satori a changé ?)`,
+        );
+      }
       if (letter === 'Z') continue;
       const values = (command.slice(1).match(NUMBER) ?? []).map(Number);
-      const horizontal = letter === 'H';
-      const vertical = letter === 'V';
-      for (let i = 0; i < values.length; i += horizontal || vertical ? 1 : 2) {
-        const x = vertical ? undefined : values[i];
-        const y = vertical ? values[i] : horizontal ? undefined : values[i + 1];
-        if (x !== undefined) {
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-        }
-        if (y !== undefined) {
-          minY = Math.min(minY, y);
-          maxY = Math.max(maxY, y);
-        }
+      for (let i = 0; i + 1 < values.length; i += 2) {
+        const x = values[i] ?? 0;
+        const y = values[i + 1] ?? 0;
+        box.minX = Math.min(box.minX, x);
+        box.maxX = Math.max(box.maxX, x);
+        box.minY = Math.min(box.minY, y);
+        box.maxY = Math.max(box.maxY, y);
       }
     }
+    if (box.minX !== Infinity) boxes.push(box);
   }
-  return minX === Infinity ? null : { minX, minY, maxX, maxY };
+  return boxes;
+}
+
+/** Nombre de lignes tracées : les glyphes dont le centre vertical est à moins de 0,7 interligne forment une ligne. */
+export function countLines(svg: string, fontPx: number): number {
+  const centres = pathBoxes(svg)
+    .map((box) => (box.minY + box.maxY) / 2)
+    .sort((x, y) => x - y);
+  const gap = 0.7 * fontPx * LINE_HEIGHT;
+  let lines = 0;
+  let reference = -Infinity;
+  for (const centre of centres) {
+    if (centre - reference > gap) {
+      lines += 1;
+      reference = centre;
+    }
+  }
+  return lines;
 }
 
 /** Encombrement du texte à `fontPx`, tracé sur un canevas élargi pour que tout débordement soit visible. */
 async function measureInk(
   req: FitRequest,
   fontPx: number,
-): Promise<{ width: number; height: number; left: number; top: number }> {
+): Promise<{ width: number; height: number; left: number; top: number; lines: number }> {
   const marginX = Math.ceil(req.width * MARGIN_X);
   const marginY = Math.ceil(req.height * MARGIN_Y);
   const canvasW = req.width + 2 * marginX;
@@ -176,14 +214,16 @@ async function measureInk(
       children: frame(req, marginX, marginY, textNode(req, fontPx, '#000000', false)),
     },
   };
-  const bounds = pathBounds(await renderSvg(tree, canvasW, canvasH, new Set()));
-  if (!bounds) return { width: 0, height: 0, left: 0, top: 0 };
+  const svg = await renderSvg(tree, canvasW, canvasH, new Set());
+  const bounds = pathBounds(svg);
+  if (!bounds) return { width: 0, height: 0, left: 0, top: 0, lines: 0 };
   // Positions relatives au coin de la zone : négatives si le texte déborde à gauche ou en haut.
   return {
     width: bounds.maxX - bounds.minX,
     height: bounds.maxY - bounds.minY,
     left: bounds.minX - marginX,
     top: bounds.minY - marginY,
+    lines: countLines(svg, fontPx),
   };
 }
 
@@ -194,7 +234,8 @@ function fits(req: FitRequest, ink: Ink): boolean {
     ink.left >= -1 &&
     ink.top >= -1 &&
     ink.left + ink.width <= req.width + 1 &&
-    ink.top + ink.height <= req.height + 1
+    ink.top + ink.height <= req.height + 1 &&
+    ink.lines <= req.maxLines
   );
 }
 
@@ -248,6 +289,7 @@ export async function fitText(req: FitRequest): Promise<FitResult> {
     svg: rendered.svg,
     tooLong,
     missing: [...rendered.missing],
+    lines: bestInk.lines,
     ink: { width: bestInk.width, height: bestInk.height },
   };
 }

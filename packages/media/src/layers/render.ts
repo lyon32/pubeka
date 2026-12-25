@@ -184,6 +184,7 @@ export async function renderVisual(input: RenderInput): Promise<RenderResult> {
       input.cutout,
       pxBox(spec.product, width, height),
       input.placement,
+      { width, height },
     )) {
       composites.push({
         input: placed.input,

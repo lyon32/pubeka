@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { fitText, keepTogether, type FitRequest } from './text-fit';
+import { fitText, keepTogether, pathBounds, type FitRequest } from './text-fit';
 
 const base: FitRequest = {
   text: 'Tes baskets livrées en 24 h',
@@ -192,4 +192,32 @@ describe('ajustement du texte dans sa zone', () => {
       expect(Math.abs(fit.ink.height - (maxY - minY + 1))).toBeLessThanOrEqual(2);
     },
   );
+});
+
+describe('réserves du contrôleur', () => {
+  it('pathBounds lève une erreur claire pour une commande autre que M, L, Q, Z absolues', () => {
+    for (const d of ['M0 0 C1 1 2 2 3 3', 'm0 0 l1 1', 'M0 0 H5', 'M0 0 A1 1 0 0 1 2 2']) {
+      expect(() => pathBounds(`<svg><path d="${d}"/></svg>`)).toThrow(/commande/);
+    }
+    expect(pathBounds('<svg><path d="M1 2 L3 4 Q5 6 7 8 Z"/></svg>')).toEqual({
+      minX: 1,
+      minY: 2,
+      maxX: 7,
+      maxY: 8,
+    });
+  });
+
+  it('jamais plus de maxLines lignes : un texte qui tient en hauteur mais pas en lignes réduit la taille', async () => {
+    const fit = await fitText({
+      ...base,
+      text: 'Livraison rapide partout à Douala et Yaoundé',
+      width: 420,
+      height: 700,
+      minPx: 36,
+      maxPx: 76,
+      maxLines: 2,
+    });
+    expect(fit.lines).toBeLessThanOrEqual(2);
+    expect(fit.tooLong).toBe(false);
+  });
 });
