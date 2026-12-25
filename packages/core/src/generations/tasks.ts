@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { JobEnqueuer } from '../analysis/deps';
 import type { AttemptRef } from './ports';
 
+export const MEDIA_DESIGN_TASK = 'media.design';
 export const MEDIA_SUBMIT_TASK = 'media.submit';
 export const MEDIA_COLLECT_TASK = 'media.collect';
 export const MEDIA_SWEEP_TASK = 'media.sweep';
@@ -16,6 +17,10 @@ export const attemptRefSchema = z.strictObject({
   jobId: z.uuid(),
   workspaceId: z.uuid(),
 });
+
+/** `media.design` : le Designer et le détourage d'une génération, AVANT tout envoi payant. Identifiants seulement. */
+export const designRefSchema = z.strictObject({ jobId: z.uuid(), workspaceId: z.uuid() });
+export type DesignRef = z.infer<typeof designRefSchema>;
 
 /** File Trigger.dev d'un fournisseur (limite de simultanéité propre à son compte : ARCHITECTURE §8.4). */
 export function mediaQueueOf(provider: ProviderCode): string {
@@ -61,5 +66,34 @@ export async function enqueueCollect(
   } catch (error) {
     onError(error);
     return false;
+  }
+}
+
+/**
+ * Lancement d'une génération créée. Une génération « designée » (images c1/c2) part par `media.design` : aucun envoi payant ne part
+ * avant que le Designer et le détourage aient écrit le design (clé `media.design:<jobId>`, un seul lancement). Les autres (modification
+ * de scène, vidéo) envoient directement. Ne fait jamais échouer la réponse : une tâche non mise en file est reprise par `media.sweep`.
+ */
+export async function launchGeneration(
+  jobs: JobEnqueuer,
+  created: {
+    generationId: string;
+    created: boolean;
+    designed: boolean;
+    provider: ProviderCode;
+    attempts: readonly AttemptRef[];
+  },
+  workspaceId: string,
+  onError: (error: unknown) => void = () => undefined,
+): Promise<EnqueueReport> {
+  if (!created.created) return { queued: 0, failed: 0 };
+  if (!created.designed) return enqueueSubmits(jobs, created.provider, created.attempts, onError);
+  try {
+    const ref: DesignRef = { jobId: created.generationId, workspaceId };
+    await jobs.enqueue(MEDIA_DESIGN_TASK, ref, `${MEDIA_DESIGN_TASK}:${created.generationId}`);
+    return { queued: 1, failed: 0 };
+  } catch (error) {
+    onError(error);
+    return { queued: 0, failed: 1 };
   }
 }

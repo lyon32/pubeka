@@ -3,8 +3,10 @@
 import { AppError } from '@pubeka/contracts';
 import type { ServiceCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
+import { layoutSpec } from '@pubeka/media';
+import { readJobDesign, type DesignVisual } from '../visuals/job-design';
 import { loadAttempt, loadRequest } from './generation-common';
-import { parseProviderParams, isVideoCapability } from './generation-config';
+import { isDesignedCapability, isVideoCapability, parseProviderParams } from './generation-config';
 import type { GenerationRequest } from './generation-schemas';
 import type { AttemptRef, GenerationDeps } from './ports';
 import { ProviderConfigError, providerUnavailableReason, type SubmitOutcome } from '@pubeka/media';
@@ -18,10 +20,22 @@ export type SubmitAttemptOutcome =
   /** EC-CRED-10 : fournisseur en panne ou modèle retiré avant l'envoi ; `fallback` : la bascule est proposée. */
   | { kind: 'unavailable'; fallback: boolean };
 
-/** Texte envoyé au fournisseur : provisoire jusqu'au Designer (S22), construit seulement avec les réponses de l'utilisateur. */
+/** Texte de secours sans design (modèles qui ne passent pas par le Designer) : les réponses de l'utilisateur. */
 export function buildPrompt(request: GenerationRequest): string {
   const lines = (request.answers ?? []).map((a) => a.answer.trim()).filter((a) => a !== '');
   return lines.join('. ').slice(0, 2000);
+}
+
+/**
+ * Texte de la scène décidé par le Designer, plus la zone que la mise en page garde vide (le code l'ajoute lui-même : l'IA ne
+ * décrit jamais les zones). La scène ne contient jamais de texte ni le produit : le code les pose.
+ */
+export function buildScenePrompt(visual: DesignVisual, request: GenerationRequest): string {
+  const zone = layoutSpec(visual.layout_id, request.format ?? '4:5').emptyZoneLabel;
+  return `${visual.scene.scene_prompt.trim()}. Leave empty space at ${zone}, for text.`.slice(
+    0,
+    2000,
+  );
 }
 
 export async function submitAttempt(
@@ -34,6 +48,15 @@ export async function submitAttempt(
   const job = await deps.db.getJob(ref.jobId, ref.workspaceId);
   if (job === null) throw new AppError('not_found');
   const model = await deps.db.getModel(attempt.modelId, job.level);
+
+  // S22 : une génération « designée » n'envoie rien tant que le Designer et le détourage n'ont pas écrit le design.
+  // L'envoi est sauté (jamais pris) ; `media.design` ré-enfile les envois une fois le design écrit.
+  const request = await loadRequest(deps.db, ref);
+  const designed = isDesignedCapability(job.capability) && request?.edit_of_visual_id === undefined;
+  const design = designed
+    ? readJobDesign(await deps.db.getDesign(ref.jobId, ref.workspaceId))
+    : null;
+  if (designed && design === null) return { kind: 'skipped' };
 
   // EC-CRED-10 : avant l'envoi, un modèle retiré ou un fournisseur en panne n'envoie rien.
   const states = toProviderStates(
@@ -70,23 +93,41 @@ export async function submitAttempt(
 
   const client = deps.clients[model.providerCode];
   const params = parseProviderParams(model.level.providerParams);
-  const request = await loadRequest(deps.db, ref);
   if (client === undefined || params === null || request === null) return reject();
 
+  // TR-MED-02 : avec un design, la photo du produit n'est JAMAIS envoyée au modèle de scène (il la redessinerait) : le code pose
+  // le détourage lui-même. Modification de scène (c3) : la référence est la SCÈNE SEULE de l'ancien visuel, sans produit ni texte.
   const refPaths = [
     ...(request.reference_paths ?? []),
-    ...(request.product_image_path === undefined ? [] : [request.product_image_path]),
+    ...(design !== null || request.product_image_path === undefined
+      ? []
+      : [request.product_image_path]),
   ];
   let refUrls: string[];
+  let sceneReference: string | null = null;
   try {
     refUrls = await Promise.all(refPaths.map((p) => deps.storage.signReference(p, 3600)));
+    if (request.edit_of_visual_id !== undefined) {
+      const source = await deps.db.getVisual(request.edit_of_visual_id, ref.workspaceId);
+      const scenePath = source?.scenePath ?? null;
+      if (source === null || scenePath === null || source.filesDeleted) return await reject();
+      sceneReference = await deps.storage.signVisual(scenePath, 3600);
+    }
   } catch {
     return reject();
   }
-  const input: Record<string, unknown> = {
-    ...params.body,
-    [params.promptField]: buildPrompt(request),
-  };
+  const visual = design?.visuals[attempt.slot] ?? design?.visuals[0];
+  const prompt =
+    visual !== undefined
+      ? buildScenePrompt(visual, request)
+      : (request.instruction ?? buildPrompt(request)).slice(0, 2000);
+  const input: Record<string, unknown> = { ...params.body, [params.promptField]: prompt };
+  if (params.negativePromptField !== undefined && visual !== undefined) {
+    input[params.negativePromptField] = visual.scene.negative_prompt;
+  }
+  if (sceneReference !== null && params.referenceField !== undefined) {
+    refUrls = [sceneReference, ...refUrls];
+  }
   if (params.referenceField !== undefined && refUrls.length > 0)
     input[params.referenceField] = refUrls;
   if (params.imageCountField !== undefined) input[params.imageCountField] = attempt.expectedCount;

@@ -149,7 +149,7 @@ export async function cutoutPhoto(
   if (!got.ok) return fail('provider_failed');
   // Un détourage valide : une image lisible avec un canal alpha réellement transparent à quelque endroit.
   const info = await inspectImage(got.file.bytes);
-  if (info === null || !info.hasAlpha) return fail('invalid_result');
+  if (!info?.hasAlpha) return fail('invalid_result');
   if ((await transparentShare(got.file.bytes)) < CUTOUT_MIN_TRANSPARENT) {
     return fail('invalid_result');
   }

@@ -5,7 +5,7 @@ import { providerUnavailableReason, type ProviderCode, type ProviderState } from
 import type { MemberCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
 import { assertRole, assertWritable } from '../workspaces/guards';
-import { isVideoCapability, parseProviderParams } from './generation-config';
+import { isDesignedCapability, isVideoCapability, parseProviderParams } from './generation-config';
 import { creditsFor, planAttempts } from './generation-common';
 import { generationRequestSchema, type GenerationRequest } from './generation-schemas';
 import type { AttemptRef, GenerationDeps, ModelForGeneration } from './ports';
@@ -14,6 +14,8 @@ export interface CreatedGeneration {
   generationId: string;
   /** `false` : la même `Idempotency-Key` a déjà créé cette génération (rien n'est réservé une seconde fois). */
   created: boolean;
+  /** Images c1/c2 : le Designer et le détourage passent AVANT tout envoi (`media.design`). */
+  designed: boolean;
   /** Fournisseur des tentatives (choisit la file de lancement). */
   provider: ProviderCode;
   /** Tentatives à envoyer (`media.submit`, une par identifiant). Vide quand `created` est faux. */
@@ -130,13 +132,21 @@ export async function createGeneration(
   if (result.outcome === 'unavailable' || result.jobId === null) throw unavailable('not_active');
 
   const jobId = result.jobId;
+  const designed = isDesignedCapability(request.capability);
   if (result.outcome === 'existing')
-    return { generationId: jobId, created: false, provider: model.providerCode, attempts: [] };
+    return {
+      generationId: jobId,
+      created: false,
+      designed,
+      provider: model.providerCode,
+      attempts: [],
+    };
 
   const attempts = await deps.db.attemptsOfJob(jobId, workspaceId);
   return {
     generationId: jobId,
     created: true,
+    designed,
     provider: model.providerCode,
     attempts: attempts.map((a) => ({ attemptId: a.id, jobId, workspaceId })),
   };

@@ -16,6 +16,8 @@ export const designVisualSchema = z.object({
   }),
   layers: z.array(z.object({ role: z.enum(TEXT_ROLES), text: z.string() })),
   self_check: z.record(z.string(), z.boolean()),
+  /** Signalements de ce visuel : `OMITTED_<RÔLE>` quand un texte du client n'a pas été placé par le Designer. */
+  flags: z.array(z.string()).default([]),
 });
 export type DesignVisual = z.infer<typeof designVisualSchema>;
 
