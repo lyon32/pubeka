@@ -257,3 +257,43 @@ export async function seedVisuals(
     .toMatch(/completed|partial/);
   return ids;
 }
+
+/**
+ * Hauteur dans la page de chaque commande visible et active (`main`), par nom : deux relevés comparés disent si une commande a bougé
+ * sous le doigt pendant qu'une réponse du serveur arrivait. Les commandes masquées ou désactivées ne peuvent pas perdre d'appui.
+ */
+export async function controlTops(page: Page): Promise<Record<string, number>> {
+  return page.evaluate(() => {
+    const tops: Record<string, number> = {};
+    for (const el of document.querySelectorAll<HTMLElement>(
+      'main button, main a[href], main label, main summary',
+    )) {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || el.matches(':disabled')) continue;
+      // La barre du bas est fixée à l'écran : elle ne suit pas la page.
+      if (el.closest('aside') !== null) continue;
+      // Même nom dans plusieurs cases (« Choisir ») : la place de la case les distingue.
+      const item = el.closest('li');
+      const rank =
+        item === null
+          ? ''
+          : `[${String([...(item.parentElement?.children ?? [])].indexOf(item) + 1)}] `;
+      const name = rank + (el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 60);
+      tops[name] ??= Math.round(box.top + window.scrollY);
+    }
+    return tops;
+  });
+}
+
+/** Commandes présentes dans les deux relevés et qui ont bougé de plus d'un pixel. */
+export function movedControls(
+  before: Record<string, number>,
+  after: Record<string, number>,
+): string[] {
+  return Object.entries(before).flatMap(([name, top]) => {
+    const now = after[name];
+    return now === undefined || Math.abs(now - top) <= 1
+      ? []
+      : [`${name} : ${String(top)} → ${String(now)}`];
+  });
+}

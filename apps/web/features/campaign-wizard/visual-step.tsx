@@ -111,21 +111,18 @@ function Thumb({
 
 /** Le visuel déjà choisi, relu du serveur : prêt, ou disparu, ou à corriger. */
 function CurrentChoice({
-  workspaceId,
-  visualId,
+  query,
   canWrite,
   busy,
   onContinue,
 }: {
-  workspaceId: string;
-  visualId: string;
+  query: ReturnType<typeof useVisual>;
   canWrite: boolean;
   busy: boolean;
   onContinue: () => void;
 }): ReactNode {
   const t = useTranslations('campaign.wizard.visual.current');
   const f = useFormatter();
-  const query = useVisual(workspaceId, visualId);
   if (query.isPending) {
     return (
       <p role="status" className="text-muted">
@@ -261,6 +258,7 @@ export function VisualStep(props: VisualStepProps): ReactNode {
   const campaign = useCampaign(workspaceId, campaignId);
   const readiness = useReadiness(workspaceId, campaignId);
   const choose = useChooseCampaignVisual(workspaceId, campaignId);
+  const current = useVisual(workspaceId, campaign.data?.visual_id ?? null);
 
   const toHub = (): void => {
     choose.reset();
@@ -386,6 +384,14 @@ export function VisualStep(props: VisualStepProps): ReactNode {
   }
 
   if (mode === 'creer') {
+    // La photo de la campagne change le formulaire : on l'attend pour que rien ne bouge sous le doigt.
+    if (readiness.isPending) {
+      return (
+        <p role="status" className="text-muted">
+          {t('loading')}
+        </p>
+      );
+    }
     return (
       <div className="flex flex-col gap-5">
         {back(t('to_choices'), toHub)}
@@ -404,6 +410,8 @@ export function VisualStep(props: VisualStepProps): ReactNode {
     );
   }
 
+  // Les autres choix et « Retour » attendent le visuel déjà choisi : affichés trop tôt, ils descendraient sous le doigt.
+  const currentLoading = currentId !== null && current.isPending;
   const photoMissing = readiness.data !== undefined && photoUrl === null;
 
   return (
@@ -423,19 +431,14 @@ export function VisualStep(props: VisualStepProps): ReactNode {
       {panel}
 
       {currentId === null ? null : (
-        <CurrentChoice
-          workspaceId={workspaceId}
-          visualId={currentId}
-          canWrite={canWrite}
-          busy={busy}
-          onContinue={props.onNext}
-        />
+        <CurrentChoice query={current} canWrite={canWrite} busy={busy} onContinue={props.onNext} />
       )}
 
       <section
         aria-labelledby="visual-options"
         className={cn(
-          'flex flex-col gap-4',
+          'flex-col gap-4',
+          currentLoading ? 'hidden' : 'flex',
           currentId === null ? null : 'border-line border-t pt-6',
         )}
       >
@@ -490,7 +493,7 @@ export function VisualStep(props: VisualStepProps): ReactNode {
         </ul>
       </section>
 
-      <div className="flex">{back(t('back'), props.onBack)}</div>
+      <div className={currentLoading ? 'hidden' : 'flex'}>{back(t('back'), props.onBack)}</div>
     </section>
   );
 }

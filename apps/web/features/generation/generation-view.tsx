@@ -54,6 +54,31 @@ function waitingLabel(
   return ahead === 0 ? t('slot_waiting_first') : t('slot_waiting_pos', { position: ahead + 1 });
 }
 
+/**
+ * Texte qui change tout seul pendant l'attente : la place du plus long est gardée (`hold`), sinon les boutons des visuels déjà prêts
+ * bougeraient sous le doigt et l'appui serait perdu. `hold` est un contenu CSS invisible : ni lu à voix haute, ni sélectionnable.
+ */
+function SteadyText({ hold, children }: { hold: string; children: ReactNode }): ReactNode {
+  return (
+    <span
+      data-hold={hold}
+      className="grid items-center before:invisible before:content-[attr(data-hold)] before:[grid-area:1/1]"
+    >
+      <span className="[grid-area:1/1]">{children}</span>
+    </span>
+  );
+}
+
+/** Place des boutons d'un visuel pas encore prêt : son arrivée ne fait pas descendre la rangée suivante. */
+function ActionsPlace({ rows }: { rows: 1 | 2 }): ReactNode {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-2">
+      <div className="min-h-11" />
+      {rows === 2 ? <div className="min-h-11" /> : null}
+    </div>
+  );
+}
+
 function SlotTile({
   generation,
   index,
@@ -123,6 +148,10 @@ function SlotTile({
         )}
       </div>
       <p className="text-sm font-semibold">{t('slot', { n })}</p>
+      {(slot.state !== 'ready' || visual === undefined) &&
+      (!isFinal(generation.status) || readyCount(generation.slots) > 0) ? (
+        <ActionsPlace rows={embedded === undefined ? 2 : 1} />
+      ) : null}
       {slot.state === 'ready' && visual !== undefined && embedded !== undefined ? (
         <Button
           type="button"
@@ -215,7 +244,8 @@ function SceneCompare({
   const fresh = generation.visuals?.find((v) => v.status === 'ready');
   const oldUrl = old.data === undefined ? null : imageUrl(old.data);
   const newUrl = imageUrl(fresh);
-  if (fresh === undefined || oldUrl === null || newUrl === null) return null;
+  // Tant que l'ancien visuel se charge, la comparaison garde sa place : les liens du dessous ne descendent pas sous le doigt.
+  if (fresh === undefined || newUrl === null || (oldUrl === null && !old.isPending)) return null;
   async function pick(which: 'new' | 'old'): Promise<void> {
     if (fresh === undefined) return;
     const [keep, drop] = which === 'new' ? [fresh.id, oldId] : [oldId, fresh.id];
@@ -234,20 +264,24 @@ function SceneCompare({
       </h2>
       <p className="text-meta text-muted">{t('scene_before_after_hint')}</p>
       <div className="grid max-w-[560px] grid-cols-2 gap-3">
-        {[
-          [t('scene_old'), oldUrl],
-          [t('scene_new'), newUrl],
-        ].map(([label, url]) => (
+        {(
+          [
+            [t('scene_old'), oldUrl],
+            [t('scene_new'), newUrl],
+          ] as const
+        ).map(([label, url]) => (
           <figure key={label} className="flex flex-col gap-1.5">
             <div className="bg-panel border-line aspect-[4/5] overflow-hidden rounded-lg border">
-              {/* eslint-disable-next-line @next/next/no-img-element -- adresse signée temporaire */}
-              <img
-                src={url}
-                alt={label}
-                width={400}
-                height={500}
-                className="size-full object-cover"
-              />
+              {url === null ? null : (
+                // eslint-disable-next-line @next/next/no-img-element -- adresse signée temporaire
+                <img
+                  src={url}
+                  alt={label}
+                  width={400}
+                  height={500}
+                  className="size-full object-cover"
+                />
+              )}
             </div>
             <figcaption className="text-meta text-center font-semibold">{label}</figcaption>
           </figure>
@@ -257,7 +291,7 @@ function SceneCompare({
         <Button
           type="button"
           className="sm:flex-1"
-          disabled={choose.isPending}
+          disabled={oldUrl === null || choose.isPending}
           onClick={() => {
             void pick('new');
           }}
@@ -268,7 +302,7 @@ function SceneCompare({
           type="button"
           variant="quiet"
           className="sm:flex-1"
-          disabled={choose.isPending}
+          disabled={oldUrl === null || choose.isPending}
           onClick={() => {
             void pick('old');
           }}
@@ -363,26 +397,58 @@ export function GenerationView({
     return null;
   })();
 
+  // Le plus long des résumés affichés alors que des boutons sont déjà là (au moins un visuel prêt).
+  const longest = t('partial', {
+    ready: Math.max(2, g.count - 1),
+    count: g.count,
+    missing: 2,
+    refunded: 88,
+  });
+
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">{t('title')}</h1>
         <p className="text-muted tabular-nums">
-          {done ? t('progress', { ready, count: g.count }) : t('leave')}
+          <SteadyText hold={t('leave')}>
+            {done ? t('progress', { ready, count: g.count }) : t('leave')}
+          </SteadyText>
         </p>
       </header>
 
       {/* Annonces sobres : un seul message poli, jamais une annonce par visuel. */}
       <div aria-live="polite" role="status" className="flex flex-col gap-2">
-        {summary !== null ? (
-          <p className="border-line bg-panel rounded-lg border p-4 font-semibold">{summary}</p>
-        ) : typeof g.queue_position === 'number' ? (
-          <p className="border-line bg-panel rounded-lg border p-4 font-semibold tabular-nums">
-            {waitingLabel(t, g.queue_position)}
-            {typeof g.eta_seconds === 'number' ? ` · ${t('eta', { seconds: g.eta_seconds })}` : ''}
-          </p>
-        ) : null}
+        <p className="border-line bg-panel rounded-lg border p-4 font-semibold tabular-nums">
+          <SteadyText hold={longest}>
+            {summary ??
+              (g.status === 'queued' ? waitingLabel(t, g.queue_position) : t('slot_running')) +
+                (typeof g.eta_seconds === 'number'
+                  ? ` · ${t('eta', { seconds: g.eta_seconds })}`
+                  : '')}
+          </SteadyText>
+        </p>
       </div>
+
+      {/* « Annuler » reste au-dessus de l'offre de secours : elle arrive après 60 s et le ferait descendre sous le doigt. */}
+      {!done && canWrite && g.status === 'queued' ? (
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="quiet"
+            disabled={cancel.isPending}
+            onClick={() => {
+              cancel.mutate();
+            }}
+          >
+            {cancel.isPending ? t('canceling') : t('cancel')}
+          </Button>
+          {cancel.isError ? (
+            <p role="alert" className="text-meta text-error font-semibold">
+              {cancelStarted ? t('cancel_started') : t('cancel_error')}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {!done && offer !== null && offer !== undefined && !waiting && canWrite ? (
         <section
@@ -432,26 +498,6 @@ export function GenerationView({
           />
         ))}
       </ul>
-
-      {!done && canWrite && g.status === 'queued' ? (
-        <div className="flex flex-col gap-2">
-          <Button
-            type="button"
-            variant="quiet"
-            disabled={cancel.isPending}
-            onClick={() => {
-              cancel.mutate();
-            }}
-          >
-            {cancel.isPending ? t('canceling') : t('cancel')}
-          </Button>
-          {cancel.isError ? (
-            <p role="alert" className="text-meta text-error font-semibold">
-              {cancelStarted ? t('cancel_started') : t('cancel_error')}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
 
       {done && compareWith !== undefined && canWrite ? (
         <SceneCompare workspaceId={workspaceId} oldId={compareWith} generation={g} />
