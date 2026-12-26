@@ -797,6 +797,12 @@ export class MemoryGenerationDb implements GenerationDb {
       createdAt: '2026-12-25T10:00:00.000Z',
     });
   }
+  /** Visuels montrés par une publicité publiée (`ads.visual_id`) : un test y ajoute un identifiant. */
+  readonly publishedVisualIds = new Set<string>();
+  visualInPublishedAd(id: string, ws: string): Promise<boolean> {
+    const v = this.visuals.find((x) => x.id === id && x.ws === ws);
+    return Promise.resolve(v !== undefined && this.publishedVisualIds.has(id));
+  }
   /** Même garde que 0027 : version attendue, espace, fichiers présents. Un seul appel à la fois (JavaScript est séquentiel ici). */
   updateVisualRender(
     id: string,

@@ -1,6 +1,7 @@
 import { AppError } from '@pubeka/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OTHER_WS } from '../generations/memory-generation.test-helper';
+import { createVisualFormat } from './formats';
 import { editVisual, visualEditRequestSchema } from './edit-visual';
 import { getVisualView } from './visual-library';
 import { deliveredVisual } from './visual-flow.test-helper';
@@ -180,6 +181,35 @@ describe('S23 détail d’un visuel', () => {
     row.leaseUntil = '2026-12-26T00:00:00.000Z';
     const again = editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), 'k2');
     expect(await code(again)).toBe('gone');
+  });
+
+  it('TR-VIS-CAMP visuel d’une publicité PUBLIÉE : modifier les textes répond 409 visual_published, rien n’est écrit ; un autre format reste permis', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    s.db.publishedVisualIds.add(visual.id);
+    const before = JSON.stringify(s.db.visuals[0]);
+    const refused = await code(editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY));
+    expect(refused).toBe('conflict');
+    expect(JSON.stringify(s.db.visuals[0])).toBe(before);
+    const error = await editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ opts: { meta: { reason: 'visual_published' } } });
+    expect(await createVisualFormat(ctx, design.deps, visual.id, '9:16')).toBeDefined();
+  });
+
+  it('TR-VIS-CAMP la publication arrive PENDANT le rendu : contrôle au moment de l’écriture, rien n’est écrit, les nouveaux fichiers sont retirés', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    const put = design.deps.storage.putVisual.bind(design.deps.storage);
+    vi.spyOn(design.deps.storage, 'putVisual').mockImplementation(async (...args) => {
+      s.db.publishedVisualIds.add(visual.id);
+      await put(...args);
+    });
+    const before = JSON.stringify(s.db.visuals[0]);
+    const error = await editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: 'conflict', opts: { meta: { reason: 'visual_published' } } });
+    expect(JSON.stringify(s.db.visuals[0])).toBe(before);
   });
 
   it('S23 fichiers réservés par le ménage : gone (410)', async () => {

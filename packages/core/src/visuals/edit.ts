@@ -161,6 +161,20 @@ async function renderFormats(
   return { paths, written, overflow, flags, layers: kept };
 }
 
+/**
+ * Les textes d'un visuel montré par une publicité PUBLIÉE ne changent plus : Pubeka montrerait une image qui n'est pas celle en ligne
+ * chez Meta. Un autre format reste permis (nouveau fichier, rien ne remplace l'image publiée).
+ */
+async function assertNotPublished(
+  ctx: MemberCtx,
+  deps: Pick<GenerationDeps, 'db'>,
+  visualId: string,
+): Promise<void> {
+  if (await deps.db.visualInPublishedAd(visualId, ctx.workspace.id)) {
+    throw new AppError('conflict', { meta: { reason: 'visual_published' } });
+  }
+}
+
 export async function applyLayerEdit(
   ctx: MemberCtx,
   deps: Pick<GenerationDeps, 'db' | 'storage'>,
@@ -171,6 +185,7 @@ export async function applyLayerEdit(
   const parsed = patchListSchema.safeParse(rawPatch);
   if (!parsed.success) throw new AppError('validation_failed');
   const current = await loadEditable(ctx, deps, visualId);
+  await assertNotPublished(ctx, deps, visualId);
   const { layers, touched } = await patched(ctx, deps, current.layers, parsed.data);
 
   const rev = current.spec.rev + 1;
@@ -204,6 +219,13 @@ export async function applyLayerEdit(
     flags: [...current.spec.flags.filter((f) => f !== 'LOGO_UNREADABLE'), ...rendered.flags],
     overflow: rendered.overflow,
   };
+  // Contrôle AU MOMENT de l'écriture : une publication arrivée pendant le rendu refuse aussi, et les nouveaux fichiers repartent.
+  try {
+    await assertNotPublished(ctx, deps, visualId);
+  } catch (error) {
+    await deps.storage.removeVisuals(rendered.written);
+    throw error;
+  }
   const written = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
     spec,
     layers: layersToJson(rendered.layers),

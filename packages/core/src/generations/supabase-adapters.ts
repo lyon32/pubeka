@@ -328,6 +328,18 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       };
     },
 
+    async visualInPublishedAd(visualId, workspaceId): Promise<boolean> {
+      const rows = unwrap(
+        await svc
+          .from('ads')
+          .select('id')
+          .eq('workspace_id', workspaceId)
+          .eq('visual_id', visualId)
+          .limit(1),
+      );
+      return rows.length > 0;
+    },
+
     designContext: (workspaceId, pageId, campaignId) =>
       loadDesignContext(svc, workspaceId, pageId, campaignId),
 

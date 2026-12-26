@@ -1238,7 +1238,7 @@ paths:
       tags: [ Médias ]
       operationId: editVisual
       summary: Modifier un visuel (texte, couleur, logo = instantané et gratuit ; scène = IA et crédits)
-      description: "Trois formes. (1) {layers} : modifications structurées, 200 type layers, 0 crédit, sans IA ; un texte qui déborde ou un caractère absent de la police donne saved false, rien n'est enregistré. (2) {instruction} : l'assistant classe la demande, sans dépenser un crédit : 200 type layers (appliquée), type question, ou type scene (la demande touche la scène : l'écran montre alors les modèles et leur coût). (3) {instruction, scene:{model_id, level}} : 202 Generation (crédits réservés), sans reclasser ; Idempotency-Key obligatoire (le même corps rend la même génération ; 409 idempotency_key_reused si le corps change). 400 validation_failed ; 402 insufficient_credits (meta.credits_missing) ; 403 role_insufficient ou workspace_read_only ; 404 not_found (autre espace) ; 409 conflict (meta.reason legacy_visual : visuel d'avant les calques ; stale_version : modifié entre-temps ; not_image) ; 410 gone ; 503 provider_unavailable."
+      description: "Trois formes. (1) {layers} : modifications structurées, 200 type layers, 0 crédit, sans IA ; un texte qui déborde ou un caractère absent de la police donne saved false, rien n'est enregistré. (2) {instruction} : l'assistant classe la demande, sans dépenser un crédit : 200 type layers (appliquée), type question, ou type scene (la demande touche la scène : l'écran montre alors les modèles et leur coût). (3) {instruction, scene:{model_id, level}} : 202 Generation (crédits réservés), sans reclasser ; Idempotency-Key obligatoire (le même corps rend la même génération ; 409 idempotency_key_reused si le corps change). 400 validation_failed ; 402 insufficient_credits (meta.credits_missing) ; 403 role_insufficient ou workspace_read_only ; 404 not_found (autre espace) ; 409 conflict (meta.reason legacy_visual : visuel d'avant les calques ; stale_version : modifié entre-temps ; not_image ; visual_published : une publicité publiée montre ce visuel, les textes ne changent plus et rien n'est écrit, y compris si la publication arrive pendant le rendu ; un autre format reste permis) ; 410 gone ; 503 provider_unavailable."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/VisualEditRequest' } } }
@@ -2640,7 +2640,7 @@ components:
         campaign_id: { type: string, format: uuid }
         product_image_path: { type: string, maxLength: 300 }
         reference_paths: { type: array, maxItems: 10, items: { type: string, maxLength: 300 } }
-        similar_to_visual_id: { type: string, format: uuid }
+        similar_to_visual_id: { type: string, format: uuid, description: "Seulement pour c1_text_to_image et c2_reference_to_image ; une autre capacité répond 400 validation_failed (meta.reason similar_unsupported), rien n'est réservé." }
         answers: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/Answer' } }
         copy:
           type: object
