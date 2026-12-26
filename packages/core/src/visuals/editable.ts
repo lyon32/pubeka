@@ -6,6 +6,7 @@ import type { MemberCtx } from '../context';
 import type { GenerationDeps, VisualRecord } from '../generations/ports';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { publicFormats } from './visual-paths';
+import { isExpired } from './visual-view';
 import { readLayers, readRenderPaths, readVisualSpec, type VisualSpecV1 } from './visual-spec';
 
 export interface EditableVisual {
@@ -44,8 +45,17 @@ export async function loadEditable(
   if (visual === null) throw new AppError('not_found');
   if (visual.kind !== 'image') throw new AppError('conflict', { meta: { reason: 'not_image' } });
   // Fichiers effacés (ménage à 7 jours) ou échus : plus rien à modifier.
-  const expired = visual.filesExpireAt !== null && new Date(visual.filesExpireAt) <= ctx.now();
-  if (visual.filesDeleted || visual.filesPurgeClaimed || expired || visual.scenePath === null) {
+  const gone = isExpired(
+    {
+      filesDeleted: visual.filesDeleted,
+      purgeClaimed: visual.filesPurgeClaimed,
+      usedInCampaign: visual.usedInCampaign,
+      filesExpireAt: visual.filesExpireAt,
+      scenePath: visual.scenePath,
+    },
+    ctx.now(),
+  );
+  if (gone || visual.scenePath === null) {
     throw new AppError('gone');
   }
   const spec = readVisualSpec(visual.spec);

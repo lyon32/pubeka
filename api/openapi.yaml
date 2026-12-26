@@ -2696,7 +2696,7 @@ components:
         formats: { type: object, additionalProperties: { type: string, format: uri }, description: "URL signées valables 15 minutes, par format" }
         chosen: { type: boolean }
         used_in_campaign: { type: boolean }
-        files_expire_at: { type: [ string, 'null' ], format: date-time }
+        files_expire_at: { type: [ string, 'null' ], format: date-time, description: "Date de suppression des fichiers ; null pour un visuel utilisé par une campagne (le ménage ne le prend jamais, il n'est jamais échu)." }
         created_at: { type: string, format: date-time }
         concept: { type: string }
         model_id: { type: [ string, 'null' ] }

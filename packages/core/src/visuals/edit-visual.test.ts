@@ -165,6 +165,23 @@ describe('S23 détail d’un visuel', () => {
     expect(await code(getVisualView(other, design.deps, visual.id))).toBe('not_found');
   });
 
+  it('TR-VIS-CAMP visuel utilisé à échéance passée : modifiable (le ménage ne le prend jamais) ; réservé : gone', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    const row = s.db.visuals[0];
+    if (row === undefined) throw new Error('visuel absent');
+    row.usedInCampaign = true;
+    row.filesExpireAt = '2020-01-01T00:00:00.000Z';
+    const out = await editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY);
+    expect(out.status).toBe(200);
+    expect(await getVisualView(ctx, design.deps, visual.id)).toMatchObject({
+      status: 'ready',
+      files_expire_at: null,
+    });
+    row.leaseUntil = '2026-12-26T00:00:00.000Z';
+    const again = editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), 'k2');
+    expect(await code(again)).toBe('gone');
+  });
+
   it('S23 fichiers réservés par le ménage : gone (410)', async () => {
     const { s, visual, design, ctx } = await deliveredVisual();
     const row = s.db.visuals[0];

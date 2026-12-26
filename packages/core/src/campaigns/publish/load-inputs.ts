@@ -5,6 +5,7 @@ import { AppError } from '@pubeka/contracts';
 import type { DbClient } from '@pubeka/db';
 import { effectiveStatus, type ConnectionStatus } from '../../meta/view';
 import { readRenderPaths, readVisualSpec } from '../../visuals/visual-spec';
+import { visualFilesEnd } from '../../visuals/visual-view';
 import type { CampaignRow } from '../campaign-view';
 
 export interface PageInfo {
@@ -222,7 +223,9 @@ async function loadChosenVisual(
 ): Promise<VisualInfo | null> {
   const found = await reader
     .from('visuals')
-    .select('id, spec, render_paths, files_expire_at, files_deleted_at')
+    .select(
+      'id, spec, render_paths, files_expire_at, files_deleted_at, files_purge_claimed_at, used_in_campaign',
+    )
     .eq('workspace_id', workspaceId)
     .eq('id', visualId)
     .maybeSingle();
@@ -231,14 +234,19 @@ async function loadChosenVisual(
   if (row === null) return null;
   const path = readRenderPaths(row.render_paths)['4:5'];
   const spec = readVisualSpec(row.spec);
-  // Fichiers supprimés = échu depuis la suppression.
-  const end = row.files_deleted_at ?? row.files_expire_at;
+  // La règle du ménage, la même que partout : un visuel utilisé n'est jamais échu ; supprimé ou réservé, toujours.
+  const end = visualFilesEnd({
+    filesDeleted: row.files_deleted_at !== null,
+    purgeClaimed: row.files_purge_claimed_at !== null,
+    usedInCampaign: row.used_in_campaign === true,
+    filesExpireAt: row.files_expire_at,
+  });
   return {
     sourceId: null,
     visualId: row.id,
     bucket: 'visuals',
     filePath: path ?? '',
-    expiresAt: end === null ? null : new Date(end),
+    expiresAt: end,
     defect:
       path === undefined
         ? 'render_missing'
