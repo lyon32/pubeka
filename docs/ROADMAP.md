@@ -46,7 +46,7 @@
 | 3. Meta | S10-S12 | ✅ ✅ ✅ |
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
 | 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
-| 6. Images | S20-S23 | ✅ ⏳ ⏳ ⬜ |
+| 6. Images | S20-S23 | ✅ ⏳ ⏳ ✅ |
 | 7. Argent | S24-S26 | ⬜ ⬜ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
 | 9. Administration, site public, lancement | S30-S36 | ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ |
@@ -257,6 +257,7 @@
 - **Livrables** : écran « Créer un visuel » (usage, modèle recommandé, 2 niveaux, coût affiché avant) ; attente (visuels un par un, position, bascule après 60 s) ; atelier `/visuels` ; étape Visuel de l'assistant de campagne ; « 3 autres » et « similaire ».
 - **Fait quand** : parcours P3 au vert ; captures de chaque état (attente, partiel, refusé, expiré).
 - **Hors périmètre** : —
+- **État (S23, 26/12/2026)** : ✅ PR #155 à #159 et #161 fusionnées ; parcours P3 vert, trois navigateurs verts (« Contrôles planifiés » 51960149065 sur `89555b7`), captures relues. Aucun vrai fournisseur appelé : essais réels à la fin. Détail : JOURNAL S23.
 
 ### Phase 7 — Argent
 
