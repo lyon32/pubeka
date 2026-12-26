@@ -34,7 +34,13 @@ const MAX_DEPTH = 8;
 export function redact(value: unknown, depth = 0): unknown {
   if (depth > MAX_DEPTH) return '[trop profond]';
   if (Array.isArray(value)) return value.map((v: unknown) => redact(v, depth + 1));
-  if (value instanceof Error) return { name: value.name, message: value.message };
+  if (value instanceof Error) {
+    // La cause (erreur enveloppée) et le statut HTTP restent lisibles : sans eux, la panne d'origine est perdue du journal.
+    const status =
+      'status' in value && typeof value.status === 'number' ? { status: value.status } : {};
+    const cause = value.cause === undefined ? {} : { cause: redact(value.cause, depth + 1) };
+    return { name: value.name, message: value.message, ...status, ...cause };
+  }
   if (value instanceof Date) return value.toISOString();
   if (value !== null && typeof value === 'object') return redactFields(value, depth);
   return value;
