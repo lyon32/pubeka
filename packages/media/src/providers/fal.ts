@@ -1,6 +1,6 @@
 // Client fal (file d'attente). Documentation :
 // envoi   https://fal.ai/docs/api-reference/inference-api/queue/submit
-// file    https://fal.ai/docs/documentation/model-apis/inference/queue
+// file    https://fal.ai/docs/documentation/model-apis/inference/queue (`queue_position` : requêtes devant la nôtre, 0 = la prochaine)
 // annul.  https://fal.ai/docs/api-reference/inference-api/queue/cancel
 // fiabilité https://fal.ai/docs/documentation/model-apis/inference/reliability
 // Aucune clé d'idempotence n'existe chez fal : un envoi ambigu n'est jamais relancé.
@@ -32,6 +32,8 @@ export interface FalClientDeps {
 }
 
 const submitBody = z.object({ request_id: z.string().min(1) });
+/** Lue à part : une position illisible ne rend jamais ambigu un envoi payant accepté. */
+const submitPosition = z.object({ queue_position: z.number().int().nonnegative() });
 const statusBody = z.object({
   status: z.enum(['IN_QUEUE', 'IN_PROGRESS', 'COMPLETED']),
   queue_position: z.number().int().nonnegative().optional(),
@@ -71,10 +73,15 @@ export function createFalClient(deps: FalClientDeps): MediaProviderClient {
           body: JSON.stringify(args.input),
         },
       );
-      return classifySubmit(res, (json) => {
+      const outcome = classifySubmit(res, (json) => {
         const parsed = submitBody.safeParse(json);
         return parsed.success ? parsed.data.request_id : null;
       });
+      if (outcome.kind !== 'accepted' || res.kind !== 'response') return outcome;
+      const position = submitPosition.safeParse(res.json);
+      return position.success
+        ? { ...outcome, queuePosition: position.data.queue_position }
+        : outcome;
     },
 
     async getStatus(ref: RequestRef): Promise<StatusOutcome> {

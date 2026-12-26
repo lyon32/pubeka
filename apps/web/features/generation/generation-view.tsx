@@ -68,6 +68,14 @@ function SlotTile({
   const url = imageUrl(visual);
   const eta = generation.eta_seconds;
   const n = String(slot.slot + 1);
+  // TR-PRF-07 : `queue_position` = places devant la nôtre (0 = la prochaine) ; inconnue chez certains fournisseurs : rien d'inventé.
+  const ahead = generation.queue_position;
+  const waitingLabel =
+    typeof ahead !== 'number'
+      ? t('slot_waiting')
+      : ahead === 0
+        ? t('slot_waiting_first')
+        : t('slot_waiting_pos', { position: ahead + 1 });
   return (
     <li className="flex flex-col gap-2">
       <div className="bg-panel border-line relative aspect-[4/5] w-full overflow-hidden rounded-lg border">
@@ -96,7 +104,7 @@ function SlotTile({
             ) : null}
             <p className="text-meta text-muted">
               {slot.state === 'waiting'
-                ? t('slot_waiting')
+                ? waitingLabel
                 : slot.state === 'running'
                   ? t('slot_running')
                   : slot.state === 'failed'

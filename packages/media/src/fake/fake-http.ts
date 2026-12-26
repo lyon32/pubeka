@@ -52,6 +52,8 @@ export function fakeFalFetch(fake: FakeMediaProvider): typeof fetch {
       return renderSubmit(outcome, (request_id) => ({
         request_id,
         gateway_request_id: request_id,
+        // Comme fal : la place devant la nôtre, 0 = la prochaine.
+        queue_position: fake.request(request_id)?.position ?? 0,
       }));
     }
 

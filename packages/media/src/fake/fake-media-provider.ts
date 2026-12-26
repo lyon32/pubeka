@@ -82,7 +82,14 @@ export interface FakeMediaProviderOptions {
  * Développement seulement : ce qu'une requête devient et quand (`afterS` : secondes depuis l'envoi, horloge injectée), ou `never`
  * (reste en file). `undefined` : le comportement habituel.
  */
-export type FakePlan = { afterS: number; outcome: 'succeeded' | 'failed' | 'nsfw' } | 'never';
+export type FakePlan =
+  | {
+      afterS: number;
+      outcome: 'succeeded' | 'failed' | 'nsfw';
+      /** fal : la position part de `from` et baisse d'une place toutes les `stepS` secondes ; à 0, le travail est en cours. */
+      queue?: { from: number; stepS: number };
+    }
+  | 'never';
 
 export interface SignedWebhook {
   headers: Headers;
@@ -291,6 +298,8 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
     this.requests.push(r);
     const plan = this.planFor?.(r.endpoint, r.slot);
     if (plan !== undefined) this.plans.set(r.requestId, plan);
+    if (plan !== undefined && plan !== 'never' && plan.queue !== undefined)
+      r.position = plan.queue.from;
     this.scheduleDelivery(r, plan);
     return r;
   }
@@ -336,13 +345,15 @@ export class FakeMediaProvider implements MediaProviderClient, MediaProviderCont
   private advance(r: FakeRequest): void {
     const plan = this.plans.get(r.requestId);
     if (plan !== undefined) {
-      if (
-        plan !== 'never' &&
-        (r.state === 'queued' || r.state === 'running') &&
-        this.now().getTime() - r.submittedAt.getTime() >= plan.afterS * 1000
-      ) {
+      if (plan === 'never' || (r.state !== 'queued' && r.state !== 'running')) return;
+      const elapsedMs = this.now().getTime() - r.submittedAt.getTime();
+      if (elapsedMs >= plan.afterS * 1000) {
         r.state = plan.outcome;
         if (plan.outcome === 'succeeded') r.files = this.filesOf(r);
+      } else if (plan.queue !== undefined && r.state === 'queued') {
+        const ahead = plan.queue.from - Math.floor(elapsedMs / (plan.queue.stepS * 1000));
+        if (ahead <= 0) r.state = 'running';
+        else r.position = ahead;
       }
       return;
     }

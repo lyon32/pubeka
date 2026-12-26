@@ -12,6 +12,7 @@ import {
 import { creditsFor } from './generation-common';
 import { offerReason } from './fallback-offer';
 import type { GenerationDeps } from './ports';
+import { refreshQueue } from './refresh-queue';
 
 export interface GenerationView {
   id: string;
@@ -35,8 +36,12 @@ export async function getGeneration(
   jobId: string,
 ): Promise<GenerationView> {
   const workspaceId = ctx.workspace.id;
-  const job = await deps.db.getJob(jobId, workspaceId);
-  if (job === null) throw new AppError('not_found');
+  const first = await deps.db.getJob(jobId, workspaceId);
+  if (first === null) throw new AppError('not_found');
+  // TR-PRF-07 : l'espace est vérifié ci-dessus ; la position se relit ensuite chez le fournisseur (lecture, jamais bloquante).
+  const job = (await refreshQueue(ctx.now(), deps, first))
+    ? ((await deps.db.getJob(jobId, workspaceId)) ?? first)
+    : first;
 
   const rule = await deps.db.routingRule(job.capability);
   const states = toProviderStates(

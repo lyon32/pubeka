@@ -17,6 +17,7 @@
 --   C  tout est refusé (contenu refusé par le fournisseur)
 --   D  un visuel sur trois est refusé
 --   E  reste en file : sert à la bascule (attente 10 s, secours A) et à l'annulation
+--   F  la position dans la file décroît (3, 2, 1), puis en cours, puis livré en quelques secondes (TR-PRF-07)
 --   Détourage : se termine seul
 -- =====================================================================
 insert into public.media_models
@@ -37,6 +38,9 @@ values
   ('higgsfield:essai-e', 'higgsfield', 'fake/essai-reste-en-file', '{c1_text_to_image,c2_reference_to_image,c3_edit}',
    'Modèle d''essai E', '{"fr":{"for":"Essai : reste en file, propose le secours","pros":["Bascule et annulation"],"cons":["Modèle fictif"]},"en":{"for":"Test: stays queued, offers the fallback","pros":["Fallback and cancel"],"cons":["Fictional model"]}}',
    4, '{1:1,4:5,9:16}', 'active', '{}', 50),
+  ('fal:essai-f', 'fal', 'fake/essai-position-file', '{c1_text_to_image,c2_reference_to_image,c3_edit}',
+   'Modèle d''essai F', '{"fr":{"for":"Essai : la position dans la file baisse puis tout réussit","pros":["Position dans la file"],"cons":["Modèle fictif"]},"en":{"for":"Test: the queue position goes down, then everything succeeds","pros":["Queue position"],"cons":["Fictional model"]}}',
+   4, '{1:1,4:5,9:16}', 'active', '{}', 60),
   ('fal:essai-detourage', 'fal', 'fake/essai-detourage', '{cutout}',
    'Modèle d''essai de détourage', '{}',
    0, '{}', 'active', '{}', 900)
@@ -54,7 +58,7 @@ select m.id, l.level::public.quality_level,
        'image', l.cost_usd, 0.3, 1, l.credits, l.est_seconds
   from public.media_models m
  cross join (values ('standard', 0.01, 2, 8), ('high', 0.02, 4, 15)) as l(level, cost_usd, credits, est_seconds)
- where m.id in ('fal:essai-a', 'fal:essai-b', 'fal:essai-c', 'fal:essai-d', 'higgsfield:essai-e')
+ where m.id in ('fal:essai-a', 'fal:essai-b', 'fal:essai-c', 'fal:essai-d', 'higgsfield:essai-e', 'fal:essai-f')
 on conflict (model_id, level) do update set
   provider_params = excluded.provider_params, unit = excluded.unit, cost_usd = excluded.cost_usd,
   min_margin = excluded.min_margin, min_credits = excluded.min_credits, credits = excluded.credits,

@@ -96,6 +96,37 @@ describe('Attente des visuels', () => {
     expect(screen.getByText('En file')).toBeTruthy();
   });
 
+  it('TR-PRF-07 la position dans la file s’affiche avec le temps estimé (3 devant = 4e place), en français', async () => {
+    stub(gen({ status: 'queued', queue_position: 3, eta_seconds: 40 }));
+    show();
+    expect((await screen.findAllByText('En file · position 4')).length).toBe(3);
+    expect(screen.getAllByText('~40 s').length).toBe(3);
+  });
+
+  it('TR-PRF-07 la position dans la file s’affiche aussi en anglais', async () => {
+    stub(gen({ status: 'queued', queue_position: 3, eta_seconds: 40 }));
+    show(true, undefined, 'en');
+    expect((await screen.findAllByText('In queue · position 4')).length).toBe(3);
+  });
+
+  it('TR-PRF-07 personne devant : « première place », jamais « position 0 » ni « position 1 »', async () => {
+    stub(gen({ status: 'queued', queue_position: 0, eta_seconds: 40 }));
+    show();
+    expect((await screen.findAllByText('En file · première place')).length).toBe(3);
+    expect(screen.queryByText(/position/)).toBeNull();
+    cleanup();
+    show(true, undefined, 'en');
+    expect((await screen.findAllByText('In queue · next up')).length).toBe(3);
+  });
+
+  it('TR-PRF-07 position inconnue (Higgsfield) : « En file » et le temps, rien d’inventé', async () => {
+    stub(gen({ status: 'queued', queue_position: null, eta_seconds: 40 }));
+    show();
+    expect((await screen.findAllByText('En file')).length).toBe(3);
+    expect(screen.getAllByText('~40 s').length).toBe(3);
+    expect(screen.queryByText(/position/)).toBeNull();
+  });
+
   it('crédits rendus : le partiel annonce le chiffre du serveur', async () => {
     stub(
       gen({

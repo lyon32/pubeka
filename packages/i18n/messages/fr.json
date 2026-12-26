@@ -1767,6 +1767,7 @@
       "slot": "Visuel {n}",
       "slot_waiting": "En file",
       "slot_waiting_pos": "En file · position {position}",
+      "slot_waiting_first": "En file · première place",
       "slot_running": "En cours de création",
       "eta": "~{seconds} s",
       "slot_failed": "Ce visuel n’a pas pu être créé.",

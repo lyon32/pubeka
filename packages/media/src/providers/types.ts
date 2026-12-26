@@ -24,7 +24,8 @@ export type AmbiguousReason = 'timeout' | 'network' | 'server_error' | 'unreadab
  * renvoie automatiquement (CLAUDE.md §3, EC-META-05, TR-MED-10).
  */
 export type SubmitOutcome =
-  | { kind: 'accepted'; requestId: string }
+  /** `queuePosition` : places devant nous à l'envoi (0 = prochaine), si le fournisseur la donne et qu'elle est lisible. */
+  | { kind: 'accepted'; requestId: string; queuePosition?: number }
   | { kind: 'rejected'; httpStatus: number }
   | { kind: 'ambiguous'; reason: AmbiguousReason };
 
