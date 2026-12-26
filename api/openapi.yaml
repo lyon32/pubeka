@@ -2692,7 +2692,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [ image, video ] }
-        status: { type: string, enum: [ ready, expired ], description: "expired : fichiers supprimés, réservés par le ménage ou échus ; plus aucune adresse." }
+        status: { type: string, enum: [ ready, expired ], description: "expired : fichiers supprimés, réservés par le ménage ou échus (jamais un visuel utilisé, sauf supprimé ou réservé) ; plus aucune adresse." }
         formats: { type: object, additionalProperties: { type: string, format: uri }, description: "URL signées valables 15 minutes, par format" }
         chosen: { type: boolean }
         used_in_campaign: { type: boolean }
