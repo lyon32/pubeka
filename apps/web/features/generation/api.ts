@@ -251,10 +251,12 @@ export function useVisuals(
 
 export const visualKey = (ws: string, id: string) => ['visual', ws, id] as const;
 
-export function useVisual(workspaceId: string, visualId: string) {
+/** `null` : aucun visuel à lire, rien n'est demandé au serveur. */
+export function useVisual(workspaceId: string, visualId: string | null) {
   return useQuery({
-    queryKey: visualKey(workspaceId, visualId),
-    queryFn: () => apiFetch(`${base(workspaceId)}/visuals/${visualId}`, VisualSchema),
+    enabled: visualId !== null,
+    queryKey: visualKey(workspaceId, visualId ?? ''),
+    queryFn: () => apiFetch(`${base(workspaceId)}/visuals/${visualId ?? ''}`, VisualSchema),
     refetchInterval: URL_REFRESH_MS,
     retry: false,
   });
