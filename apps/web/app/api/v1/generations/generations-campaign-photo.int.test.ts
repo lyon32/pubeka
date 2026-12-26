@@ -1,7 +1,12 @@
 // S23 : « Créer avec l'IA » dans l'assistant reprend la photo de l'étape Sources de la campagne (vraie base, vrai stockage privé,
 // faux fournisseurs). Le client n'envoie aucun chemin ; le serveur le prend, et ne le renvoie jamais.
 import { randomUUID } from 'node:crypto';
-import { fakeOpaquePng, parseStoredRequest } from '@pubeka/core';
+import {
+  fakeMediaProviders,
+  fakeOpaquePng,
+  parseStoredRequest,
+  resetFakeMediaProviders,
+} from '@pubeka/core';
 import { seedWorkspace, type SeededWorkspace } from '@pubeka/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -11,6 +16,7 @@ import {
   seedReadyAnalysis,
 } from '../campaigns/int-support';
 import {
+  attemptsOf,
   balance,
   body,
   create,
@@ -78,6 +84,12 @@ const withCampaign = (id: string, over: Record<string, unknown> = {}) =>
   body({ capability: C2, campaign_id: id, count: 1, ...over });
 
 beforeAll(async () => {
+  // Le détourage de la photo se termine seul (2 s), comme en développement. La livraison des visuels est sans effet ici.
+  resetFakeMediaProviders();
+  fakeMediaProviders({
+    autoComplete: true,
+    deliverFetch: () => Promise.resolve(new Response(null, { status: 200 })),
+  });
   await seedModels();
   const caps = await svc
     .from('media_models')
@@ -97,6 +109,7 @@ beforeAll(async () => {
   photoPath = made.path;
 });
 afterAll(async () => {
+  resetFakeMediaProviders();
   await dropModels();
 });
 
@@ -109,6 +122,8 @@ describe('POST /generations : la photo de la campagne (S23)', () => {
     const view = await json(first);
     expect(await storedPath(String(view.id))).toBe(photoPath);
     expect(JSON.stringify(view)).not.toContain(photoPath);
+    // Première photo de l'espace, donc aucun détourage en cache dans le vrai stockage : l'envoi doit partir quand même.
+    expect((await attemptsOf(s, String(view.id))).map((a) => a.state)).toEqual(['sent']);
     const spent = before - (await balance(s.workspace.id));
     expect(spent).toBeGreaterThan(0);
 
