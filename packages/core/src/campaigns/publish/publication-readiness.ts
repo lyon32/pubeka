@@ -37,10 +37,9 @@ const VISUAL_URL_TTL_S = 900;
 /** Adresse signée de la photo de la campagne ; `null` si elle n'est plus disponible. */
 async function campaignPhotoUrl(ctx: MemberCtx, campaignId: string): Promise<string | null> {
   const photo = await loadCampaignPhoto(ctx.db, ctx.workspace.id, campaignId, ctx.now());
-  if (photo === null || photo.path === null) return null;
-  const signed = await ctx.svc.storage
-    .from('sources')
-    .createSignedUrl(photo.path, VISUAL_URL_TTL_S);
+  const path = photo?.path ?? null;
+  if (path === null) return null;
+  const signed = await ctx.svc.storage.from('sources').createSignedUrl(path, VISUAL_URL_TTL_S);
   return signed.error === null ? signed.data.signedUrl : null;
 }
 
