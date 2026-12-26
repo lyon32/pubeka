@@ -172,6 +172,12 @@ export interface GenerationDb {
     pageId: string | null,
     campaignId: string | null,
   ): Promise<DesignContext>;
+  /** Photo source de la campagne (celle de l'aperçu et de la publication). `null` : campagne absente de CET espace. */
+  campaignPhoto(
+    workspaceId: string,
+    campaignId: string,
+    now: Date,
+  ): Promise<{ path: string | null } | null>;
   /** Génération déjà créée avec cette `Idempotency-Key` dans CET espace (un rejeu), `null` sinon. */
   jobIdByKey(workspaceId: string, idempotencyKey: string): Promise<string | null>;
   /** Génération d'un espace, `null` si elle n'existe pas dans CET espace. */
@@ -253,6 +259,7 @@ export function bindDbCalls(
   | 'getVisual'
   | 'visualInPublishedAd'
   | 'designContext'
+  | 'campaignPhoto'
 > {
   return {
     createGeneration: (...a) => dbCalls.createGeneration(svc, ...a),

@@ -96,6 +96,57 @@ export function AddFile({
   );
 }
 
+/** La photo de la campagne (étape Sources), déjà connue : montrée comme photo choisie, avec « Remplacer ». */
+export function CampaignPhoto({
+  url,
+  disabled,
+  onReplace,
+}: {
+  url: string;
+  disabled?: boolean;
+  onReplace: (file: File) => void;
+}): ReactNode {
+  const t = useTranslations('generation.create');
+  return (
+    <div className="border-line bg-bg flex gap-3 rounded-lg border p-3">
+      <div className="bg-panel border-line aspect-[4/5] w-16 shrink-0 self-start overflow-hidden rounded-md border sm:w-20">
+        {/* Adresse signée du serveur : jamais optimisable par next/image. */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- adresse signée du stockage */}
+        <img src={url} alt={t('photo_campaign_alt')} className="size-full object-cover" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p className="text-sm font-semibold">{t('photo_campaign')}</p>
+        <p className="text-meta text-muted" role="status">
+          {t('photo_campaign_hint')}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <label
+            className={cn(
+              'border-field-line text-ink hover:bg-panel inline-flex min-h-11 items-center rounded-md border px-3 text-sm font-semibold',
+              pickClass,
+              disabled === true ? 'pointer-events-none opacity-50' : null,
+            )}
+          >
+            <input
+              type="file"
+              accept={ACCEPTED_TYPES.join(',')}
+              disabled={disabled}
+              aria-label={t('file_replace_label', { name: t('photo_campaign') })}
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file !== undefined) onReplace(file);
+              }}
+            />
+            {t('file_replace')}
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Une image choisie : aperçu 4:5 non déformé, nom, état, et les trois gestes (remplacer, réessayer, retirer). */
 export function FileCard({
   item,

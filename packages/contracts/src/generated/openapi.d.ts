@@ -2863,8 +2863,12 @@ export interface components {
             duration_s?: 5 | 10 | 15 | 30;
             /** Format: uuid */
             page_id?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Avec c2_reference_to_image et sans product_image_path, le serveur prend la photo de l'étape Sources de cette campagne (celle de l'aperçu et de la publication) : campagne d'un autre espace 404 not_found, photo absente ou expirée 400 validation_failed (meta.reason product_photo_missing), avant toute réservation. Le chemin n'est jamais renvoyé.
+             */
             campaign_id?: string;
+            /** @description Photo du produit envoyée par le client ; elle l'emporte sur celle de la campagne. */
             product_image_path?: string;
             reference_paths?: string[];
             /**

@@ -17,7 +17,14 @@ import {
   type GenerationBody,
   type MediaModel,
 } from './api';
-import { AddFile, FileCard, isAcceptedType, type FileProblem, type PickedFile } from './file-drop';
+import {
+  AddFile,
+  CampaignPhoto,
+  FileCard,
+  isAcceptedType,
+  type FileProblem,
+  type PickedFile,
+} from './file-drop';
 import {
   cheaperAffordable,
   creditsAfter,
@@ -36,6 +43,8 @@ export interface CreateVisualPanelProps {
   /** Espace en lecture seule ou rôle lecteur : le panneau explique et ne propose aucune action qui échoue. */
   canWrite: boolean;
   campaignId?: string;
+  /** Aperçu (adresse signée) de la photo de l'étape Sources de la campagne : montrée comme photo choisie, avec « Remplacer ». */
+  campaignPhotoUrl?: string;
   /** Textes préremplis (proposition choisie, réponses du client) : modifiables, jamais inventés ici. */
   initialCopy?: Partial<Record<TextRole, string>>;
   /** « Similaire » / « 3 autres » : le serveur reprend direction, textes et photo du visuel source. */
@@ -245,7 +254,11 @@ type ErrKey = 'err_busy' | 'err_photo_gone' | 'err_unavailable' | 'err_limit' | 
 function errorKey(error: unknown): ErrKey {
   if (error instanceof ApiError) {
     if (error.status === 429) return 'err_busy';
-    if (error.code === 'product_photo_gone' || error.problem?.meta?.reason === 'product_photo_gone')
+    if (
+      error.code === 'product_photo_gone' ||
+      error.problem?.meta?.reason === 'product_photo_gone' ||
+      error.problem?.meta?.reason === 'product_photo_missing'
+    )
       return 'err_photo_gone';
     if (error.status === 503 || error.code === 'provider_unavailable') return 'err_unavailable';
     if (error.code === 'daily_limit_reached') return 'err_limit';
@@ -257,6 +270,7 @@ export function CreateVisualPanel({
   workspaceId,
   canWrite,
   campaignId,
+  campaignPhotoUrl,
   initialCopy,
   similarToVisualId,
   embedded = false,
@@ -303,7 +317,12 @@ export function CreateVisualPanel({
       : null;
   const levelInfo = model?.levels.find((l) => l.level === level);
   const maxRefs = model?.max_references ?? 0;
-  const needsPhoto = usage === 'product' && (similarToVisualId === undefined || photoGone);
+  // La photo de la campagne est reprise par le serveur : rien à redemander tant que le client n'en choisit pas une autre.
+  const campaignPhoto = photoGone ? undefined : campaignPhotoUrl;
+  const needsPhoto =
+    usage === 'product' &&
+    campaignPhoto === undefined &&
+    (similarToVisualId === undefined || photoGone);
   const showPhoto = usage === 'product' && (similarToVisualId === undefined || photoGone);
   const shown = showAll ? list : list.slice(0, 3);
   const sendingNow = create.isPending || create.isSuccess;
@@ -628,7 +647,14 @@ export function CreateVisualPanel({
               <legend className="mb-3 p-0">
                 <StepTitle n={4}>{t('photo_legend')}</StepTitle>
               </legend>
-              {product === null ? (
+              {product === null && campaignPhoto !== undefined ? (
+                <CampaignPhoto
+                  url={campaignPhoto}
+                  onReplace={(file) => {
+                    pick(file, 'source');
+                  }}
+                />
+              ) : product === null ? (
                 <AddFile
                   title={t('photo_add')}
                   hint={t('photo_hint')}

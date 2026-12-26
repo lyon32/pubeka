@@ -775,6 +775,14 @@ export class MemoryGenerationDb implements GenerationDb {
   designContext() {
     return Promise.resolve(this.context);
   }
+  /** Photos sources des campagnes (fausse base) : `path` nul = campagne sans photo utilisable. */
+  campaignPhotos = new Map<string, { ws: string; path: string | null; expiresAt: Date | null }>();
+  campaignPhoto(ws: string, campaignId: string, now: Date) {
+    const c = this.campaignPhotos.get(campaignId);
+    if (c?.ws !== ws) return Promise.resolve(null);
+    const expired = c.expiresAt !== null && c.expiresAt.getTime() <= now.getTime();
+    return Promise.resolve({ path: expired ? null : c.path });
+  }
   getVisual(id: string, ws: string): Promise<VisualRecord | null> {
     const v = this.visuals.find((x) => x.id === id && x.ws === ws);
     if (v === undefined) return Promise.resolve(null);

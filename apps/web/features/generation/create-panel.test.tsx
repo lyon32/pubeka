@@ -288,6 +288,84 @@ describe('Créer un visuel', () => {
       expect(await screen.findByText('Ajouter la photo de ton produit')).toBeTruthy();
     });
 
+    describe('photo de la campagne (étape Sources)', () => {
+      const PHOTO_URL = 'https://storage.test/signed/photo.jpg';
+      function showWithPhoto(locale?: 'en') {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        renderIntl(
+          <QueryClientProvider client={client}>
+            <CreateVisualPanel
+              workspaceId={WS}
+              canWrite
+              embedded
+              campaignId="c1"
+              campaignPhotoUrl={PHOTO_URL}
+              onDone={vi.fn()}
+            />
+          </QueryClientProvider>,
+          locale,
+        );
+      }
+
+      it('TR-VIS-PHOTO : la photo de la campagne est montrée comme choisie, Générer est actif, rien n’est redemandé', async () => {
+        const bodies: Record<string, unknown>[] = [];
+        stubUpload((url, init) => {
+          if (url.includes('/generations') && init?.method === 'POST') {
+            bodies.push(
+              JSON.parse(typeof init.body === 'string' ? init.body : '{}') as Record<
+                string,
+                unknown
+              >,
+            );
+            return new Response(
+              JSON.stringify({ id: 'g1', status: 'queued', credits_reserved: 12, count: 3 }),
+              { status: 202 },
+            );
+          }
+          return undefined;
+        });
+        showWithPhoto();
+        expect(await screen.findByText('La photo de ta campagne')).toBeTruthy();
+        expect(screen.getByRole('img', { name: 'Photo de ta campagne' }).getAttribute('src')).toBe(
+          PHOTO_URL,
+        );
+        expect(screen.queryByText('Ajoute la photo de ton produit pour continuer.')).toBeNull();
+        expect(screen.queryByText('Ajouter la photo de ton produit')).toBeNull();
+        const button = await screen.findByRole('button', { name: 'Générer 3 visuels' });
+        await waitFor(() => {
+          expect(button.hasAttribute('disabled')).toBe(false);
+        });
+        fireEvent.click(button);
+        await waitFor(() => {
+          expect(bodies).toHaveLength(1);
+        });
+        // Le navigateur n'envoie aucun chemin : le serveur reprend la photo de la campagne.
+        expect(bodies[0]).not.toHaveProperty('product_image_path');
+        expect(bodies[0]).toMatchObject({ campaign_id: 'c1', capability: 'c2_reference_to_image' });
+      });
+
+      it('« Remplacer » met la photo choisie à la place de celle de la campagne', async () => {
+        stubUpload(() => undefined);
+        showWithPhoto();
+        await screen.findByText('La photo de ta campagne');
+        const input = document.querySelector('input[type="file"]');
+        if (!(input instanceof HTMLInputElement)) throw new TypeError('champ fichier attendu');
+        fireEvent.change(input, {
+          target: { files: [new File([new Uint8Array(10)], 'autre.jpg', { type: 'image/jpeg' })] },
+        });
+        expect(await screen.findByText('autre.jpg')).toBeTruthy();
+        expect(screen.queryByText('La photo de ta campagne')).toBeNull();
+      });
+
+      it('en anglais', async () => {
+        stubUpload(() => undefined);
+        showWithPhoto('en');
+        expect(await screen.findByText('Your campaign photo')).toBeTruthy();
+        expect(screen.getByText('Taken from the Sources step')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Generate 3 visuals' })).toBeTruthy();
+      });
+    });
+
     it('dans l’assistant : ni fil d’Ariane, ni lien vers « Modifier un visuel »', async () => {
       stubUpload(() => undefined);
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

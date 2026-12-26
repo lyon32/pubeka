@@ -210,9 +210,40 @@ async function loadVisual(
 ): Promise<VisualInfo | null> {
   // Un visuel IA choisi est l'image publiée, ou rien : jamais un repli silencieux sur la photo.
   if (chosen.visualId !== null) return loadChosenVisual(reader, workspaceId, chosen.visualId);
-  const chosenId = chosen.sourceId;
-  const photos = await loadPhotos(reader, workspaceId, sourceIds);
+  return pickPhoto(await loadPhotos(reader, workspaceId, sourceIds), chosen.sourceId);
+}
+
+/** La photo choisie après le lancement (S18b), sinon la première : LA règle de l'aperçu, de la publication et de la génération. */
+function pickPhoto(photos: VisualInfo[], chosenId: string | null): VisualInfo | null {
   return photos.find((photo) => photo.sourceId === chosenId) ?? photos[0] ?? null;
+}
+
+/**
+ * Photo source d'une campagne (même sélection que la publication), pour la génération « à partir de ta photo ». `null` : campagne
+ * absente de CET espace. `path: null` : aucune photo présente et non échue. Le chemin reste côté serveur.
+ */
+export async function loadCampaignPhoto(
+  reader: DbClient,
+  workspaceId: string,
+  campaignId: string,
+  now: Date,
+): Promise<{ path: string | null } | null> {
+  const found = await reader
+    .from('campaigns')
+    .select('analysis_id, visual_source_id')
+    .eq('workspace_id', workspaceId)
+    .eq('id', campaignId)
+    .maybeSingle();
+  if (found.error !== null) throw db(found.error);
+  if (found.data === null) return null;
+  const { sourceIds } = await loadBusiness(reader, workspaceId, found.data.analysis_id);
+  const photo = pickPhoto(
+    await loadPhotos(reader, workspaceId, sourceIds),
+    found.data.visual_source_id,
+  );
+  const end = photo?.expiresAt ?? null;
+  const expired = end !== null && end.getTime() <= now.getTime();
+  return { path: photo === null || expired ? null : photo.filePath };
 }
 
 /** Le visuel IA choisi : son rendu 4:5 (texte compris) du compartiment `visuals`, jamais la scène sans texte. */

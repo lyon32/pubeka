@@ -342,6 +342,9 @@ export function VisualStep(props: VisualStepProps): ReactNode {
     </Button>
   );
 
+  const photo = readiness.data?.visual;
+  const photoUrl = currentId === null && photo?.status === 'ready' ? photo.url : null;
+
   if (mode === 'atelier' && generation === null) {
     return (
       <div className="flex flex-col gap-5">
@@ -390,6 +393,7 @@ export function VisualStep(props: VisualStepProps): ReactNode {
           workspaceId={workspaceId}
           canWrite={canWrite}
           campaignId={campaignId}
+          {...(photoUrl === null ? {} : { campaignPhotoUrl: photoUrl })}
           initialCopy={initialCopyOf(campaign.data.copy.headline, props.analysis)}
           embedded
           onDone={(id) => {
@@ -400,8 +404,6 @@ export function VisualStep(props: VisualStepProps): ReactNode {
     );
   }
 
-  const photo = readiness.data?.visual;
-  const photoUrl = currentId === null && photo?.status === 'ready' ? photo.url : null;
   const photoMissing = currentId === null && readiness.data !== undefined && photoUrl === null;
 
   return (

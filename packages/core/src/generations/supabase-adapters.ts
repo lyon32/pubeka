@@ -3,6 +3,7 @@ import { AppError } from '@pubeka/contracts';
 import type { ServiceClient } from '@pubeka/db';
 import { creditBalances, unwrap } from '@pubeka/db';
 import { isProviderCode } from '@pubeka/media';
+import { loadCampaignPhoto } from '../campaigns/publish/load-inputs';
 import {
   bindDbCalls,
   type DesignContext,
@@ -339,6 +340,9 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       );
       return rows.length > 0;
     },
+
+    campaignPhoto: (workspaceId, campaignId, now) =>
+      loadCampaignPhoto(svc, workspaceId, campaignId, now),
 
     designContext: (workspaceId, pageId, campaignId) =>
       loadDesignContext(svc, workspaceId, pageId, campaignId),
