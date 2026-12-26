@@ -36,6 +36,7 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }): Reac
   return (
     <Link
       href={item.href}
+      prefetch={item.soon === true ? false : null}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'relative flex min-h-11 items-center gap-3 rounded-md border px-3 text-[15px] font-semibold transition-colors motion-reduce:transition-none',
@@ -92,6 +93,7 @@ function SideNav({ pathname, onOpenAccount }: { pathname: string; onOpenAccount:
             <p className="mt-1 text-[13px] opacity-80">{t('upgrade.body')}</p>
             <Link
               href="/abonnement"
+              prefetch={false}
               className="bg-accent text-on-accent mt-3 inline-flex min-h-11 items-center rounded-md px-4 text-sm font-bold"
             >
               {t('upgrade.cta')}
@@ -155,6 +157,7 @@ function MobileTabs({
           <Link
             key={item.href}
             href={item.href}
+            prefetch={item.soon === true ? false : null}
             aria-current={active ? 'page' : undefined}
             className={cn(tab, active ? 'text-ink' : 'text-muted')}
           >
