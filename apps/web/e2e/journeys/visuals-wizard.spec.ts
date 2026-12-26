@@ -7,6 +7,7 @@ import {
   grantCredits,
   patchMe,
   reachVisualStep,
+  samplePhotoPng,
   serviceRest,
   workspaceIdOf,
 } from './support';
@@ -27,10 +28,15 @@ const VARIANTS: { theme: Theme; locale: Locale }[] = [
 ];
 
 /** Assistant jusqu'à l'étape Visuel (parcours français partagé), puis la langue de la variante : l'écran se relit du serveur. */
-async function toVisualStep(page: Page, theme: Theme, locale: Locale): Promise<Run> {
+async function toVisualStep(
+  page: Page,
+  theme: Theme,
+  locale: Locale,
+  photo?: Buffer,
+): Promise<Run> {
   await liftProviderBudgets();
   const errors = watchConsole(page);
-  const user = await reachVisualStep(page, theme);
+  const user = await reachVisualStep(page, theme, photo === undefined ? {} : { photo });
   const ws = await workspaceIdOf(user);
   await grantCredits(ws, 40);
   const run: Run = { page, user, ws, theme, locale, errors };
@@ -137,6 +143,11 @@ for (const { theme, locale } of VARIANTS) {
       .click();
 
     await expect(previewHeading(run)).toBeVisible({ timeout: 20_000 });
+    const altVisual = pick(
+      run,
+      'Ton visuel, tel qu’il apparaît dans la pub',
+      'Your visual, as it appears in the ad',
+    );
     const image = page
       .getByRole('img', {
         name: pick(
@@ -156,11 +167,11 @@ for (const { theme, locale } of VARIANTS) {
     ).json()) as { render_paths: Record<string, string> }[];
     const file = files[0]?.render_paths['4:5'] ?? '';
     expect(file).not.toBe('');
-    await expect
-      .poll(async () => decodeURIComponent((await image.getAttribute('src')) ?? ''), {
-        message: "l'aperçu doit montrer les fichiers du visuel choisi",
-      })
-      .toContain(file);
+    // Jamais la photo de la campagne sous l'alt « Ton visuel » : dès que l'image est là, c'est celle du visuel choisi.
+    expect(decodeURIComponent((await image.getAttribute('src')) ?? '')).toContain(file);
+    await expect(page.locator(`img[alt="${altVisual}"][src*="/object/sign/sources/"]`)).toHaveCount(
+      0,
+    );
     await checkScreen(run, 'apercu-visuel-atelier');
 
     await page
@@ -248,5 +259,76 @@ for (const { theme, locale } of VARIANTS) {
     expect(run.errors).toEqual([expect.stringMatching(/410 \(Gone\).*\/visuals\//)]);
     run.errors.length = 0;
     await checkScreen(run, 'etape-visuel-supprime');
+  });
+
+  test(`créer avec la photo de la campagne (« Mon produit en situation ») : envois partis, bon visuel à l'aperçu (${label})`, async ({
+    page,
+  }) => {
+    const run = await toVisualStep(page, theme, locale, samplePhotoPng());
+    await page
+      .getByRole('button', { name: pick(run, 'Créer avec l’IA', 'Create with AI') })
+      .click();
+    await expect(
+      page.getByRole('radio', { name: /Mon produit en situation|My product in a scene/ }),
+    ).toBeChecked();
+    await expect(
+      page.getByText(pick(run, 'La photo de ta campagne', 'Your campaign photo')),
+    ).toBeVisible();
+    await page.getByRole('radio', { name: /essai A\b|test A\b/i }).check();
+    await checkScreen(run, 'etape-visuel-creer-photo');
+    await page
+      .getByRole('button', { name: pick(run, /^Générer 3 visuels/, /^Generate 3 visuals/) })
+      .click();
+    await expect(
+      page.getByText(pick(run, 'Tes 3 visuels sont prêts.', 'Your 3 visuals are ready.')),
+    ).toBeVisible({ timeout: 60_000 });
+
+    // En base : la capacité est celle de la photo, et les envois au fournisseur sont partis.
+    const jobs = (await (
+      await serviceRest(
+        `generation_jobs?workspace_id=eq.${run.ws}&select=capability,model_id,provider_request_ids,status,started_at,request`,
+      )
+    ).json()) as {
+      capability: string;
+      model_id: string;
+      provider_request_ids: string[];
+      status: string;
+      started_at: string | null;
+      request: { product_image_path?: string };
+    }[];
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.capability).toBe('c2_reference_to_image');
+    expect(jobs[0]?.model_id).toBe('fal:essai-a');
+    expect(jobs[0]?.status).toMatch(/completed|partial/);
+    expect(
+      jobs[0]?.started_at,
+      `provider_request_ids : ${JSON.stringify(jobs[0]?.provider_request_ids)}`,
+    ).not.toBeNull();
+    expect(jobs[0]?.request.product_image_path ?? '').not.toBe('');
+
+    await checkScreen(run, 'etape-visuel-prets-photo');
+    await page
+      .getByRole('button', { name: pick(run, 'Utiliser le visuel 2', 'Use visual 2') })
+      .click();
+    await expect(previewHeading(run)).toBeVisible({ timeout: 20_000 });
+    const altVisual = pick(
+      run,
+      'Ton visuel, tel qu’il apparaît dans la pub',
+      'Your visual, as it appears in the ad',
+    );
+    const image = page.getByRole('img', { name: altVisual }).first();
+    await expect(image).toBeVisible();
+    const chosen = (await campaignRow(run)).visual_id ?? '';
+    expect(chosen).not.toBe('');
+    const files = (await (
+      await serviceRest(`visuals?id=eq.${chosen}&select=render_paths`)
+    ).json()) as { render_paths: Record<string, string> }[];
+    const file = files[0]?.render_paths['4:5'] ?? '';
+    expect(file).not.toBe('');
+    expect(decodeURIComponent((await image.getAttribute('src')) ?? '')).toContain(file);
+    await expect(page.locator(`img[alt="${altVisual}"][src*="/object/sign/sources/"]`)).toHaveCount(
+      0,
+    );
+    await checkScreen(run, 'apercu-visuel-photo');
   });
 }

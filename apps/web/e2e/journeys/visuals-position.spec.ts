@@ -1,6 +1,6 @@
 // Position dans la file (TR-PRF-07) avec le modèle d'ESSAI F : la position baisse, puis le travail démarre, puis les visuels
 // arrivent. Le même numéro s'affiche dans le bandeau et sur chaque visuel. Le serveur ne relit le fournisseur qu'au plus toutes
-// les 10 s : on ne suppose pas de voir chaque valeur, seulement qu'aucune ne remonte. Aucun appel payant.
+// les 10 s : on ne suppose pas de voir chaque valeur, mais on exige au moins deux valeurs distinctes, strictement décroissantes. Aucun appel payant.
 import { expect, test } from '@playwright/test';
 import { checkScreen, generateWith, pick, startRun, type Locale, type Theme } from './visuals-kit';
 
@@ -10,7 +10,7 @@ const VARIANTS: { theme: Theme; locale: Locale }[] = [
 ];
 
 for (const { theme, locale } of VARIANTS) {
-  test(`position dans la file : même numéro partout, elle ne remonte jamais, puis les visuels arrivent (${theme}/${locale}) TR-PRF-07`, async ({
+  test(`position dans la file : même numéro partout, elle baisse, puis les visuels arrivent (${theme}/${locale}) TR-PRF-07`, async ({
     page,
   }, info) => {
     const run = await startRun(page, { credits: 40, theme, locale });
@@ -37,7 +37,7 @@ for (const { theme, locale } of VARIANTS) {
     await expect(page.getByText(label(first ?? 0), { exact: true })).toHaveCount(3);
     await checkScreen(run, 'position');
 
-    // Les numéros vus ne remontent jamais ; à la fin, les 3 visuels sont prêts.
+    // Les numéros vus baissent ; à la fin, les 3 visuels sont prêts.
     const seen: number[] = [first ?? 0];
     await expect
       .poll(
@@ -49,10 +49,14 @@ for (const { theme, locale } of VARIANTS) {
         { timeout: 90_000, intervals: [500] },
       )
       .toBe(3);
-    for (let i = 1; i < seen.length; i += 1) expect(seen[i]).toBeLessThanOrEqual(seen[i - 1] ?? 0);
-    // Valeurs lues, pour le compte-rendu : avec 3 places à 2 s et une relecture serveur toutes les 10 s, la baisse n'est pas
-    // toujours visible (la file est vidée avant la 2e lecture) ; on exige seulement qu'aucune valeur ne remonte.
-    info.annotations.push({ type: 'positions-lues', description: [...new Set(seen)].join(',') });
+    // Valeurs lues (compte-rendu), sans doublons consécutifs : une vraie baisse, strictement décroissante, d'au moins 2 valeurs.
+    const distinct = seen.filter((n, i) => i === 0 || n !== seen[i - 1]);
+    info.annotations.push({ type: 'positions-lues', description: distinct.join(',') });
+    expect(distinct.length, `positions lues : ${distinct.join(',')}`).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < distinct.length; i += 1)
+      expect(distinct[i], `positions lues : ${distinct.join(',')}`).toBeLessThan(
+        distinct[i - 1] ?? 0,
+      );
     await expect(
       page.getByText(pick(run, 'Tes 3 visuels sont prêts.', 'Your 3 visuals are ready.')),
     ).toBeVisible();

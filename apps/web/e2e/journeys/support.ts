@@ -1,6 +1,7 @@
 // Aides des parcours : création d'un compte de test par l'API d'administration de la pile
 // Supabase LOCALE (jamais un vrai service, TESTING §1), connexion par l'écran, mesure du
 // défilement horizontal.
+import { deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
@@ -201,11 +202,52 @@ const PNG_1X1 = Buffer.from(
   'base64',
 );
 
+/** Vraie petite photo PNG (dégradé 400×500, quelques Ko) : plus proche d'une photo de produit que l'image 1×1. */
+export function samplePhotoPng(width = 400, height = 500): Buffer {
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buffer: Buffer): number => {
+    let c = 0xffffffff;
+    for (const byte of buffer) c = (table[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const start = y * (width * 3 + 1);
+    for (let x = 0; x < width; x += 1) {
+      rows[start + 1 + x * 3] = Math.floor((x / width) * 255);
+      rows[start + 2 + x * 3] = Math.floor((y / height) * 255);
+      rows[start + 3 + x * 3] = 140;
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
 /** Compte relié à la fausse Meta, wizard jusqu'à la proposition retenue : l'étape Visuel s'ouvre. */
 export async function reachVisualStep(
   page: Page,
   theme: 'light' | 'dark',
-  options: { payment?: boolean; currency?: string } = {},
+  options: { payment?: boolean; currency?: string; photo?: Buffer } = {},
 ) {
   await ensureTestRate();
   const user = await createConfirmedUser('Awa');
@@ -220,7 +262,11 @@ export async function reachVisualStep(
   await page
     .locator('input[type="file"]')
     .first()
-    .setInputFiles({ name: 'produit.png', mimeType: 'image/png', buffer: PNG_1X1 });
+    .setInputFiles({
+      name: 'produit.png',
+      mimeType: 'image/png',
+      buffer: options.photo ?? PNG_1X1,
+    });
   await page.getByRole('button', { name: /Description/ }).click();
   await page
     .getByLabel('Décris ton activité')
