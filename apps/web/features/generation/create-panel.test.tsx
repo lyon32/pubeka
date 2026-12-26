@@ -57,9 +57,9 @@ describe('Créer un visuel', () => {
   it('TR-MEDIA-COST : le coût suit la qualité et les crédits restants sont montrés', async () => {
     stub([model('a', 4, 9, { recommended: true })], 30);
     show();
-    expect(await screen.findByText('18')).toBeTruthy(); // 30 − 12
-    fireEvent.click(screen.getByRole('radio', { name: 'Haute qualité' }));
-    expect(await screen.findByText('3')).toBeTruthy(); // 30 − 27
+    expect(await screen.findByText('Il t’en restera 18')).toBeTruthy(); // 30 − 12
+    fireEvent.click(screen.getByRole('radio', { name: /Haute qualité/ }));
+    expect(await screen.findByText('Il t’en restera 3')).toBeTruthy(); // 30 − 27
   });
 
   it('solde insuffisant : « Il te manque X crédits », bouton désactivé, modèle moins cher proposé', async () => {
@@ -84,7 +84,7 @@ describe('Créer un visuel', () => {
     stub([model('a', 4, 9)], 30, (k) => keys.push(k));
     const done = show();
     // « sans photo » : aucune photo exigée
-    fireEvent.click(await screen.findByRole('radio', { name: 'Un visuel sans photo' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Un visuel sans photo/ }));
     const button = await screen.findByRole('button', { name: 'Générer 3 visuels' });
     await waitFor(() => {
       expect((button as HTMLButtonElement).disabled).toBe(false);
@@ -113,7 +113,68 @@ describe('Créer un visuel', () => {
   it('vidéo : « Bientôt », non cliquable', async () => {
     stub([model('a', 4, 9)], 30);
     show();
-    const video = (await screen.findByText('Une vidéo')).closest('button');
-    expect(video?.disabled).toBe(true);
+    const video = (await screen.findByText('Une vidéo')).closest('[aria-disabled]');
+    expect(video?.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByRole('radio', { name: /Une vidéo/ })).toBeNull();
+  });
+
+  it('EC-CRED : pendant l’envoi le solde reste figé (pas de coût retiré deux fois)', async () => {
+    let credits = 40;
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      const json = (b: unknown, status = 200) =>
+        Promise.resolve(new Response(JSON.stringify(b), { status }));
+      if (url.includes('/media-models'))
+        return json({ data: [model('a', 2, 4, { recommended: true })] });
+      if (url.includes('/credits/balance')) return json({ credits });
+      if (init?.method === 'POST') {
+        credits = 34; // la réservation a déjà eu lieu côté serveur
+        return new Promise<Response>(() => undefined); // l'envoi reste en cours
+      }
+      return json({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    show();
+    fireEvent.click(await screen.findByRole('radio', { name: /Un visuel sans photo/ }));
+    expect(await screen.findByText('Il t’en restera 34')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Générer 3 visuels' }));
+    await screen.findByRole('button', { name: /Envoi en cours/ });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Il t’en restera 28')).toBeNull();
+    expect(screen.getByText('Il t’en restera 34')).toBeTruthy();
+  });
+
+  it('les réponses partent en anglais fixe, quelle que soit la langue de l’écran', async () => {
+    const bodies: unknown[] = [];
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      const json = (b: unknown, status = 200) =>
+        Promise.resolve(new Response(JSON.stringify(b), { status }));
+      if (url.includes('/media-models')) return json({ data: [model('a', 2, 4)] });
+      if (url.includes('/credits/balance')) return json({ credits: 40 });
+      if (init?.method === 'POST') {
+        bodies.push(JSON.parse(typeof init.body === 'string' ? init.body : '{}'));
+        return json(
+          { id: 'g1', status: 'queued', model_id: 'a', credits_reserved: 6, count: 3, slots: [] },
+          202,
+        );
+      }
+      return json({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    show();
+    fireEvent.click(await screen.findByRole('radio', { name: /Un visuel sans photo/ }));
+    fireEvent.click(screen.getByText('Pour que le visuel te ressemble'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Épuré' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Peu importe' }));
+    const button = await screen.findByRole('button', { name: 'Générer 3 visuels' });
+    await waitFor(() => {
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(bodies).toHaveLength(1);
+    });
+    expect((bodies[0] as { answers: unknown }).answers).toEqual([
+      { question_id: 'style', answer: 'clean, minimal style' },
+    ]);
   });
 });
