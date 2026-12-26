@@ -474,7 +474,14 @@ export function VisualStep(props: VisualStepProps): ReactNode {
             body={photoMissing ? t('photo.body_none') : t('photo.body')}
             action={busy && savingId === '' ? t('photo.saving') : t('photo.action')}
             disabled={!canWrite || busy || photoMissing}
-            thumb={photoUrl === null ? undefined : <Thumb url={photoUrl} alt={t('photo.alt')} />}
+            thumb={
+              readiness.data === undefined ? (
+                // Place réservée : la miniature arrive avec la réponse du serveur ; sans elle, le bouton descendrait sous le doigt.
+                <div aria-hidden="true" className="aspect-[4/5] w-16 shrink-0" />
+              ) : photoUrl === null ? undefined : (
+                <Thumb url={photoUrl} alt={t('photo.alt')} />
+              )
+            }
             onClick={() => {
               if (currentId === null) props.onNext();
               else pick(null);
