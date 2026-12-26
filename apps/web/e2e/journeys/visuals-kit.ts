@@ -36,11 +36,8 @@ export interface Run {
   errors: string[];
 }
 
-/** Compte neuf, connecté, avec ses crédits, son thème et sa langue. `role` : rôle de l'unique membre (par défaut propriétaire). */
-export async function startRun(
-  page: Page,
-  options: { credits?: number; theme?: Theme; locale?: Locale; role?: 'viewer' | 'editor' } = {},
-): Promise<Run> {
+/** Erreurs de console et de page vues depuis maintenant (tableau rempli au fil des événements). */
+export function watchConsole(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
     const url = message.location().url;
@@ -50,6 +47,28 @@ export async function startRun(
   page.on('pageerror', (error) => {
     errors.push(`page: ${error.message.slice(0, 200)}`);
   });
+  return errors;
+}
+
+/**
+ * Budget mensuel des fournisseurs (15 $ par défaut) levé pour la base d'ESSAI : les parcours enchaînent des centaines de
+ * générations factices qui compteraient chacune au budget, et la création répondrait 503 « budget_reached » en cours de suite.
+ */
+export async function liftProviderBudgets(): Promise<void> {
+  const lifted = await serviceRest('media_providers?code=in.(fal,higgsfield,byteplus)', {
+    method: 'PATCH',
+    body: JSON.stringify({ monthly_budget_usd: 100000 }),
+  });
+  expect(lifted.ok).toBe(true);
+}
+
+/** Compte neuf, connecté, avec ses crédits, son thème et sa langue. `role` : rôle de l'unique membre (par défaut propriétaire). */
+export async function startRun(
+  page: Page,
+  options: { credits?: number; theme?: Theme; locale?: Locale; role?: 'viewer' | 'editor' } = {},
+): Promise<Run> {
+  await liftProviderBudgets();
+  const errors = watchConsole(page);
   const theme = options.theme ?? 'light';
   const locale = options.locale ?? 'fr';
   const user = await createConfirmedUser('Awa');
@@ -194,7 +213,7 @@ export async function seedVisuals(
     format: '4:5',
     ...(options.copy === undefined ? {} : { copy: options.copy }),
   });
-  expect(created.status).toBeLessThan(300);
+  expect(created.status, JSON.stringify(created.json).slice(0, 300)).toBeLessThan(300);
   const id = (created.json as { id: string }).id;
   let ids: string[] = [];
   await expect
