@@ -36,12 +36,21 @@ export interface Run {
   errors: string[];
 }
 
+/**
+ * Ligne écrite quand le script de Cloudflare (`api.js`, `iframe.contentWindow.postMessage(message, origine)`) parle à son propre cadre
+ * pas encore chargé ou déjà fermé. Chromium l'attribue à `challenges.cloudflare.com/turnstile` ; notre code n'appelle pas `postMessage`.
+ * Si l'anti-robot échouait vraiment, la connexion du parcours échouerait. Seul ce message, de cette origine vers notre page, est écarté.
+ * Firefox le préfixe de « [JavaScript Error: " » et emploie des apostrophes courbes.
+ */
+const TURNSTILE_FRAME_LINE =
+  /^(?:\[JavaScript Error: ")?Failed to execute ['‘]postMessage['’] on ['‘]DOMWindow['’]: The target origin provided \(['‘]https:\/\/challenges\.cloudflare\.com['’]\) does not match the recipient window['’]s origin \(['‘]http:\/\/app\.localhost:5173['’]\)/;
+
 /** Erreurs de console et de page vues depuis maintenant (tableau rempli au fil des événements). */
 export function watchConsole(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
     const url = message.location().url;
-    if (message.type() === 'error')
+    if (message.type() === 'error' && !TURNSTILE_FRAME_LINE.test(message.text()))
       errors.push(`console: ${message.text().slice(0, 160)} @ ${url.slice(0, 120)}`);
   });
   page.on('pageerror', (error) => {
