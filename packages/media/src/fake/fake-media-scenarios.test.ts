@@ -61,13 +61,13 @@ describe('S23 scénarios du faux fournisseur : table pure (par identifiant de mo
     expect(devScenario(SCENARIO_ENDPOINTS.staysQueued, 0)).toBe('never');
   });
 
-  it('TR-PRF-07 scénario : « position dans la file » donne 3 places, puis un départ, puis la livraison', () => {
+  it('TR-PRF-07 scénario : « position dans la file » donne 12 places, puis un départ, puis la livraison', () => {
     expect(devScenario(SCENARIO_ENDPOINTS.queuePosition, 0)).toEqual({
-      afterS: 8,
+      afterS: 26,
       outcome: 'succeeded',
-      queue: { from: 3, stepS: 2 },
+      queue: { from: 12, stepS: 2 },
     });
-    expect(devScenario(SCENARIO_ENDPOINTS.queuePosition, 1)).toMatchObject({ afterS: 10 });
+    expect(devScenario(SCENARIO_ENDPOINTS.queuePosition, 1)).toMatchObject({ afterS: 28 });
   });
 
   it('S23 scénario : un autre modèle n a aucun scénario (comportement habituel)', () => {
@@ -103,11 +103,11 @@ describe('S23 faux fournisseur : scénario appliqué à la lecture du statut', (
     });
   });
 
-  it('TR-PRF-07 faux : la position décroît 3, 2, 1, puis en cours, puis livré', async () => {
+  it('TR-PRF-07 faux : la position décroît 12, 11, … 1, puis en cours, puis livré', async () => {
     const fake = new FakeMediaProvider({ plan: devScenario });
     const one = await statusOf(fake, SCENARIO_ENDPOINTS.queuePosition, 0);
     const seen: unknown[] = [];
-    for (const waitMs of [0, 2000, 2000, 2000, 2000]) {
+    for (const waitMs of [0, ...Array.from({ length: 13 }, () => 2000)]) {
       vi.advanceTimersByTime(waitMs);
       const out = await one.read();
       seen.push(
@@ -118,14 +118,28 @@ describe('S23 faux fournisseur : scénario appliqué à la lecture du statut', (
             : out.kind,
       );
     }
-    expect(seen).toEqual([3, 2, 1, 'running', 'finished']);
+    expect(seen).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 'running', 'finished']);
+  });
+
+  it('TR-PRF-07 faux : lu toutes les 10 s (cadence du serveur), on voit au moins deux positions différentes', async () => {
+    const fake = new FakeMediaProvider({ plan: devScenario });
+    const one = await statusOf(fake, SCENARIO_ENDPOINTS.queuePosition, 0);
+    const positions = new Set<number>();
+    for (let read = 0; read < 3; read += 1) {
+      const out = await one.read();
+      if (out.kind === 'status' && out.status.state === 'queued' && out.status.position !== null) {
+        positions.add(out.status.position);
+      }
+      vi.advanceTimersByTime(10_000);
+    }
+    expect(positions.size).toBeGreaterThanOrEqual(2);
   });
 
   it('TR-PRF-07 faux fal (HTTP) : la réponse d envoi porte la position, lue par le vrai client', async () => {
     const fake = new FakeMediaProvider({ plan: devScenario });
     const client = createFalClient({ apiKey: 'faux', fetch: fakeFalFetch(fake) });
     const out = await client.submit(args(SCENARIO_ENDPOINTS.queuePosition, 0));
-    expect(out).toMatchObject({ kind: 'accepted', queuePosition: 3 });
+    expect(out).toMatchObject({ kind: 'accepted', queuePosition: 12 });
   });
 
   it('S23 faux : « reste en file » reste en file même longtemps après', async () => {

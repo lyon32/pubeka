@@ -14,12 +14,13 @@ export const SCENARIO_ENDPOINTS = {
   oneInThreeRefused: 'fake/essai-un-sur-trois-refuse',
   /** Ne démarre jamais : sert à la bascule et à l'annulation. */
   staysQueued: 'fake/essai-reste-en-file',
-  /** TR-PRF-07 : la position décroît (3, 2, 1), puis le travail démarre, puis chaque visuel est livré en quelques secondes. */
+  /** TR-PRF-07 : la position décroît (12, 11, … 1), puis le travail démarre, puis chaque visuel est livré en quelques secondes. */
   queuePosition: 'fake/essai-position-file',
 } as const;
 
 const STEP_S = 2;
-const QUEUE_FROM = 3;
+// 12 places à 2 s : le serveur ne relit le statut que toutes les 10 s, il faut au moins deux valeurs lisibles (≈ 7, puis ≈ 2).
+const QUEUE_FROM = 12;
 
 export function devScenario(endpoint: string, slot: number): FakePlan | undefined {
   const done = { afterS: STEP_S * (slot + 1) } as const;

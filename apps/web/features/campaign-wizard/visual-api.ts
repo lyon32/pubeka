@@ -44,7 +44,8 @@ export function useChooseCampaignVisual(workspaceId: string, campaignId: string)
       }),
     onSuccess: (campaign) => {
       client.setQueryData(campaignKey(workspaceId, campaignId), campaign);
-      void client.invalidateQueries({ queryKey: readinessKey(workspaceId, campaignId) });
+      // Retirée, pas seulement marquée périmée : l'Aperçu servirait l'ancienne image (la photo) sous la légende du nouveau visuel.
+      client.removeQueries({ queryKey: readinessKey(workspaceId, campaignId) });
       // « Utilisé en campagne » change sur l'ancien et le nouveau visuel.
       void client.invalidateQueries({ queryKey: ['visuals', workspaceId] });
       void client.invalidateQueries({ queryKey: ['visual', workspaceId] });

@@ -17,7 +17,7 @@
 --   C  tout est refusé (contenu refusé par le fournisseur)
 --   D  un visuel sur trois est refusé
 --   E  reste en file : sert à la bascule (attente 10 s, secours A) et à l'annulation
---   F  la position dans la file décroît (3, 2, 1), puis en cours, puis livré en quelques secondes (TR-PRF-07)
+--   F  la position dans la file décroît (de 12 à 1), puis en cours, puis livré en 30 s environ (TR-PRF-07)
 --   Détourage : se termine seul
 -- =====================================================================
 insert into public.media_models
