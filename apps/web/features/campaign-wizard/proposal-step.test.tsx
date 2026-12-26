@@ -8,6 +8,7 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
+import { CampaignWizard } from './campaign-wizard';
 import { readProposalStream, type StreamEvent } from './proposal-api';
 import { ProposalStep } from './proposal-step';
 
@@ -917,7 +918,6 @@ describe('dans l’assistant', () => {
 
   it('réponses enregistrées : [Continuer vers la proposition] ouvre l’étape Proposition (adresse ?etape=proposition)', async () => {
     stubApi({ [`GET /analyses/${ANALYSIS}`]: json(READY) });
-    const { CampaignWizard } = await import('./campaign-wizard');
     const view = render(
       <NextIntlClientProvider locale="fr" messages={messagesFor('fr')}>
         <QueryClientProvider
