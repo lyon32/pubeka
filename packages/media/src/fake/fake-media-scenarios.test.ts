@@ -127,12 +127,7 @@ describe('S23 faux fournisseur : scénario appliqué à la lecture du statut', (
     const positions = new Set<number>();
     for (let read = 0; read < 3; read += 1) {
       const out = await one.read();
-      if (
-        out.kind === 'status' &&
-        out.status.state === 'queued' &&
-        out.status.position !== null &&
-        out.status.position !== undefined
-      ) {
+      if (out.kind === 'status' && out.status.state === 'queued' && out.status.position !== null) {
         positions.add(out.status.position);
       }
       vi.advanceTimersByTime(10_000);
