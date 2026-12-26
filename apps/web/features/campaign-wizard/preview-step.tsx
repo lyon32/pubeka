@@ -19,6 +19,8 @@ export interface PreviewStepProps {
   campaignId: string;
   onBack: () => void;
   onNext: () => void;
+  /** Retour à l'étape Visuel : changer l'image, ou en choisir une autre quand elle a disparu. */
+  onChangeVisual: () => void;
   onSources: () => void;
 }
 
@@ -139,21 +141,37 @@ function EstimatePanel({
 
 function PhotoBlock({
   status,
+  aiVisual,
   onSources,
+  onChangeVisual,
 }: {
   status: Exclude<Readiness['visual']['status'], 'ready'>;
+  /** Un visuel choisi à l'étape Visuel (et non la photo de l'étape Sources) est introuvable ou échu. */
+  aiVisual: boolean;
   onSources: () => void;
+  onChangeVisual: () => void;
 }): ReactNode {
   const t = useTranslations('campaign.wizard.preview.photo_block');
+  const prefix = aiVisual ? 'visual_' : '';
   return (
     <Card role="alert" className="flex flex-col gap-2">
-      <h2 className="text-title font-semibold">
-        {t(status === 'missing' ? 'missing_title' : 'expired_title')}
-      </h2>
-      <p className="text-muted">{t(status === 'missing' ? 'missing_body' : 'expired_body')}</p>
-      <Button type="button" variant="quiet" className="self-start" onClick={onSources}>
-        {t('action')}
-      </Button>
+      <h2 className="text-title font-semibold">{t(`${prefix}${status}_title`)}</h2>
+      <p className="text-muted">{t(`${prefix}${status}_body`)}</p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button
+          type="button"
+          variant={aiVisual ? 'primary' : 'quiet'}
+          className="w-full sm:w-auto"
+          onClick={onChangeVisual}
+        >
+          {t('change_visual')}
+        </Button>
+        {aiVisual ? null : (
+          <Button type="button" variant="quiet" className="w-full sm:w-auto" onClick={onSources}>
+            {t('action')}
+          </Button>
+        )}
+      </div>
     </Card>
   );
 }
@@ -163,6 +181,7 @@ export function PreviewStep({
   campaignId,
   onBack,
   onNext,
+  onChangeVisual,
   onSources,
 }: PreviewStepProps): ReactNode {
   const t = useTranslations('campaign.wizard.preview');
@@ -196,6 +215,7 @@ export function PreviewStep({
   const display = fromCampaign(data, null);
   const radius = adjustedCities(ready.cities);
   const photoReady = ready.visual.status === 'ready';
+  const aiVisual = (data.visual_id ?? null) !== null;
 
   return (
     <section aria-labelledby="preview-title" className="flex flex-col gap-6">
@@ -209,11 +229,23 @@ export function PreviewStep({
       {photoReady ? null : (
         <PhotoBlock
           status={ready.visual.status === 'ready' ? 'missing' : ready.visual.status}
+          aiVisual={aiVisual}
           onSources={onSources}
+          onChangeVisual={onChangeVisual}
         />
       )}
 
       <div className="flex flex-col gap-4">
+        {photoReady ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="text-meta text-muted font-semibold">
+              {aiVisual ? t('image.visual') : t('image.photo')}
+            </p>
+            <Button type="button" variant="quiet" size="sm" onClick={onChangeVisual}>
+              {t('change_visual')}
+            </Button>
+          </div>
+        ) : null}
         <Tabs id={panelId} value={placement} onChange={setPlacement} />
         <div
           id={`${panelId}-panel`}
@@ -229,11 +261,15 @@ export function PreviewStep({
             description={display.description}
             ctaLabel={display.cta === null ? '' : proposal(`ctas.${display.cta}`)}
             imageUrl={ready.visual.url}
+            aiVisual={aiVisual}
           />
-          {isVertical(placement) ? (
+          {isVertical(placement) && aiVisual ? (
+            <p className="text-meta text-muted text-center">{t('vertical.notice_visual')}</p>
+          ) : null}
+          {isVertical(placement) && !aiVisual ? (
             <div className="flex flex-col items-center gap-2 text-center">
               <p className="text-meta text-muted">{t('vertical.notice')}</p>
-              {/* Le format 9:16 dédié relève de l'étape Visuel (S22/S23) : l'état est affiché, rien n'est construit ici. */}
+              {/* Le format 9:16 dédié d'une photo n'existe pas : l'état est affiché, rien n'est construit ici. */}
               <Button
                 type="button"
                 variant="quiet"

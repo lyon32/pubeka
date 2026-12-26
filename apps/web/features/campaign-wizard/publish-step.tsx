@@ -32,6 +32,7 @@ export interface PublishStepProps {
   campaignId: string;
   onBackToPreview: () => void;
   onBackToProposal: () => void;
+  onBackToVisual: () => void;
   onSources: () => void;
 }
 
@@ -256,6 +257,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
             submit(false, total);
           }}
           onBackToProposal={props.onBackToProposal}
+          onBackToVisual={props.onBackToVisual}
           onSources={props.onSources}
         />
       )}
@@ -305,11 +307,26 @@ export function PublishStep(props: PublishStepProps): ReactNode {
             }
           />
           <CheckRow
-            label={checksT('photo')}
+            label={checksT((campaign.visual_id ?? null) === null ? 'photo' : 'visual')}
             state={checks.photo}
-            detail={checks.photo === 'ok' ? checksT('photo_ok') : checksT('photo_ko')}
+            detail={
+              checks.photo === 'ok'
+                ? checksT((campaign.visual_id ?? null) === null ? 'photo_ok' : 'visual_ok')
+                : checksT((campaign.visual_id ?? null) === null ? 'photo_ko' : 'visual_ko')
+            }
           />
         </ul>
+        {checks.photo === 'ko' ? (
+          <Button
+            type="button"
+            variant="quiet"
+            size="sm"
+            className="self-start"
+            onClick={props.onBackToVisual}
+          >
+            {t('actions.choose_visual')}
+          </Button>
+        ) : null}
         <p className="text-meta text-muted border-line border-t pt-3">{t('pay_note')}</p>
         <Button
           type="button"

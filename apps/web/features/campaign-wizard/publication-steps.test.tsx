@@ -91,6 +91,7 @@ const readiness = (over: Record<string, unknown> = {}) => ({
     url: 'https://storage.test/photo.jpg',
     expires_at: '2026-10-12T09:15:00Z',
   },
+  campaign_photo_url: 'https://files.test/photo.png',
   meta: {
     connection: 'ok',
     ad_account: { name: 'Compte de test', currency: 'USD' },
@@ -177,6 +178,7 @@ const previewProps = () => ({
   campaignId: CAMPAIGN,
   onBack: vi.fn(),
   onNext: vi.fn(),
+  onChangeVisual: vi.fn(),
   onSources: vi.fn(),
 });
 const publishProps = () => ({
@@ -184,6 +186,7 @@ const publishProps = () => ({
   campaignId: CAMPAIGN,
   onBackToPreview: vi.fn(),
   onBackToProposal: vi.fn(),
+  onBackToVisual: vi.fn(),
   onSources: vi.fn(),
 });
 
@@ -358,7 +361,7 @@ describe('Étape Aperçu', () => {
     mount(<PreviewStep {...props} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Continuer vers la publication' }));
     expect(props.onNext).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Retour à la proposition' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retour au visuel' }));
     expect(props.onBack).toHaveBeenCalledOnce();
   });
 

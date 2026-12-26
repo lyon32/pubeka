@@ -7,6 +7,7 @@ import {
   createFalClient,
   createFalWebhookVerifier,
   createHiggsfieldClient,
+  devScenario,
   FakeMediaProvider,
   type FakeRequest,
   type MediaFile,
@@ -55,7 +56,10 @@ interface FakePair {
   fal: FakeMediaProvider;
   higgsfield: FakeMediaProvider;
 }
-let fakes: FakePair | undefined;
+// Gardés sur `globalThis` : Next.js peut charger ce module plusieurs fois (une route, le webhook, les tâches `inline`), et le webhook
+// n'est vérifié que par la clé du faux qui a reçu l'envoi.
+const FAKES_KEY = Symbol.for('pubeka.fakeMediaProviders');
+const holder = globalThis as { [FAKES_KEY]?: FakePair | undefined };
 
 // Développement : une requête se termine seule après un court délai (sinon elle resterait en file pour toujours et une génération
 // avec photo n'aboutirait jamais). Un détourage (tentative `cutout:<job>`) rend une image à fond transparent, une scène une image
@@ -63,8 +67,20 @@ let fakes: FakePair | undefined;
 // ne bouge que par les leviers du faux (`succeed`, `fail`, `start`, `buildWebhook`). Les mêmes instances servent la route et les tâches ;
 // l'option ne compte qu'à la première création.
 const CUTOUT_SUFFIX = '.cutout';
+// S23 : les modèles d'essai (`devScenario`) choisissent ce que devient chaque visuel, et le faux POSTE lui-même son webhook signé
+// vers la vraie route de CE processus (sans Trigger.dev, personne d'autre ne lirait le résultat). `app.localhost` ne se résout pas
+// dans Node : on rejoint la boucle locale, sur le port de l'adresse du webhook.
+function localWebhookUrl(webhookUrl: string): string {
+  const url = new URL(webhookUrl);
+  url.protocol = 'http:';
+  url.hostname = '127.0.0.1';
+  if (url.port === '') url.port = '5173';
+  return url.toString();
+}
+
 const DEV_COMPLETION = {
   autoCompleteAfterS: 2,
+  plan: devScenario,
   fileFor: (r: FakeRequest): readonly MediaFile[] => [
     {
       url: `https://files.fake.test/${r.requestId}${r.attemptId.startsWith('cutout:') ? CUTOUT_SUFFIX : ''}.png`,
@@ -74,9 +90,21 @@ const DEV_COMPLETION = {
 };
 
 /** Les faux fournisseurs du processus (développement, tests d'intégration) : mêmes instances pour la route, le webhook et les tâches. */
-export function fakeMediaProviders(options: { autoComplete?: boolean } = {}): FakePair {
-  const completion = options.autoComplete === true ? DEV_COMPLETION : {};
-  fakes ??= {
+export function fakeMediaProviders(
+  options: { autoComplete?: boolean; deliverFetch?: typeof fetch } = {},
+): FakePair {
+  // `deliverFetch` : les tests d'intégration branchent la livraison directement sur la route du webhook, sans réseau.
+  const completion =
+    options.autoComplete === true
+      ? {
+          ...DEV_COMPLETION,
+          deliver: {
+            url: localWebhookUrl,
+            ...(options.deliverFetch === undefined ? {} : { fetch: options.deliverFetch }),
+          },
+        }
+      : {};
+  const pair: FakePair = holder[FAKES_KEY] ?? {
     fal: new FakeMediaProvider({ flavor: 'fal', ...completion }),
     higgsfield: new FakeMediaProvider({
       flavor: 'higgsfield',
@@ -84,12 +112,13 @@ export function fakeMediaProviders(options: { autoComplete?: boolean } = {}): Fa
       ...completion,
     }),
   };
-  return fakes;
+  holder[FAKES_KEY] = pair;
+  return pair;
 }
 
 /** Tests seulement : repart de faux fournisseurs vierges. */
 export function resetFakeMediaProviders(): void {
-  fakes = undefined;
+  holder[FAKES_KEY] = undefined;
 }
 
 // Une petite image valide : le faux fournisseur ne sert que des adresses, la copie lit ces octets au lieu d'aller sur le réseau,
@@ -123,9 +152,13 @@ export function createMediaRuntime(
   let falVerifier: FalWebhookVerifier;
   let higgsfieldSecret: string | undefined;
   if (fake) {
-    // Par défaut : seulement sous `pnpm dev` (NODE_ENV=development). Les tests (vitest) et la CI gardent le faux piloté à la main.
+    // Par défaut : seulement sous `pnpm dev` (NODE_ENV=development), ou quand le parcours e2e (`next start`) le demande par
+    // PUBEKA_FAKE_MEDIA_AUTO=1. Les tests (vitest) et la CI gardent le faux piloté à la main. Jamais en production : ce bloc n'existe
+    // qu'avec des faux fournisseurs, et la garde plus haut les refuse.
     const pair = fakeMediaProviders({
-      autoComplete: options.devAutoComplete ?? process.env.NODE_ENV === 'development',
+      autoComplete:
+        options.devAutoComplete ??
+        (process.env.NODE_ENV === 'development' || process.env.PUBEKA_FAKE_MEDIA_AUTO === '1'),
     });
     clients.fal = pair.fal;
     clients.higgsfield = pair.higgsfield;

@@ -1,5 +1,6 @@
 import { createServiceClient } from '@pubeka/db';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SCENARIO_ENDPOINTS } from '@pubeka/media';
 import { cutoutPhoto, readPhoto } from '../visuals/cutout';
 import { setup, standardModel, WS } from './memory-generation.test-helper';
 import { fakeScenePng } from './fake-images';
@@ -115,5 +116,70 @@ describe('S22 faux fournisseur de développement : une génération avec photo a
     if (!got.ok) throw new Error('lecture refusée');
     const { transparentShare } = await import('@pubeka/media');
     expect(await transparentShare(got.file.bytes)).toBe(0);
+  });
+});
+
+describe('S23 scénarios de développement : livrés par webhook, jamais en production', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  async function submitScenario(rt: ReturnType<typeof createMediaRuntime>, slot: number) {
+    const fal = rt.deps.clients.fal;
+    if (fal === undefined) throw new Error('fal absent');
+    return fal.submit({
+      endpoint: SCENARIO_ENDPOINTS.staggered,
+      input: {},
+      attemptId: `attempt-${String(slot)}`,
+      slot,
+      webhookUrl: `http://app.localhost:5173/api/v1/webhooks/fal?attempt=attempt-${String(slot)}`,
+    });
+  }
+
+  it('S23 runtime : avec l option explicite, le webhook signé du 2e visuel part vers la route locale à 4 s', async () => {
+    vi.useFakeTimers();
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      posted.push(url);
+      return Promise.resolve(new Response('{}'));
+    });
+    resetFakeMediaProviders();
+    const rt = createMediaRuntime(env({}), svc, () => new Date(), { devAutoComplete: true });
+    await submitScenario(rt, 1);
+    await vi.advanceTimersByTimeAsync(3_900);
+    expect(posted).toEqual([]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(posted).toEqual(['http://127.0.0.1:5173/api/v1/webhooks/fal?attempt=attempt-1']);
+  });
+
+  it('S23 runtime : sans l option, aucune minuterie ni webhook (tests et intégration inchangés)', async () => {
+    vi.useFakeTimers();
+    resetFakeMediaProviders();
+    const rt = createMediaRuntime(env({}), svc, () => new Date(), { devAutoComplete: false });
+    await submitScenario(rt, 0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('S23 runtime : PUBEKA_FAKE_MEDIA_AUTO=1 (parcours e2e sous next start) active l option', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('PUBEKA_FAKE_MEDIA_AUTO', '1');
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('{}')));
+    resetFakeMediaProviders();
+    const rt = createMediaRuntime(env({}), svc, () => new Date());
+    await submitScenario(rt, 0);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+  });
+
+  it('S23 runtime : en production, PUBEKA_FAKE_MEDIA_AUTO=1 ne sert aucun faux fournisseur', () => {
+    vi.stubEnv('PUBEKA_FAKE_MEDIA_AUTO', '1');
+    resetFakeMediaProviders();
+    const rt = createMediaRuntime(
+      { NEXT_PUBLIC_APP_ENV: 'production', NEXT_PUBLIC_APP_URL: 'https://app.pubeka.com' },
+      svc,
+      () => new Date(),
+    );
+    expect(rt.deps.clients).toEqual({});
   });
 });

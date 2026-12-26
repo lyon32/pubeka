@@ -2144,7 +2144,7 @@ components:
         version: { type: integer, minimum: 1, description: Augmente à chaque modification ; à renvoyer dans PATCH (SECURITY_NOTES EC-TEAM-08) }
     PublicationReadiness:
       type: object
-      required: [ liability_required, visual, meta, page, cities ]
+      required: [ liability_required, visual, campaign_photo_url, meta, page, cities ]
       properties:
         liability_required: { type: boolean }
         visual:
@@ -2154,6 +2154,7 @@ components:
             status: { type: string, enum: [ ready, missing, expired ] }
             url: { type: [ string, 'null' ], format: uri }
             expires_at: { type: [ string, 'null' ], format: date-time }
+        campaign_photo_url: { type: [ string, 'null' ], format: uri, description: "Photo de l'étape Sources (adresse signée 15 minutes), même quand un visuel IA est choisi ; null si absente, expirée ou supprimée" }
         meta:
           type: object
           required: [ connection, ad_account, payment_method ]
@@ -2637,8 +2638,8 @@ components:
         format: { $ref: '#/components/schemas/Format' }
         duration_s: { type: integer, enum: [ 5, 10, 15, 30 ] }
         page_id: { type: string, format: uuid }
-        campaign_id: { type: string, format: uuid }
-        product_image_path: { type: string, maxLength: 300 }
+        campaign_id: { type: string, format: uuid, description: "Avec c2_reference_to_image et sans product_image_path, le serveur prend la photo de l'étape Sources de cette campagne (celle de l'aperçu et de la publication) : campagne d'un autre espace 404 not_found, photo absente ou expirée 400 validation_failed (meta.reason product_photo_missing), avant toute réservation. Le chemin n'est jamais renvoyé." }
+        product_image_path: { type: string, maxLength: 300, description: "Photo du produit envoyée par le client ; elle l'emporte sur celle de la campagne." }
         reference_paths: { type: array, maxItems: 10, items: { type: string, maxLength: 300 } }
         similar_to_visual_id: { type: string, format: uuid, description: "Seulement pour c1_text_to_image et c2_reference_to_image ; une autre capacité répond 400 validation_failed (meta.reason similar_unsupported), rien n'est réservé." }
         answers: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/Answer' } }

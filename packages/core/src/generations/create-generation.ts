@@ -14,6 +14,7 @@ import {
 } from './generation-schemas';
 import type { AttemptRef, GenerationDeps, ModelForGeneration } from './ports';
 import { loadSimilarSource } from './similar-source';
+import { readPhoto } from '../visuals/cutout';
 
 export interface CreatedGeneration {
   generationId: string;
@@ -121,6 +122,24 @@ export async function createGeneration(
       if (!merged.success) throw new AppError('validation_failed');
       request = merged.data;
     }
+  }
+
+  // Dans l'assistant, la photo est celle de l'étape Sources de CETTE campagne : le serveur la prend, le client ne la redonne pas.
+  // Lue AVANT toute réservation ; un rejeu (même clé) rend la génération déjà créée sans relire la photo.
+  if (
+    request.campaign_id !== undefined &&
+    request.product_image_path === undefined &&
+    request.similar_to_visual_id === undefined &&
+    request.capability === 'c2_reference_to_image' &&
+    (await deps.db.jobIdByKey(workspaceId, idempotencyKey)) === null
+  ) {
+    const found = await deps.db.campaignPhoto(workspaceId, request.campaign_id, ctx.now());
+    if (found === null) throw new AppError('not_found');
+    const photo = found.path === null ? null : await readPhoto(deps, workspaceId, found.path);
+    if (photo?.kind !== 'ok') {
+      throw new AppError('validation_failed', { meta: { reason: 'product_photo_missing' } });
+    }
+    request = { ...request, product_image_path: photo.path };
   }
 
   const refs = [

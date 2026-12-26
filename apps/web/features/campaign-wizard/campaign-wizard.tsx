@@ -14,6 +14,7 @@ import { PreviewStep } from './preview-step';
 import { ProposalStep } from './proposal-step';
 import { PublishStep } from './publish-step';
 import { QuestionsStep } from './questions-step';
+import { VisualStep } from './visual-step';
 import { SourcesStep } from './sources-step';
 import { Stepper, type WizardStep } from './stepper';
 import { WaitingPanel } from './waiting-panel';
@@ -26,9 +27,23 @@ export interface CampaignWizardProps {
   } | null;
 }
 
-function Shell({ step, children }: { step: WizardStep; children: ReactNode }): ReactNode {
+function Shell({
+  step,
+  wide = false,
+  children,
+}: {
+  step: WizardStep;
+  /** Le formulaire de création d'un visuel a deux colonnes : il a besoin de plus de place que les autres étapes. */
+  wide?: boolean;
+  children: ReactNode;
+}): ReactNode {
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6">
+    <div
+      className={cn(
+        'mx-auto flex w-full flex-col gap-6',
+        wide ? 'max-w-[1040px]' : 'max-w-[640px]',
+      )}
+    >
       <Stepper current={step} />
       {children}
     </div>
@@ -118,6 +133,8 @@ function AnalysisFlow({
 }): ReactNode {
   const [stage, setStage] = useQueryState('etape', parseAsString);
   const [campaignId, setCampaignId] = useQueryState('campagne', parseAsString);
+  const [visualMode] = useQueryState('visuel', parseAsString);
+  const [generationId] = useQueryState('generation', parseAsString);
   const t = useTranslations('campaign.wizard.waiting');
   const common = useTranslations('common');
   const analysis = useAnalysis(workspaceId, analysisId);
@@ -164,6 +181,24 @@ function AnalysisFlow({
       );
     case 'questions':
     case 'ready':
+      if (stage === 'visuel' && data.status === 'ready' && campaignId !== null) {
+        return (
+          <Shell step="visual" wide={visualMode === 'creer' && generationId === null}>
+            <VisualStep
+              workspaceId={workspaceId}
+              campaignId={campaignId}
+              canWrite
+              analysis={data}
+              onBack={() => {
+                void setStage('proposition');
+              }}
+              onNext={() => {
+                void setStage('apercu');
+              }}
+            />
+          </Shell>
+        );
+      }
       if (
         (stage === 'apercu' || stage === 'publier') &&
         data.status === 'ready' &&
@@ -176,10 +211,13 @@ function AnalysisFlow({
                 workspaceId={workspaceId}
                 campaignId={campaignId}
                 onBack={() => {
-                  void setStage('proposition');
+                  void setStage('visuel');
                 }}
                 onNext={() => {
                   void setStage('publier');
+                }}
+                onChangeVisual={() => {
+                  void setStage('visuel');
                 }}
                 onSources={onBack}
               />
@@ -192,6 +230,9 @@ function AnalysisFlow({
                 }}
                 onBackToProposal={() => {
                   void setStage('proposition');
+                }}
+                onBackToVisual={() => {
+                  void setStage('visuel');
                 }}
                 onSources={onBack}
               />
@@ -214,7 +255,7 @@ function AnalysisFlow({
                 void setStage(null);
               }}
               onNext={() => {
-                void setStage('apercu');
+                void setStage('visuel');
               }}
             />
           </Shell>

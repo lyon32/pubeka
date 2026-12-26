@@ -1,0 +1,49 @@
+// Refus de publication liés au visuel (APPFLOW §8.4 et §8.6) : chaque code du serveur devient un cas d'écran précis.
+import { describe, expect, it } from 'vitest';
+import { ApiError, type ApiProblem } from '../../lib/api';
+import { failureFrom, failureFromRecord } from './publish-errors';
+
+type ProblemCode = ApiProblem['code'];
+const problem = (code: ProblemCode, status: number, meta: Record<string, unknown> = {}) =>
+  new ApiError(status, { type: 'x', title: code, status, code, request_id: 'req_T', meta });
+
+describe('Publication : visuel inutilisable', () => {
+  it.each(['render_missing', 'text_overflow'] as const)(
+    'validation_failed visual_unusable (%s) : un cas dédié, avec le visuel en cause',
+    (defect) => {
+      const failure = failureFrom(
+        problem('validation_failed', 400, {
+          reason: 'visual_unusable',
+          defect,
+          visual_id: 'v-1',
+        }),
+      );
+      expect(failure).toEqual({ kind: 'visual_unusable', defect, visualId: 'v-1' });
+    },
+  );
+
+  it('visual_required : jamais le message « Ajoute une photo » du serveur', () => {
+    expect(failureFrom(problem('validation_failed', 400, { reason: 'visual_required' }))).toEqual({
+      kind: 'visual_required',
+    });
+  });
+
+  it('410 gone d’un visuel IA : cas distinct de la photo expirée', () => {
+    expect(
+      failureFrom(
+        problem('gone', 410, { reason: 'visual_expired', visual_id: 'v-1', source_id: null }),
+      ),
+    ).toEqual({ kind: 'ai_visual_expired' });
+    expect(
+      failureFrom(
+        problem('gone', 410, { reason: 'visual_expired', source_id: 's-1', visual_id: null }),
+      ),
+    ).toEqual({ kind: 'visual_expired' });
+  });
+
+  it('échec enregistré par la tâche : la raison « visual_… » est lue', () => {
+    expect(failureFromRecord({ code: 'validation_failed', reason: 'visual_required' })).toEqual({
+      kind: 'visual_required',
+    });
+  });
+});

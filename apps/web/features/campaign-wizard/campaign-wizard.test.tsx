@@ -413,8 +413,18 @@ describe('Étape Sources : lancement de l’analyse', () => {
     fireEvent.change(screen.getByLabelText('Ce que tu veux comme pub (facultatif)'), {
       target: { value: 'Une promo' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyser' }));
-    await screen.findByRole('heading', { name: 'Quelques précisions' }, { timeout: 4000 });
+    // L'écran relit l'analyse toutes les 3 s : horloge simulée, sinon le test attend pour de vrai.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Analyser' }));
+      await waitFor(() => {
+        expect(calls.some((c) => c.path === '/analyses')).toBe(true);
+      });
+      await vi.advanceTimersByTimeAsync(3_000);
+      await screen.findByRole('heading', { name: 'Quelques précisions' });
+    } finally {
+      vi.useRealTimers();
+    }
     const post = calls.find((c) => c.method === 'POST' && c.path === '/analyses');
     expect(post?.body).toEqual({
       page_id: 'p1',

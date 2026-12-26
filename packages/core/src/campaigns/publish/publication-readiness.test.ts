@@ -17,6 +17,7 @@ describe('getPublicationReadiness', () => {
         url: `https://storage.test/sources/${PHOTO_PATH}?ttl=900`,
         expires_at: '2026-10-12T09:15:00.000Z',
       },
+      campaign_photo_url: `https://storage.test/sources/${PHOTO_PATH}?ttl=900`,
       meta: {
         connection: 'ok',
         ad_account: { name: 'Compte de test', currency: 'USD', currency_supported: true },

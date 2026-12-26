@@ -27,6 +27,8 @@ export interface AdPreviewProps {
   ctaLabel: string;
   /** Adresse signée de la photo ; `null` : emplacement réservé, la photo n'est pas disponible. */
   imageUrl: string | null;
+  /** L'image est un visuel créé avec l'IA et non la photo envoyée : seul le texte alternatif change. */
+  aiVisual?: boolean;
 }
 
 function Avatar({ name, size = 'md' }: { name: string | null; size?: 'sm' | 'md' }): ReactNode {
@@ -61,7 +63,7 @@ function Photo({
       aria-label={t('photo_missing')}
       style={{ aspectRatio: ratio }}
       className={cn(
-        'bg-line text-meta text-muted flex w-full items-center justify-center p-4 text-center',
+        'bg-line text-meta text-ink flex w-full items-center justify-center p-4 text-center',
         className,
       )}
     >
@@ -115,7 +117,11 @@ function FacebookFeed(props: AdPreviewProps): ReactNode {
       <p className="px-3 pb-3 text-sm whitespace-pre-line">
         {typographic(props.primaryText, locale)}
       </p>
-      <Photo src={props.imageUrl} alt={t('photo_alt')} ratio={FRAME_RATIO.facebook_feed} />
+      <Photo
+        src={props.imageUrl}
+        alt={t(props.aiVisual === true ? 'visual_alt' : 'photo_alt')}
+        ratio={FRAME_RATIO.facebook_feed}
+      />
       <div className="bg-panel flex items-center justify-between gap-3 p-3">
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-sm font-semibold">
@@ -162,7 +168,11 @@ function InstagramFeed(props: AdPreviewProps): ReactNode {
         </div>
         <MoreHorizontal aria-hidden="true" className="text-muted ml-auto size-5 shrink-0" />
       </div>
-      <Photo src={props.imageUrl} alt={t('photo_alt')} ratio={FRAME_RATIO.instagram_feed} />
+      <Photo
+        src={props.imageUrl}
+        alt={t(props.aiVisual === true ? 'visual_alt' : 'photo_alt')}
+        ratio={FRAME_RATIO.instagram_feed}
+      />
       <div className="bg-panel flex items-center justify-between px-3 py-2 text-sm font-semibold">
         <span>{props.ctaLabel}</span>
         <span aria-hidden="true">›</span>
@@ -191,7 +201,7 @@ function Vertical({ props, reels }: { props: AdPreviewProps; reels: boolean }): 
     >
       <Photo
         src={props.imageUrl}
-        alt={t('photo_alt')}
+        alt={t(props.aiVisual === true ? 'visual_alt' : 'photo_alt')}
         ratio={reels ? FRAME_RATIO.reels : FRAME_RATIO.stories}
         className="absolute inset-0 h-full"
       />
@@ -243,7 +253,11 @@ function Messenger(props: AdPreviewProps): ReactNode {
       </div>
       <div className="border-line flex gap-3 rounded-lg border p-3">
         <div className="w-24 shrink-0 overflow-hidden rounded-md">
-          <Photo src={props.imageUrl} alt={t('photo_alt')} ratio={FRAME_RATIO.messenger} />
+          <Photo
+            src={props.imageUrl}
+            alt={t(props.aiVisual === true ? 'visual_alt' : 'photo_alt')}
+            ratio={FRAME_RATIO.messenger}
+          />
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-sm font-semibold">{typographic(props.headline, locale)}</span>

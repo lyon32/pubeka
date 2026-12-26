@@ -13,6 +13,8 @@ export interface SubmitArgs {
   webhookUrl?: string;
   /** Identifiant de tentative : sert de clé d'idempotence chez Higgsfield. */
   attemptId: string;
+  /** Rang du visuel dans la génération. Aucun vrai fournisseur ne le reçoit : seul le faux de développement s'en sert (S23). */
+  slot?: number;
 }
 
 export type AmbiguousReason = 'timeout' | 'network' | 'server_error' | 'unreadable';
