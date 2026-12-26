@@ -467,7 +467,15 @@ export function CreateVisualPanel({
             {t('heading')}
           </h1>
         </div>
-        {bal === undefined ? null : (
+        {bal === undefined ? (
+          // Place réservée : le solde arrive après l'écran, et s'il agrandissait l'en-tête, les cartes descendraient sous le doigt.
+          <p
+            aria-hidden="true"
+            className="border-line rounded-pill invisible flex items-center gap-2 border px-4 py-1.5 text-sm"
+          >
+            <b className="text-base">&nbsp;</b>
+          </p>
+        ) : (
           <p className="border-line bg-panel rounded-pill flex items-center gap-2 border px-4 py-1.5 text-sm">
             <span className="text-muted">{t('credits_label')}</span>
             <b className="text-base tabular-nums">{bal}</b>
