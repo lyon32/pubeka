@@ -171,6 +171,20 @@ describe('S23 créneaux d’une génération (un visuel après l’autre, TR-PRF
     ]);
   });
 
+  it('TR-PRF-07 envoyé mais encore dans la file du fournisseur : en attente, pas « en cours »', () => {
+    const slots = generationSlots(
+      job('queued', 4),
+      [
+        attempt({ id: 'a0', slot: 0, state: 'sending' }),
+        attempt({ id: 'a1', slot: 1, state: 'sent' }),
+        attempt({ id: 'a2', slot: 2, state: 'ambiguous' }),
+        attempt({ id: 'a3', slot: 3, state: 'result_received' }),
+      ],
+      [],
+    );
+    expect(slots.map((s) => s.state)).toEqual(['waiting', 'waiting', 'waiting', 'running']);
+  });
+
   it('S23 un envoi qui couvre trois visuels : chacun garde sa ligne', () => {
     const slots = generationSlots(
       job('running'),
