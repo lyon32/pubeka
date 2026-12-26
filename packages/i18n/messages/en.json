@@ -1808,7 +1808,6 @@
       "download_error": "The download did not start. Tap Download again.",
       "downloading": "Preparing…",
       "open_label": "Edit visual {n}",
-      "queue_position": "Position {position} in the queue",
       "progress": "{ready} of {count} ready",
       "use": "Use this visual",
       "using": "Saving…",

@@ -45,6 +45,15 @@ function imageUrl(visual: Visual | undefined): string | null {
   return visual.formats['4:5'] ?? Object.values(visual.formats)[0] ?? null;
 }
 
+/** TR-PRF-07 : `queue_position` = places devant la nôtre (0 = la prochaine) ; inconnue chez certains fournisseurs : rien d'inventé. */
+function waitingLabel(
+  t: ReturnType<typeof useTranslations<'generation.wait'>>,
+  ahead: number | null | undefined,
+): string {
+  if (typeof ahead !== 'number') return t('slot_waiting');
+  return ahead === 0 ? t('slot_waiting_first') : t('slot_waiting_pos', { position: ahead + 1 });
+}
+
 function SlotTile({
   generation,
   index,
@@ -68,14 +77,6 @@ function SlotTile({
   const url = imageUrl(visual);
   const eta = generation.eta_seconds;
   const n = String(slot.slot + 1);
-  // TR-PRF-07 : `queue_position` = places devant la nôtre (0 = la prochaine) ; inconnue chez certains fournisseurs : rien d'inventé.
-  const ahead = generation.queue_position;
-  const waitingLabel =
-    typeof ahead !== 'number'
-      ? t('slot_waiting')
-      : ahead === 0
-        ? t('slot_waiting_first')
-        : t('slot_waiting_pos', { position: ahead + 1 });
   return (
     <li className="flex flex-col gap-2">
       <div className="bg-panel border-line relative aspect-[4/5] w-full overflow-hidden rounded-lg border">
@@ -104,7 +105,7 @@ function SlotTile({
             ) : null}
             <p className="text-meta text-muted">
               {slot.state === 'waiting'
-                ? waitingLabel
+                ? waitingLabel(t, generation.queue_position)
                 : slot.state === 'running'
                   ? t('slot_running')
                   : slot.state === 'failed'
@@ -377,7 +378,7 @@ export function GenerationView({
           <p className="border-line bg-panel rounded-lg border p-4 font-semibold">{summary}</p>
         ) : typeof g.queue_position === 'number' ? (
           <p className="border-line bg-panel rounded-lg border p-4 font-semibold tabular-nums">
-            {t('queue_position', { position: g.queue_position })}
+            {waitingLabel(t, g.queue_position)}
             {typeof g.eta_seconds === 'number' ? ` · ${t('eta', { seconds: g.eta_seconds })}` : ''}
           </p>
         ) : null}

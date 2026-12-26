@@ -100,6 +100,8 @@ describe('Attente des visuels', () => {
     stub(gen({ status: 'queued', queue_position: 3, eta_seconds: 40 }));
     show();
     expect((await screen.findAllByText('En file · position 4')).length).toBe(3);
+    // Le bandeau dit la même place que les cases.
+    expect(screen.getByRole('status').textContent).toContain('En file · position 4');
     expect(screen.getAllByText('~40 s').length).toBe(3);
   });
 
@@ -113,6 +115,7 @@ describe('Attente des visuels', () => {
     stub(gen({ status: 'queued', queue_position: 0, eta_seconds: 40 }));
     show();
     expect((await screen.findAllByText('En file · première place')).length).toBe(3);
+    expect(screen.getByRole('status').textContent).toContain('En file · première place');
     expect(screen.queryByText(/position/)).toBeNull();
     cleanup();
     show(true, undefined, 'en');
