@@ -51,6 +51,25 @@ export function watchConsole(page: Page): string[] {
 }
 
 /**
+ * Les réponses 410 (Gone) reçues pour un visuel supprimé, relevées au niveau du RÉSEAU : c'est la preuve du 410. La ligne de
+ * console « 410 (Gone) » n'est écrite que par Chromium (Firefox et WebKit se taisent) : `allowGoneLine` l'écarte si elle est là.
+ */
+export function watchGone(page: Page): string[] {
+  const urls: string[] = [];
+  page.on('response', (response) => {
+    if (response.status() === 410 && /\/visuals\/[0-9a-f-]{36}$/.test(response.url()))
+      urls.push(response.url());
+  });
+  return urls;
+}
+
+/** Retire de `errors` la seule ligne de console « 410 (Gone) » d'un visuel, quand le navigateur l'écrit. */
+export function allowGoneLine(errors: string[]): void {
+  const rest = errors.filter((e) => !/410 \(Gone\).*\/visuals\//.test(e));
+  errors.splice(0, errors.length, ...rest);
+}
+
+/**
  * Budget mensuel des fournisseurs (15 $ par défaut) levé pour la base d'ESSAI : les parcours enchaînent des centaines de
  * générations factices qui compteraient chacune au budget, et la création répondrait 503 « budget_reached » en cours de suite.
  */

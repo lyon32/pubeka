@@ -5,12 +5,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { creditBalanceOf, expireVisual } from './support';
 import {
   apiCall,
+  allowGoneLine,
   checkScreen,
   open,
   PNG_1X1,
   pick,
   seedVisuals,
   startRun,
+  watchGone,
   type Locale,
   type Run,
   type Theme,
@@ -59,6 +61,7 @@ for (const { theme, locale } of [
     await expect(
       page.getByRole('link', { name: /^(Ouvrir le visuel du|Open the visual from)/ }),
     ).toHaveCount(2);
+    const gones = watchGone(page);
     await open(run, `/visuels/${gone}`);
     await expect(
       page.getByRole('heading', {
@@ -79,10 +82,9 @@ for (const { theme, locale } of [
       page.getByRole('link', { name: pick(run, 'Créer un visuel', 'Create a visual') }),
     ).toBeVisible();
     await expect(page.getByRole('textbox')).toHaveCount(0);
-    // Attendu : le serveur répond 410 (Gone) pour un visuel supprimé, le navigateur le note en console. Seul cet appel est écarté.
-    const gone410 = run.errors.filter((e) => e.includes('410 (Gone)'));
-    expect(gone410).toHaveLength(1);
-    run.errors.splice(0, run.errors.length, ...run.errors.filter((e) => !e.includes('410 (Gone)')));
+    // Attendu : le serveur répond 410 (Gone) pour un visuel supprimé : prouvé par le réseau ; la ligne de console n'existe que sous Chromium.
+    await expect.poll(() => gones.length).toBeGreaterThan(0);
+    allowGoneLine(run.errors);
     await checkScreen(run, 'expire');
   });
 }

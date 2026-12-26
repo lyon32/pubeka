@@ -16,7 +16,9 @@ import {
   pick,
   liftProviderBudgets,
   seedVisuals,
+  allowGoneLine,
   watchConsole,
+  watchGone,
   type Locale,
   type Run,
   type Theme,
@@ -219,6 +221,7 @@ for (const { theme, locale } of VARIANTS) {
     page,
   }) => {
     const run = await toVisualStep(page, theme, locale);
+    const gones = watchGone(page);
     const ids = await seedVisuals(run);
     await page
       .getByRole('button', {
@@ -255,9 +258,10 @@ for (const { theme, locale } of VARIANTS) {
         name: pick(run, 'Ton visuel n’est plus disponible', 'Your visual is no longer available'),
       }),
     ).toBeVisible();
-    // Le navigateur journalise lui-même la réponse 410 attendue quand l'écran relit le visuel supprimé : c'est la seule ligne permise.
-    expect(run.errors).toEqual([expect.stringMatching(/410 \(Gone\).*\/visuals\//)]);
-    run.errors.length = 0;
+    // La réponse 410 attendue est prouvée par le réseau ; la ligne de console correspondante n'existe que sous Chromium, seule permise.
+    await expect.poll(() => gones.length).toBeGreaterThan(0);
+    allowGoneLine(run.errors);
+    expect(run.errors).toEqual([]);
     await checkScreen(run, 'etape-visuel-supprime');
   });
 
