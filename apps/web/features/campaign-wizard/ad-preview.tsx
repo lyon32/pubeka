@@ -63,7 +63,7 @@ function Photo({
       aria-label={t('photo_missing')}
       style={{ aspectRatio: ratio }}
       className={cn(
-        'bg-line text-meta text-muted flex w-full items-center justify-center p-4 text-center',
+        'bg-line text-meta text-ink flex w-full items-center justify-center p-4 text-center',
         className,
       )}
     >

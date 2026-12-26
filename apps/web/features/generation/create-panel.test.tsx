@@ -177,4 +177,143 @@ describe('Créer un visuel', () => {
       { question_id: 'style', answer: 'clean, minimal style' },
     ]);
   });
+
+  describe('envoi d’image et erreurs (B5)', () => {
+    const problem = (code: string, status: number, meta: Record<string, unknown> = {}) =>
+      new Response(
+        JSON.stringify({
+          type: 'x',
+          title: code,
+          status,
+          code,
+          request_id: 'req_T',
+          meta,
+          errors: [],
+        }),
+        { status, headers: { 'content-type': 'application/json' } },
+      );
+    function stubUpload(
+      handler: (url: string, init?: RequestInit) => Response | undefined,
+      models: unknown[] = [model('a', 4, 9)],
+    ) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) => {
+          const custom = handler(url, init);
+          if (custom !== undefined) return Promise.resolve(custom);
+          const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b)));
+          if (url.includes('/media-models')) return ok({ data: models });
+          if (url.includes('/credits/balance')) return ok({ credits: 30 });
+          return Promise.resolve(new Response(null, { status: 404 }));
+        }),
+      );
+    }
+    const pick = (name: string, type: string, size = 10) => {
+      const file = new File([new Uint8Array(size)], name, { type });
+      const input = document.querySelector('input[type="file"]');
+      if (!(input instanceof HTMLInputElement)) throw new TypeError('champ fichier attendu');
+      fireEvent.change(input, { target: { files: [file] } });
+    };
+
+    it('mauvais format : message clair, rien n’est envoyé', async () => {
+      const calls: string[] = [];
+      stubUpload((url) => {
+        calls.push(url);
+        return undefined;
+      });
+      show();
+      await screen.findByText('Ajoute la photo de ton produit pour continuer.');
+      pick('notes.txt', 'text/plain');
+      expect(await screen.findAllByText(/Ce format n’est pas accepté/)).toBeTruthy();
+      expect(calls.some((u) => u.includes('/uploads'))).toBe(false);
+    });
+
+    it('fichier trop lourd : le serveur refuse, la limite est dite en Mo', async () => {
+      stubUpload((url) =>
+        url.includes('/uploads')
+          ? problem('file_too_large', 413, { max_bytes: 10_485_760 })
+          : undefined,
+      );
+      show();
+      await screen.findByText('Ajoute la photo de ton produit pour continuer.');
+      pick('gros.jpg', 'image/jpeg');
+      expect(await screen.findAllByText(/pèse plus de 10 Mo/)).toBeTruthy();
+    });
+
+    it('échec d’envoi : « Réessayer » est proposé et la génération reste bloquée', async () => {
+      stubUpload((url, init) => {
+        if (url.includes('/uploads') && init?.method === 'POST')
+          return new Response(
+            JSON.stringify({
+              upload_url: 'https://storage.test/put',
+              file_path: 'p/x.jpg',
+              expires_at: '2026-12-26T10:00:00Z',
+            }),
+          );
+        if (url === 'https://storage.test/put') return new Response(null, { status: 500 });
+        return undefined;
+      });
+      show();
+      await screen.findByText('Ajoute la photo de ton produit pour continuer.');
+      pick('ok.jpg', 'image/jpeg');
+      expect(
+        await screen.findByText('Une image n’est pas partie. Réessaie ou retire-la.'),
+      ).toBeTruthy();
+      expect(screen.getAllByRole('button', { name: /Réessayer/ }).length).toBeGreaterThan(0);
+      expect(
+        screen.getByRole('button', { name: 'Générer 3 visuels' }).hasAttribute('disabled'),
+      ).toBe(true);
+    });
+
+    it('product_photo_gone : la photo d’origine a disparu, on demande de la renvoyer', async () => {
+      stubUpload((url, init) =>
+        url.includes('/generations') && init?.method === 'POST'
+          ? problem('gone', 410, { reason: 'product_photo_gone' })
+          : undefined,
+      );
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      renderIntl(
+        <QueryClientProvider client={client}>
+          <CreateVisualPanel workspaceId={WS} canWrite similarToVisualId="v-old" onDone={vi.fn()} />
+        </QueryClientProvider>,
+      );
+      const button = await screen.findByRole('button', { name: 'Générer 3 visuels' });
+      await waitFor(() => {
+        expect(button.hasAttribute('disabled')).toBe(false);
+      });
+      fireEvent.click(button);
+      expect(
+        await screen.findByText('La photo d’origine n’est plus disponible. Ajoute-la de nouveau.'),
+      ).toBeTruthy();
+      expect(await screen.findByText('Ajouter la photo de ton produit')).toBeTruthy();
+    });
+
+    it('dans l’assistant : ni fil d’Ariane, ni lien vers « Modifier un visuel »', async () => {
+      stubUpload(() => undefined);
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      renderIntl(
+        <QueryClientProvider client={client}>
+          <CreateVisualPanel workspaceId={WS} canWrite embedded onDone={vi.fn()} />
+        </QueryClientProvider>,
+      );
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.queryByText(/Modifier un visuel/)).toBeNull();
+      expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('en anglais : l’erreur de format et le bouton', async () => {
+      stubUpload(() => undefined);
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      renderIntl(
+        <QueryClientProvider client={client}>
+          <CreateVisualPanel workspaceId={WS} canWrite onDone={vi.fn()} />
+        </QueryClientProvider>,
+        'en',
+      );
+      await screen.findByText('Add a photo of your product to continue.');
+      pick('notes.txt', 'text/plain');
+      expect(await screen.findAllByText(/This format is not accepted/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Generate 3 visuals' })).toBeTruthy();
+    });
+  });
 });

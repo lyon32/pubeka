@@ -163,7 +163,7 @@ function Choice({
         onChange={onChange}
         className="sr-only"
       />
-      <span className="flex items-baseline justify-between gap-2">
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <span className="font-bold">{title}</span>
         {extra === undefined ? null : (
           <span className="text-meta text-muted font-semibold tabular-nums">{extra}</span>
@@ -501,9 +501,9 @@ export function CreateVisualPanel({
                 aria-disabled="true"
                 className={cn(cardBase, 'border-field-line cursor-not-allowed opacity-55')}
               >
-                <span className="flex items-baseline justify-between gap-2">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                   <span className="font-bold">{t('usage_video')}</span>
-                  <span className="rounded-pill border-field-line text-meta text-muted border px-2 leading-5">
+                  <span className="rounded-pill border-field-line text-meta text-muted shrink-0 border px-2 leading-5">
                     {t('soon')}
                   </span>
                 </span>

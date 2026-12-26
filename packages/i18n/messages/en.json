@@ -1202,17 +1202,17 @@
           "retry": "Refresh"
         },
         "create": {
-          "title": "Create with AI",
+          "title": "A new visual",
           "body": "Three visuals from your photo or your description. The cost shows before you start.",
           "action": "Create with AI"
         },
         "atelier": {
-          "title": "Choose from my visuals",
+          "title": "A visual you already have",
           "body": "The ready visuals in your studio.",
           "action": "Choose from my visuals"
         },
         "photo": {
-          "title": "Keep my photo",
+          "title": "Your photo",
           "body": "The one you sent at the Sources step.",
           "body_none": "No photo was sent at the Sources step.",
           "action": "Keep my photo",

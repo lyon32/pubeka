@@ -1202,17 +1202,17 @@
           "retry": "Actualiser"
         },
         "create": {
-          "title": "Créer avec l’IA",
+          "title": "Un nouveau visuel",
           "body": "Trois visuels à partir de ta photo ou de ta description. Le coût s’affiche avant le lancement.",
           "action": "Créer avec l’IA"
         },
         "atelier": {
-          "title": "Choisir dans mes visuels",
+          "title": "Un visuel déjà fait",
           "body": "Les visuels prêts de ton atelier.",
           "action": "Choisir dans mes visuels"
         },
         "photo": {
-          "title": "Garder ma photo",
+          "title": "Ta photo",
           "body": "Celle que tu as envoyée à l’étape Sources.",
           "body_none": "Aucune photo n’a été envoyée à l’étape Sources.",
           "action": "Garder ma photo",
