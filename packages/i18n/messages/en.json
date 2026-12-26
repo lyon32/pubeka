@@ -946,7 +946,8 @@
         "vertical": {
           "notice": "Your photo is cropped to 9:16 for this placement.",
           "create": "Create the 9:16 format",
-          "soon": "Available with the Visual step."
+          "soon": "Available with the Visual step.",
+          "notice_visual": "Your visual is cropped to 9:16 for this placement."
         },
         "radius_notice": "Meta requires at least 17 km around a city. {city} will be targeted at {effective} km (you had chosen {requested} km).",
         "recap_title": "Summary",
@@ -962,12 +963,23 @@
           "missing_body": "Add a photo in the Sources step to be able to publish.",
           "expired_title": "Your photo is no longer available",
           "expired_body": "The file has expired. Send it again in the Sources step.",
-          "action": "Edit my sources"
+          "action": "Edit my sources",
+          "change_visual": "Choose a visual",
+          "visual_missing_title": "Your visual can no longer be used",
+          "visual_missing_body": "It was deleted, or its image is not ready. Choose another one or keep your photo.",
+          "visual_expired_title": "Your visual has expired",
+          "visual_expired_body": "Its files were deleted. Create a new one, choose another one or keep your photo."
         },
         "actions": {
           "continue": "Continue to publishing",
-          "back": "Back to the proposal"
-        }
+          "back": "Back to the visual"
+        },
+        "image": {
+          "visual": "Image: visual created with AI",
+          "photo": "Image: your photo"
+        },
+        "change_visual": "Change the image",
+        "visual_alt": "Your visual, as it appears in the ad"
       },
       "publish": {
         "title": "Publish your campaign",
@@ -991,7 +1003,10 @@
           "payment_ko": "Missing: Meta will not run your ad.",
           "photo_ok": "Ready",
           "photo_ko": "Unavailable",
-          "account_currency_ko": "Meta does not accept the currency {currency} for an ad account."
+          "account_currency_ko": "Meta does not accept the currency {currency} for an ad account.",
+          "visual": "Visual",
+          "visual_ok": "Ready",
+          "visual_ko": "Unavailable"
         },
         "pay_note": "Ads are paid to Meta, with the payment method of your ad account. If your account uses available funds (prepayment), top them up: delivery can stop when they run out.",
         "guide": "See the guide",
@@ -1000,7 +1015,8 @@
           "publishing": "Publishing…",
           "back": "Back to the preview",
           "confirm_total": "Confirm and publish",
-          "retry": "Try again"
+          "retry": "Try again",
+          "choose_visual": "Choose a visual"
         },
         "liability": {
           "title": "Before your first publication",
@@ -1126,6 +1142,28 @@
             "title": "Pubeka could not verify your campaign at Meta.",
             "body": "For 24 hours, Meta did not give a usable answer. Your quota is not used. Check in your Meta Ads Manager whether the campaign exists before publishing again, so it is not published twice.",
             "action": "Contact support"
+          },
+          "visual_unusable": {
+            "render_missing": {
+              "title": "Your visual has no image ready.",
+              "body": "The chosen visual has no image ready in the ad format. Make it again or choose another one. Your campaign stays a draft."
+            },
+            "text_overflow": {
+              "title": "Your visual’s text overflows.",
+              "body": "The chosen visual’s text runs past its area. Shorten it or choose another visual. Your campaign stays a draft."
+            },
+            "action": "Choose another visual",
+            "fix": "Fix the text"
+          },
+          "visual_required": {
+            "title": "Your ad has no image.",
+            "body": "Choose a visual or keep your photo, then come back to publish. Your campaign stays a draft.",
+            "action": "Choose a visual"
+          },
+          "ai_visual_expired": {
+            "title": "Your visual is no longer available.",
+            "body": "It expired or its files were deleted. Create a new one or choose another one. Your campaign stays a draft.",
+            "action": "Choose a visual"
           }
         },
         "reserve": {
@@ -1134,6 +1172,110 @@
           "line": "about {amount} (your budget + a margin for Meta’s taxes and fees)",
           "explain": "Meta may add taxes and fees, which vary with your ad’s results. Set aside a little extra: for a $10 campaign, put in $12 to $13.",
           "attribution": "Rates provided by Exchange Rate API"
+        }
+      },
+      "visual": {
+        "title": "Choose your ad’s image",
+        "body": "It shows at the top of your ad. You can change it at the preview.",
+        "options": "The three ways to choose",
+        "read_only": "You can see this choice but not change it.",
+        "loading": "Loading your choice…",
+        "load_failed": "Your choice did not load. Check your connection, then tap Refresh.",
+        "retry": "Refresh",
+        "back": "Back to the proposal",
+        "to_choices": "Back to the choices",
+        "change_title": "Change visual",
+        "current": {
+          "title": "Your visual",
+          "loading": "Loading your visual…",
+          "alt": "The visual chosen for your ad",
+          "made": "Created on {date}",
+          "continue": "Continue to the preview",
+          "gone_title": "Your visual is no longer available",
+          "gone_body": "It was deleted or its files expired. Choose another one or keep your photo.",
+          "no_render_title": "Your visual has no image ready",
+          "no_render_body": "It has no image ready in the ad format. Make it again or choose another one.",
+          "overflow_title": "Your visual’s text overflows",
+          "overflow_body": "It runs past its area. Shorten it or choose another visual.",
+          "fix": "Fix the text",
+          "load_failed": "Your visual did not load. Check your connection, then tap Refresh.",
+          "retry": "Refresh"
+        },
+        "create": {
+          "title": "Create with AI",
+          "body": "Three visuals from your photo or your description. The cost shows before you start.",
+          "action": "Create with AI"
+        },
+        "atelier": {
+          "title": "Choose from my visuals",
+          "body": "The ready visuals in your studio.",
+          "action": "Choose from my visuals"
+        },
+        "photo": {
+          "title": "Keep my photo",
+          "body": "The one you sent at the Sources step.",
+          "body_none": "No photo was sent at the Sources step.",
+          "action": "Keep my photo",
+          "saving": "Saving…",
+          "alt": "Your photo"
+        },
+        "problems": {
+          "not_found": {
+            "title": "This visual cannot be found",
+            "body": "It no longer exists in your workspace, or the campaign was deleted. Refresh the page, then choose another visual."
+          },
+          "not_editable": {
+            "title": "This campaign is no longer a draft",
+            "body": "It can no longer be edited here: its visual cannot change."
+          },
+          "stale": {
+            "title": "The campaign changed while you were choosing",
+            "body": "Another page or another person edited it. We reloaded the latest version: tap Try again."
+          },
+          "deleted": {
+            "title": "This visual was deleted",
+            "body": "Choose another one or create a new one."
+          },
+          "reserved": {
+            "title": "This visual is being deleted",
+            "body": "Choose another one or create a new one."
+          },
+          "expired": {
+            "title": "This visual has expired",
+            "body": "Its files were deleted. Choose another one or create a new one."
+          },
+          "other": {
+            "title": "Your choice was not saved",
+            "body": "Your current visual did not change. Check your connection, then tap Try again."
+          },
+          "retry": "Try again",
+          "reload": "Refresh the page",
+          "to_campaigns": "See my campaigns",
+          "pick_other": "Choose another visual",
+          "create_new": "Create with AI"
+        },
+        "picker": {
+          "title": "Choose one of your visuals",
+          "body": "Only ready visuals show here.",
+          "loading": "Loading your visuals…",
+          "error": "Your visuals did not load. Check your connection, then tap Refresh.",
+          "retry": "Refresh",
+          "empty_title": "No visual is ready",
+          "empty_body": "Create your first visual with AI: it will show up here.",
+          "create": "Create with AI",
+          "alt": "Visual from {date}",
+          "use": "Use this visual",
+          "using": "Saving…",
+          "current": "Current visual",
+          "use_label": "Use visual {n}, created on {date}",
+          "more": "Show more visuals",
+          "fix": "Fix the text",
+          "blocked": {
+            "no_render": "Image not ready in the ad format.",
+            "overflow": "Its text runs past its area.",
+            "video": "Videos are coming soon.",
+            "expired": "Files deleted."
+          }
         }
       }
     }
@@ -1637,12 +1779,12 @@
       "canceling": "Canceling…",
       "cancel_started": "Processing has already started: it can no longer be canceled.",
       "cancel_error": "Canceling failed. Press Cancel again.",
-      "done": "Your {count} visuals are ready.",
-      "partial": "{ready} of {count} visuals are ready. {refunded} credits were returned for the others.",
-      "failed": "No visual could be created. {refunded} credits were returned.",
+      "done": "{count, plural, one {Your visual is ready.} other {Your # visuals are ready.}}",
+      "partial": "{ready, plural, one {# visual out of {count} is ready.} other {# visuals out of {count} are ready.}}{refunded, plural, =0 {} one { # credit was returned for {missing, plural, one {the other one} other {the others}}.} other { # credits were returned for {missing, plural, one {the other one} other {the others}}.}}",
+      "failed": "No visual could be created. {refunded, plural, one {# credit was returned.} other {# credits were returned.}}",
       "failed_retry": "No visual could be created.",
-      "nsfw": "The provider refused these visuals. Change your photo or texts, then try again. {refunded} credits were returned.",
-      "canceled": "Generation canceled. {refunded} credits were returned.",
+      "nsfw": "The provider refused these visuals. Change your photo or your texts, then try again. {refunded, plural, =0 {} one {# credit was returned.} other {# credits were returned.}}",
+      "canceled": "Generation canceled. {refunded, plural, one {# credit was returned.} other {# credits were returned.}}",
       "canceled_plain": "Generation canceled.",
       "retry_create": "Create another visual",
       "choose": "Choose",
@@ -1663,7 +1805,12 @@
       "downloading": "Preparing…",
       "open_label": "Edit visual {n}",
       "queue_position": "Position {position} in the queue",
-      "progress": "{ready} of {count} ready"
+      "progress": "{ready} of {count} ready",
+      "use": "Use this visual",
+      "using": "Saving…",
+      "use_label": "Use visual {n}",
+      "embedded_again": "Create more visuals",
+      "embedded_none": "No visual is ready. You can try again."
     },
     "shop": {
       "title": "My visuals",
@@ -1677,8 +1824,6 @@
       "expired_toggle": "Also show deleted visuals",
       "thumb_alt": "Visual from {date}",
       "open": "Open the visual from {date}",
-      "meta_model": "Model {model}",
-      "meta_nomodel": "Unknown model",
       "expires": "{days, plural, =0 {Deleted today} one {Deleted in # day} other {Deleted in # days}}",
       "expired": "Deleted",
       "used": "Used in a campaign",
@@ -1755,7 +1900,10 @@
       "download_all": "Download",
       "sending": "Sending…",
       "scene_title_done": "Your scene change",
-      "error_title": "This visual is not available"
+      "error_title": "This visual is not available",
+      "published_title": "This visual is in a published ad",
+      "published_body": "Its texts can no longer change: the ad is already at Meta with this image. Create a similar visual with the texts you want.",
+      "published_action": "Create a similar visual"
     }
   }
 }

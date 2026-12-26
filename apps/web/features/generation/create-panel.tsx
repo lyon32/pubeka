@@ -40,6 +40,8 @@ export interface CreateVisualPanelProps {
   initialCopy?: Partial<Record<TextRole, string>>;
   /** « Similaire » / « 3 autres » : le serveur reprend direction, textes et photo du visuel source. */
   similarToVisualId?: string;
+  /** Dans l'assistant de campagne : ni fil d'Ariane, ni lien qui fait quitter l'étape. */
+  embedded?: boolean;
   /** Appelé avec l'identifiant de la génération créée (202). */
   onDone: (generationId: string) => void;
 }
@@ -257,6 +259,7 @@ export function CreateVisualPanel({
   campaignId,
   initialCopy,
   similarToVisualId,
+  embedded = false,
   onDone,
 }: CreateVisualPanelProps): ReactNode {
   const t = useTranslations('generation.create');
@@ -436,9 +439,11 @@ export function CreateVisualPanel({
     <div className="flex flex-col gap-8 pb-24 min-[980px]:pb-0">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex flex-col gap-1">
-          <p className="text-meta text-muted">
-            {t('crumb_root')} / <b className="text-ink font-semibold">{t('title')}</b>
-          </p>
+          {embedded ? null : (
+            <p className="text-meta text-muted">
+              {t('crumb_root')} / <b className="text-ink font-semibold">{t('title')}</b>
+            </p>
+          )}
           <h1 className="text-2xl leading-tight font-bold tracking-tight min-[980px]:text-[32px]">
             {t('heading')}
           </h1>
@@ -457,7 +462,12 @@ export function CreateVisualPanel({
             <legend className="mb-3 p-0">
               <StepTitle n={1}>{t('usage_legend')}</StepTitle>
             </legend>
-            <div className="grid grid-cols-2 gap-2.5 min-[640px]:grid-cols-4">
+            <div
+              className={cn(
+                'grid grid-cols-2 gap-2.5',
+                embedded ? 'min-[640px]:grid-cols-3' : 'min-[640px]:grid-cols-4',
+              )}
+            >
               <Choice
                 name="usage"
                 value="product"
@@ -478,13 +488,15 @@ export function CreateVisualPanel({
                   setUsage('text');
                 }}
               />
-              <Link
-                href="/visuels"
-                className={cn(cardBase, 'border-field-line hover:border-muted no-underline')}
-              >
-                <span className="font-bold">{t('usage_edit')}</span>
-                <span className="text-meta text-muted">{t('usage_edit_hint')}</span>
-              </Link>
+              {embedded ? null : (
+                <Link
+                  href="/visuels"
+                  className={cn(cardBase, 'border-field-line hover:border-muted no-underline')}
+                >
+                  <span className="font-bold">{t('usage_edit')}</span>
+                  <span className="text-meta text-muted">{t('usage_edit_hint')}</span>
+                </Link>
+              )}
               <div
                 aria-disabled="true"
                 className={cn(cardBase, 'border-field-line cursor-not-allowed opacity-55')}

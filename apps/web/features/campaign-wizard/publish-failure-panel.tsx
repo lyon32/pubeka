@@ -27,6 +27,8 @@ export interface FailurePanelProps {
   onRetry: () => void;
   onConfirmTotal: (total: { amount_minor: number; currency: string }) => void;
   onBackToProposal: () => void;
+  /** Étape Visuel : choisir un autre visuel. */
+  onBackToVisual: () => void;
   onSources: () => void;
 }
 
@@ -121,21 +123,25 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
       ? ''
       : `${formatLocalMoney(total.amount_minor, total.currency, minorUnits(total.currency), ui)} · ${formatUsdApprox(total.usd_cents, ui)}`;
   const body =
-    kind === 'page_limit'
-      ? failure.availableFrom === null || failure.availableFrom === undefined
-        ? t('page_limit.body_nodate')
-        : t('page_limit.body', { date: formatDate(failure.availableFrom, ui) })
-      : kind === 'total_changed'
-        ? total === null
-          ? t('total_changed.body_nofx')
-          : t('total_changed.body', { amount })
-        : t(`${kind}.body`);
+    kind === 'visual_unusable'
+      ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.body`)
+      : kind === 'page_limit'
+        ? failure.availableFrom === null || failure.availableFrom === undefined
+          ? t('page_limit.body_nodate')
+          : t('page_limit.body', { date: formatDate(failure.availableFrom, ui) })
+        : kind === 'total_changed'
+          ? total === null
+            ? t('total_changed.body_nofx')
+            : t('total_changed.body', { amount })
+          : t(`${kind}.body`);
   const link = LINKS[kind];
 
   const title =
-    kind === 'currency_unsupported'
-      ? t('currency_unsupported.title', { currency: failure.currency ?? '' })
-      : t(`${kind}.title`);
+    kind === 'visual_unusable'
+      ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.title`)
+      : kind === 'currency_unsupported'
+        ? t('currency_unsupported.title', { currency: failure.currency ?? '' })
+        : t(`${kind}.title`);
 
   return (
     <Card role="alert" className="flex flex-col gap-3">
@@ -217,6 +223,23 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
           >
             {t('visual_expired.action')}
           </Button>
+        ) : null}
+        {kind === 'visual_unusable' ||
+        kind === 'visual_required' ||
+        kind === 'ai_visual_expired' ? (
+          <Button type="button" className="w-full sm:w-auto" onClick={props.onBackToVisual}>
+            {t(kind === 'visual_unusable' ? 'visual_unusable.action' : `${kind}.action`)}
+          </Button>
+        ) : null}
+        {kind === 'visual_unusable' &&
+        failure.defect === 'text_overflow' &&
+        failure.visualId !== undefined ? (
+          <Link
+            href={`/visuels/${failure.visualId}`}
+            className={cn(buttonVariants({ variant: 'quiet' }), 'w-full sm:w-auto')}
+          >
+            {t('visual_unusable.fix')}
+          </Link>
         ) : null}
         {kind === 'fx_not_available' || kind === 'rate_limited' ? (
           <Button

@@ -22,10 +22,20 @@ import {
 } from './api';
 import { makeKeyKeeper, readyCount, refundedLabelCredits } from './model';
 
+/** Dans l'assistant : un seul geste par visuel prêt, « Utiliser ce visuel » ; rien ne fait quitter l'étape. */
+export interface EmbeddedChoice {
+  onUse: (visualId: string) => void;
+  /** Visuel en cours d'enregistrement (son bouton attend, les autres aussi). */
+  usingId: string | null;
+  /** Revenir au formulaire de création. */
+  onRestart: () => void;
+}
+
 export interface GenerationViewProps {
   workspaceId: string;
   generationId: string;
   canWrite: boolean;
+  embedded?: EmbeddedChoice;
   /** Visuel d'origine d'une modification de scène : l'ancien et le nouveau sont montrés côte à côte. */
   compareWith?: string;
 }
@@ -40,11 +50,13 @@ function SlotTile({
   index,
   workspaceId,
   canWrite,
+  embedded,
 }: {
   generation: Generation;
   index: number;
   workspaceId: string;
   canWrite: boolean;
+  embedded: EmbeddedChoice | undefined;
 }): ReactNode {
   const t = useTranslations('generation.wait');
   const client = useQueryClient();
@@ -102,7 +114,20 @@ function SlotTile({
         )}
       </div>
       <p className="text-sm font-semibold">{t('slot', { n })}</p>
-      {slot.state === 'ready' && visual !== undefined ? (
+      {slot.state === 'ready' && visual !== undefined && embedded !== undefined ? (
+        <Button
+          type="button"
+          size="sm"
+          disabled={!canWrite || embedded.usingId !== null}
+          aria-label={t('use_label', { n })}
+          onClick={() => {
+            embedded.onUse(visual.id);
+          }}
+        >
+          {embedded.usingId === visual.id ? t('using') : t('use')}
+        </Button>
+      ) : null}
+      {slot.state === 'ready' && visual !== undefined && embedded === undefined ? (
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
             {canWrite ? (
@@ -258,6 +283,7 @@ export function GenerationView({
   workspaceId,
   generationId,
   canWrite,
+  embedded,
   compareWith,
 }: GenerationViewProps): ReactNode {
   const t = useTranslations('generation.wait');
@@ -319,7 +345,8 @@ export function GenerationView({
 
   const summary = ((): string | null => {
     if (g.status === 'completed') return t('done', { count: g.count });
-    if (g.status === 'partial') return t('partial', { ready, count: g.count, refunded });
+    if (g.status === 'partial')
+      return t('partial', { ready, count: g.count, missing: g.count - ready, refunded });
     if (g.status === 'failed') return refunded > 0 ? t('failed', { refunded }) : t('failed_retry');
     if (g.status === 'nsfw') return t('nsfw', { refunded });
     if (g.status === 'canceled')
@@ -392,6 +419,7 @@ export function GenerationView({
             index={i}
             workspaceId={workspaceId}
             canWrite={canWrite}
+            embedded={embedded}
           />
         ))}
       </ul>
@@ -420,7 +448,22 @@ export function GenerationView({
         <SceneCompare workspaceId={workspaceId} oldId={compareWith} generation={g} />
       ) : null}
 
-      {done ? (
+      {done && embedded !== undefined ? (
+        <div className="flex flex-col gap-3">
+          {ready === 0 ? <p className="text-muted">{t('embedded_none')}</p> : null}
+          <Button
+            type="button"
+            variant={ready === 0 ? 'primary' : 'quiet'}
+            className="w-full sm:w-fit"
+            disabled={!canWrite}
+            onClick={embedded.onRestart}
+          >
+            {ready === 0 ? t('retry_create') : t('embedded_again')}
+          </Button>
+        </div>
+      ) : null}
+
+      {done && embedded === undefined ? (
         <div className="flex flex-col gap-3">
           {expiresAt !== null ? (
             <p className="text-meta text-muted">

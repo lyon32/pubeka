@@ -301,8 +301,12 @@ export function useEditVisual(workspaceId: string, visualId: string) {
       return json;
     },
     onSuccess: (r) => {
-      if ('type' in r && r.type === 'layers')
+      if ('type' in r && r.type === 'layers') {
         client.setQueryData(visualKey(workspaceId, visualId), r.visual);
+        // La réponse d'une modification n'a pas `download_urls` (détail seulement) : sans relecture, le lien « Télécharger »
+        // disparaissait après un enregistrement.
+        void client.invalidateQueries({ queryKey: visualKey(workspaceId, visualId) });
+      }
       void client.invalidateQueries({ queryKey: ['visuals', workspaceId] });
       void client.invalidateQueries({ queryKey: balanceKey(workspaceId) });
     },
@@ -319,6 +323,8 @@ export function useCreateFormat(workspaceId: string, visualId: string) {
       }),
     onSuccess: (visual) => {
       client.setQueryData(visualKey(workspaceId, visualId), visual);
+      // Même raison : le nouveau format a besoin de son adresse de téléchargement, qui ne vient que du détail.
+      void client.invalidateQueries({ queryKey: visualKey(workspaceId, visualId) });
     },
   });
 }

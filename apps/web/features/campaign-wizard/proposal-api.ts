@@ -129,6 +129,8 @@ export const CampaignSchema = z.object({
   end_date: z.string().nullable().optional(),
   copy: CopySchema.default({}),
   chosen_proposal_version: z.number().nullable().optional(),
+  /** Visuel IA choisi à l'étape Visuel ; `null` : la photo de l'étape Sources. */
+  visual_id: z.string().nullable().optional(),
   cost: CostSchema,
 });
 export type Campaign = z.infer<typeof CampaignSchema>;

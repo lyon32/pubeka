@@ -237,6 +237,8 @@ export async function reachPreview(
   await page.getByRole('button', { name: 'Générer la proposition' }).click();
   await expect(page.getByText('Coût estimé')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Continuer', exact: true }).click();
+  // Étape Visuel (S23) : ces parcours gardent la photo envoyée à l'étape Sources.
+  await page.getByRole('button', { name: 'Garder ma photo' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Aperçu de ta pub' })).toBeVisible({
     timeout: 20_000,
   });

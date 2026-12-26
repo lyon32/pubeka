@@ -59,6 +59,11 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
   const overflow = result?.type === 'layers' && !result.saved ? result.overflow : [];
   const stale =
     edit.error instanceof ApiError && edit.error.problem?.meta?.reason === 'stale_version';
+  // Le visuel est l'image d'une pub déjà publiée : 409 `conflict`, `meta.reason = visual_published`.
+  const published =
+    edit.error instanceof ApiError &&
+    edit.error.status === 409 &&
+    edit.error.problem?.meta?.reason === 'visual_published';
   const sceneModels = models.data ?? [];
   const model = sceneModels.find((m) => m.id === sceneModel) ?? sceneModels[0] ?? null;
   const cost = model === null ? null : totalCredits(model, 'standard', 1);
@@ -145,6 +150,22 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
         </section>
       ) : null}
 
+      {published ? (
+        <section
+          role="alert"
+          className="bg-panel border-line flex flex-col gap-2 rounded-lg border p-4"
+        >
+          <h2 className="text-title font-bold">{t('published_title')}</h2>
+          <p className="text-muted">{t('published_body')}</p>
+          <Link
+            href={`/visuels/nouveau?similaire=${visual.id}`}
+            className={cn(buttonVariants({ variant: 'primary' }), 'w-full sm:w-fit')}
+          >
+            {t('published_action')}
+          </Link>
+        </section>
+      ) : null}
+
       {textLayers.length > 0 ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-title font-bold">{t('text_title')}</h2>
@@ -174,7 +195,7 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
                     })}
               </p>
             ))}
-            {edit.isError ? (
+            {edit.isError && !published ? (
               <p className="text-error text-sm font-semibold">
                 {stale ? t('stale') : t('save_error')}
               </p>
@@ -258,7 +279,7 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
               {t('scene_missing', { missing })}
             </p>
           ) : null}
-          {edit.isError ? (
+          {edit.isError && !published ? (
             <p role="alert" className="text-error font-semibold">
               {t('scene_error')}
             </p>

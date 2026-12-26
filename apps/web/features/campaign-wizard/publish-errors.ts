@@ -14,6 +14,9 @@ export type PublishFailureKind =
   | 'fields'
   | 'budget_too_low'
   | 'visual_expired'
+  | 'ai_visual_expired'
+  | 'visual_unusable'
+  | 'visual_required'
   | 'total_changed'
   | 'in_progress'
   | 'already_published'
@@ -42,6 +45,10 @@ export interface PublishFailure {
   uncertain?: boolean;
   /** Monnaie du compte publicitaire refusée par Meta (kind `currency_unsupported`). */
   currency?: string;
+  /** Visuel IA refusé (kind `visual_unusable`) : rendu absent, ou texte qui déborde de sa zone. */
+  defect?: 'render_missing' | 'text_overflow';
+  /** Le visuel IA en cause, pour renvoyer vers son texte à corriger. */
+  visualId?: string;
 }
 
 function text(value: unknown): string | undefined {
@@ -78,6 +85,17 @@ function failureOf(
       // Monnaie du compte refusée par Meta : un cas dédié (message et guide), pas une liste de champs.
       if (meta.reason === 'ad_account_currency_unsupported')
         return { kind: 'currency_unsupported', currency: text(meta.currency) ?? '' };
+      // Visuel IA inutilisable : son propre message (le serveur écrit en français, l'écran traduit).
+      if (meta.reason === 'visual_unusable') {
+        const visualId = text(meta.visual_id);
+        return {
+          kind: 'visual_unusable',
+          defect: meta.defect === 'text_overflow' ? 'text_overflow' : 'render_missing',
+          ...(visualId === undefined ? {} : { visualId }),
+        };
+      }
+      // Aucune image : ce n'est pas toujours « ajoute une photo » (un visuel choisi a pu disparaître).
+      if (meta.reason === 'visual_required') return { kind: 'visual_required' };
       const fields = issues.map((e) => ({ field: e.field, message: e.message }));
       return fields.some((f) => f.field === 'accept_liability')
         ? { kind: 'liability' }
@@ -102,7 +120,9 @@ function failureOf(
     case 'budget_too_low':
       return { kind: 'budget_too_low' };
     case 'gone':
-      return { kind: 'visual_expired' };
+      return text(meta.visual_id) === undefined
+        ? { kind: 'visual_expired' }
+        : { kind: 'ai_visual_expired' };
     case 'already_published':
       return { kind: 'already_published' };
     case 'rate_limited':
@@ -157,6 +177,7 @@ export function failureFromRecord(record: {
   const base = failureOf(
     record.code,
     {
+      ...(record.reason?.startsWith('visual_') === true ? { reason: record.reason } : {}),
       ...(record.title === undefined ? {} : { title: record.title }),
       ...(record.message === undefined ? {} : { message: record.message }),
     },

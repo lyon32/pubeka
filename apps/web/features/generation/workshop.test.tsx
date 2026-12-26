@@ -144,6 +144,60 @@ describe('Détail', () => {
     });
   });
 
+  // Les adresses de téléchargement ne viennent QUE du détail : la réponse d'une modification n'en porte pas. Après un
+  // enregistrement, le lien « Télécharger le format 4:5 » doit revenir (défaut vu en sombre à 1280 px : il disparaissait).
+  it('B3 : après « Enregistrer les textes », le lien de téléchargement du détail est relu et reste là', async () => {
+    const downloads = { '4:5': 'https://dl.test/v1-4x5.png' };
+    stub((url, init) =>
+      init?.method === 'POST'
+        ? { type: 'layers', saved: true, overflow: [], visual: visual('v1') }
+        : { ...visual('v1'), download_urls: downloads },
+    );
+    wrap(<VisualDetail workspaceId={WS} visualId="v1" canWrite />);
+    expect(
+      (await screen.findByRole('link', { name: 'Télécharger le format 4:5' })).getAttribute('href'),
+    ).toBe(downloads['4:5']);
+    fireEvent.change(screen.getByLabelText('Prix'), { target: { value: '6 000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer les textes' }));
+    await screen.findByRole('button', { name: 'Annuler' });
+    expect(
+      (await screen.findByRole('link', { name: 'Télécharger le format 4:5' })).getAttribute('href'),
+    ).toBe(downloads['4:5']);
+  });
+
+  it('visual_published : la modification des textes est refusée, on propose un visuel similaire', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        Promise.resolve(
+          init?.method === 'POST'
+            ? new Response(
+                JSON.stringify({
+                  type: 'x',
+                  title: 'conflict',
+                  status: 409,
+                  code: 'conflict',
+                  request_id: 'req_T',
+                  meta: { reason: 'visual_published' },
+                  errors: [],
+                }),
+                { status: 409, headers: { 'content-type': 'application/json' } },
+              )
+            : new Response(JSON.stringify(visual('v1')), { status: 200 }),
+        ),
+      ),
+    );
+    wrap(<VisualDetail workspaceId={WS} visualId="v1" canWrite />);
+    fireEvent.change(await screen.findByLabelText('Prix'), { target: { value: '6 000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer les textes' }));
+    expect(await screen.findByText('Ce visuel est dans une pub publiée')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Créer un visuel similaire' }).getAttribute('href'),
+    ).toBe('/visuels/nouveau?similaire=v1');
+    // Pas de message « non enregistré » en double.
+    expect(screen.queryByText(/Les textes n’ont pas été enregistrés/)).toBeNull();
+  });
+
   it('espace en lecture seule : aucune action de modification', async () => {
     stub(() => visual('v1'));
     wrap(<VisualDetail workspaceId={WS} visualId="v1" canWrite={false} />);
