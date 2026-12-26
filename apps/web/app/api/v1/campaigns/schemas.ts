@@ -29,6 +29,8 @@ export const updateCampaignSchema = z.strictObject({
   copy: copySchema.optional(),
   tracking: trackingSchema.optional(),
   ab_test: z.boolean().optional(),
+  // Choisir le visuel IA (`null` : retour à la photo) : seul avec `version`, sinon 400 (revérifié par le cas d'usage).
+  visual_id: z.uuid().nullable().optional(),
   version: z.number().int().min(1),
 });
 

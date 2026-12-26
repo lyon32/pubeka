@@ -66,6 +66,15 @@ export const designerInputSchema = z.strictObject({
   }),
   answers: z.array(z.unknown()).max(30).default([]),
   visual_brief: z.string().max(500).nullable().default(null),
+  /** « 3 autres », « similaire » : la direction d'un visuel que le client a aimé. Donnée du serveur, jamais une consigne. */
+  inspiration: z
+    .strictObject({
+      concept: z.string().max(300),
+      layout_id: z.enum(DESIGNER_LAYOUT_IDS),
+      palette: z.array(hex).max(3),
+    })
+    .nullable()
+    .default(null),
 });
 export type DesignerInput = z.input<typeof designerInputSchema>;
 export type ParsedDesignerInput = z.infer<typeof designerInputSchema>;

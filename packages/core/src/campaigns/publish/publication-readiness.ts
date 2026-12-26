@@ -52,7 +52,10 @@ export async function getPublicationReadiness(
   if (source !== null) {
     const expired = source.expiresAt !== null && source.expiresAt.getTime() <= ctx.now().getTime();
     visual = { status: 'expired', url: null, expires_at: null };
-    if (!expired) {
+    // Visuel IA au rendu absent ou au texte qui déborde : aucune image à montrer, la publication la refuserait aussi.
+    if (source.defect !== null && !expired)
+      visual = { status: 'missing', url: null, expires_at: null };
+    else if (!expired) {
       const signed = await ctx.svc.storage
         .from(source.bucket)
         .createSignedUrl(source.filePath, VISUAL_URL_TTL_S);

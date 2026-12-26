@@ -30,26 +30,20 @@ export interface SyncWorld {
 
 /** Rend `request_stats_refresh` disponible sur la base en mémoire (même règle que la fonction SQL de la migration 0015). */
 export function installRefreshRpc(w: PublishWorld): void {
-  const rpc = (name: string, args: { p_workspace: string; p_campaign: string; p_now: string }) => {
-    if (name !== 'request_stats_refresh') {
-      return Promise.resolve({
-        data: null,
-        error: { code: '42883', message: 'fonction inconnue' },
-      });
-    }
+  w.db.rpcHandlers.set('request_stats_refresh', (args) => {
     const row = w.db
       .rows('campaigns')
       .find((r) => r.id === args.p_campaign && r.workspace_id === args.p_workspace);
     const previous = row?.stats_refresh_requested_at;
+    const now = String(args.p_now);
     const open =
       row !== undefined &&
       (previous === null ||
         previous === undefined ||
-        Date.parse(previous as string) <= Date.parse(args.p_now) - 5 * MIN);
-    if (open) row.stats_refresh_requested_at = args.p_now;
-    return Promise.resolve({ data: open, error: null });
-  };
-  Reflect.set(w.db, 'rpc', rpc);
+        Date.parse(typeof previous === 'string' ? previous : '') <= Date.parse(now) - 5 * MIN);
+    if (open) row.stats_refresh_requested_at = now;
+    return open;
+  });
 }
 
 /** Campagne publiée, en relecture chez Meta (`in_review`) ou en diffusion (`active`). */

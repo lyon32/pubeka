@@ -337,3 +337,84 @@ describe('deux envois à la fois et réponses perdues', () => {
     expect((row().copy as { headline: string }).headline).toBe('Baskets à prix doux');
   });
 });
+
+describe('S23 : remplacer un visuel IA par une photo d’une campagne publiée', () => {
+  const VISUAL_AI = '00000000-0000-4000-8000-0000000000e1';
+  let metaCallsAtReplace: number[];
+
+  beforeEach(() => {
+    metaCallsAtReplace = [];
+    addPhoto();
+    Object.assign(row(), { visual_id: VISUAL_AI, visual_source_id: null });
+    s.w.db.rpcHandlers.set('replace_visual_with_photo', (args) => {
+      metaCallsAtReplace.push(s.fake.updates.length);
+      Object.assign(row(), { visual_id: null, visual_source_id: args.p_source });
+      return [{ outcome: 'done', released_visual_ids: [VISUAL_AI], version: 9 }];
+    });
+  });
+
+  it('Meta accepte d’abord ; la base est mise à jour après, en une transaction (replace_visual_with_photo)', async () => {
+    await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(s.fake.updates[0]?.creative).toMatchObject({ keepImage: false });
+    expect(metaCallsAtReplace).toEqual([1]);
+    expect(s.w.db.rpcCalls[0]).toMatchObject({
+      name: 'replace_visual_with_photo',
+      args: { p_workspace: W, p_campaign: s.id, p_source: PHOTO_2 },
+    });
+    expect(row()).toMatchObject({ visual_id: null, visual_source_id: PHOTO_2 });
+  });
+
+  it('un échec en base après l’accord de Meta : une seconde tentative en base seulement, Meta n’est jamais rappelé', async () => {
+    s.w.db.failNext.add('rpc:replace_visual_with_photo');
+    const view = await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(view.status).toBe('in_review');
+    expect(s.fake.updates).toHaveLength(1);
+    expect(s.w.db.rpcCalls).toHaveLength(2);
+    expect(row()).toMatchObject({
+      visual_id: null,
+      visual_source_id: PHOTO_2,
+      modifying_since: null,
+    });
+  });
+
+  it('deux échecs en base : signal clair dans la réponse (meta.applied, db_pending), Meta rappelé jamais, réservation levée', async () => {
+    s.w.db.rpcHandlers.set('replace_visual_with_photo', () => []);
+    const error = await failure(modify({ visual_source_id: PHOTO_2, confirm_review: true }));
+    expect(error.opts.meta).toMatchObject({
+      reason: 'visual_not_recorded',
+      applied: ['visual'],
+      uncertain: false,
+    });
+    expect(s.fake.updates).toHaveLength(1);
+    expect(s.w.db.rpcCalls).toHaveLength(2);
+    expect(row()).toMatchObject({ visual_id: VISUAL_AI, modifying_since: null });
+  });
+
+  it('source_not_found ou campaign_not_found après l’accord de Meta : pas de nouvelle tentative inutile, même signal', async () => {
+    s.w.db.rpcHandlers.set('replace_visual_with_photo', () => [
+      { outcome: 'source_not_found', released_visual_ids: [], version: null },
+    ]);
+    const error = await failure(modify({ visual_source_id: PHOTO_2, confirm_review: true }));
+    expect(error.opts.meta).toMatchObject({ reason: 'visual_not_recorded', applied: ['visual'] });
+    expect(s.fake.updates).toHaveLength(1);
+    expect(s.w.db.rpcCalls).toHaveLength(1);
+  });
+
+  it('un rejeu répare : la base rattrape la photo déjà acceptée par Meta', async () => {
+    const working = s.w.db.rpcHandlers.get('replace_visual_with_photo');
+    if (working === undefined) throw new Error('fonction simulée absente');
+    s.w.db.rpcHandlers.set('replace_visual_with_photo', () => []);
+    await failure(modify({ visual_source_id: PHOTO_2, confirm_review: true }));
+    expect(row()).toMatchObject({ visual_id: VISUAL_AI });
+    s.w.db.rpcHandlers.set('replace_visual_with_photo', working);
+    await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(row()).toMatchObject({ visual_id: null, visual_source_id: PHOTO_2 });
+  });
+
+  it('sans visuel IA : l’écriture directe de la photo reste celle de S18b, aucun appel à la fonction', async () => {
+    Object.assign(row(), { visual_id: null });
+    await modify({ visual_source_id: PHOTO_2, confirm_review: true });
+    expect(s.w.db.rpcCalls).toHaveLength(0);
+    expect(row().visual_source_id).toBe(PHOTO_2);
+  });
+});

@@ -6,7 +6,7 @@ import { AppError } from '@pubeka/contracts';
 import { FORMATS, type VisualFormat } from '@pubeka/media';
 import type { MemberCtx } from '../context';
 import type { GenerationDeps } from '../generations/ports';
-import { assertCanEdit, loadEditable } from './editable';
+import { assertCanEdit, loadEditable, refusedWrite } from './editable';
 import { renderStored } from './render-stored';
 import { CUTOUT_KEY, renderPathOf } from './visual-paths';
 import { layersToJson, type VisualSpecV1 } from './visual-spec';
@@ -53,14 +53,20 @@ export async function createVisualFormat(
       ),
     ],
   };
-  const stored = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
-    spec,
-    layers: layersToJson(current.layers),
-    renderPaths: { ...current.paths, [format]: path },
-  });
+  let stored: boolean;
+  try {
+    stored = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
+      spec,
+      layers: layersToJson(current.layers),
+      renderPaths: { ...current.paths, [format]: path },
+    });
+  } catch (error) {
+    await deps.storage.removeVisuals([path]);
+    throw error;
+  }
   if (!stored) {
     await deps.storage.removeVisuals([path]);
-    throw new AppError('conflict', { meta: { reason: 'stale_version' } });
+    throw await refusedWrite(ctx, deps, visualId);
   }
   return { path, method: 'crop' };
 }

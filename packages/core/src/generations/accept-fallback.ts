@@ -5,7 +5,7 @@ import type { MemberCtx } from '../context';
 import { toProviderStates } from '../media/provider-states';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { assertGenerationEnabled, checkModel } from './create-generation';
-import { creditsFor, planAttempts } from './generation-common';
+import { creditsFor, creditsMeta, planAttempts } from './generation-common';
 import { parseProviderParams } from './generation-config';
 import { offerReason } from './fallback-offer';
 import type { AttemptRef, GenerationDeps } from './ports';
@@ -73,8 +73,16 @@ export async function acceptFallback(
 
   if (res.outcome === 'too_late' || res.outcome === 'not_offered')
     throw new AppError('conflict', { meta: { reason: res.outcome } });
-  if (res.outcome === 'insufficient')
-    throw new AppError('insufficient_credits', { meta: { credits_needed: credits } });
+  if (res.outcome === 'insufficient') {
+    // Rien n'est rendu : l'ancienne réservation compte comme disponible (libération + réservation dans une transaction).
+    throw new AppError('insufficient_credits', {
+      meta: creditsMeta(
+        credits,
+        await deps.db.creditsAvailable(workspaceId),
+        job.creditsReserved - (await deps.db.creditsRefunded(jobId, workspaceId)),
+      ),
+    });
+  }
   if (res.outcome === 'budget')
     throw new AppError('provider_unavailable', { meta: { reason: 'budget_reached' } });
   if (res.outcome === 'unavailable')

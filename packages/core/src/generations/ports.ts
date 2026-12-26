@@ -73,6 +73,13 @@ export interface VisualRow {
   usedInCampaign: boolean;
   filesExpireAt: string | null;
   filesDeleted: boolean;
+  /** Réservé par le ménage à 7 jours (`files_purge_claimed_at`) : vu comme expiré, jamais modifié. */
+  purgeClaimed: boolean;
+  slot: number | null;
+  createdAt: string;
+  /** À valider avant usage (`readVisualSpec`, `readLayers`). */
+  spec: unknown;
+  layers: unknown;
   /** Format → chemin ; peut contenir la clé interne `cutout` (jamais montrée au client : voir `publicFormats`). */
   renderPaths: Record<string, string>;
 }
@@ -90,7 +97,12 @@ export interface VisualRecord {
   renderPaths: unknown;
   scenePath: string | null;
   filesDeleted: boolean;
+  /** Réservé par le ménage : les modifications répondent `gone`. */
+  filesPurgeClaimed: boolean;
   filesExpireAt: string | null;
+  chosen: boolean;
+  usedInCampaign: boolean;
+  createdAt: string;
 }
 
 /** Ce que le Designer reçoit en plus de la demande (S22) : langue de la Page, fiche de l'activité, kit de marque. */
@@ -153,11 +165,15 @@ export interface GenerationDb {
   cutoutModel(): Promise<ModelForGeneration | null>;
   /** Visuel d'un espace, `null` s'il n'existe pas dans CET espace. */
   getVisual(visualId: string, workspaceId: string): Promise<VisualRecord | null>;
+  /** Une publicité PUBLIÉE (`ads.visual_id`) montre ce visuel : son image est en ligne chez le fournisseur. */
+  visualInPublishedAd(visualId: string, workspaceId: string): Promise<boolean>;
   designContext(
     workspaceId: string,
     pageId: string | null,
     campaignId: string | null,
   ): Promise<DesignContext>;
+  /** Génération déjà créée avec cette `Idempotency-Key` dans CET espace (un rejeu), `null` sinon. */
+  jobIdByKey(workspaceId: string, idempotencyKey: string): Promise<string | null>;
   /** Génération d'un espace, `null` si elle n'existe pas dans CET espace. */
   getJob(jobId: string, workspaceId: string): Promise<GenerationJob | null>;
   getModel(modelId: string, level: 'standard' | 'high'): Promise<ModelForGeneration | null>;
@@ -165,6 +181,8 @@ export interface GenerationDb {
   getRequest(jobId: string, workspaceId: string): Promise<unknown>;
   routingRule(capability: string): Promise<RoutingInfo | null>;
   visualsOfJob(jobId: string, workspaceId: string): Promise<VisualRow[]>;
+  /** Solde total de l'espace (mensuel + bonus + achetés). */
+  creditsAvailable(workspaceId: string): Promise<number>;
   /** Crédits rendus pour cette génération (registre). */
   creditsRefunded(jobId: string, workspaceId: string): Promise<number>;
 }
@@ -174,7 +192,7 @@ export interface GenerationStorage {
   putVisual(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   removeVisuals(paths: readonly string[]): Promise<void>;
   /** Adresse signée de 15 minutes. */
-  signVisual(path: string, ttlSeconds: number): Promise<string>;
+  signVisual(path: string, ttlSeconds: number, downloadName?: string): Promise<string>;
   /** Adresse signée d'une image de référence de l'espace, lue par le fournisseur. */
   signReference(path: string, ttlSeconds: number): Promise<string>;
   /** Octets d'un fichier de l'espace (compartiment `sources`, photo du produit). `null` : absent. */
@@ -222,15 +240,18 @@ export function bindDbCalls(
 ): Omit<
   GenerationDb,
   | 'getJob'
+  | 'jobIdByKey'
   | 'getModel'
   | 'getRequest'
   | 'routingRule'
   | 'visualsOfJob'
   | 'creditsRefunded'
+  | 'creditsAvailable'
   | 'getDesign'
   | 'cutoutModel'
   | 'activeCutoutRefs'
   | 'getVisual'
+  | 'visualInPublishedAd'
   | 'designContext'
 > {
   return {

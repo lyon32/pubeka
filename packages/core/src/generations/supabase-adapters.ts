@@ -1,7 +1,7 @@
 // Branchement de `GenerationDb` et `GenerationStorage` sur Supabase (client service). Aucune règle métier ici.
 import { AppError } from '@pubeka/contracts';
 import type { ServiceClient } from '@pubeka/db';
-import { unwrap } from '@pubeka/db';
+import { creditBalances, unwrap } from '@pubeka/db';
 import { isProviderCode } from '@pubeka/media';
 import {
   bindDbCalls,
@@ -223,6 +223,18 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
       };
     },
 
+    async jobIdByKey(workspaceId, idempotencyKey): Promise<string | null> {
+      const row = maybe(
+        await svc
+          .from('generation_jobs')
+          .select('id')
+          .eq('workspace_id', workspaceId)
+          .eq('idempotency_key', idempotencyKey)
+          .maybeSingle(),
+      );
+      return row === null ? null : row.id;
+    },
+
     async getRequest(jobId, workspaceId): Promise<unknown> {
       const row = maybe(
         await svc
@@ -289,7 +301,7 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         await svc
           .from('visuals')
           .select(
-            'id, workspace_id, generation_job_id, page_id, slot, kind, spec, layers, render_paths, scene_path, files_deleted_at, files_expire_at',
+            'id, workspace_id, generation_job_id, page_id, slot, kind, spec, layers, render_paths, scene_path, files_deleted_at, files_purge_claimed_at, files_expire_at, chosen, used_in_campaign, created_at',
           )
           .eq('workspace_id', workspaceId)
           .eq('id', visualId)
@@ -308,8 +320,24 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         renderPaths: row.render_paths,
         scenePath: row.scene_path,
         filesDeleted: row.files_deleted_at !== null,
+        filesPurgeClaimed: row.files_purge_claimed_at !== null,
         filesExpireAt: row.files_expire_at,
+        chosen: row.chosen,
+        usedInCampaign: row.used_in_campaign,
+        createdAt: row.created_at,
       };
+    },
+
+    async visualInPublishedAd(visualId, workspaceId): Promise<boolean> {
+      const rows = unwrap(
+        await svc
+          .from('ads')
+          .select('id')
+          .eq('workspace_id', workspaceId)
+          .eq('visual_id', visualId)
+          .limit(1),
+      );
+      return rows.length > 0;
     },
 
     designContext: (workspaceId, pageId, campaignId) =>
@@ -337,7 +365,7 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         await svc
           .from('visuals')
           .select(
-            'id, kind, scene_path, chosen, used_in_campaign, files_expire_at, files_deleted_at, slot, render_paths',
+            'id, kind, scene_path, chosen, used_in_campaign, files_expire_at, files_deleted_at, files_purge_claimed_at, slot, render_paths, created_at, spec, layers',
           )
           .eq('workspace_id', workspaceId)
           .eq('generation_job_id', jobId)
@@ -351,8 +379,17 @@ export function createGenerationDb(svc: ServiceClient): GenerationDb {
         usedInCampaign: r.used_in_campaign,
         filesExpireAt: r.files_expire_at,
         filesDeleted: r.files_deleted_at !== null,
+        purgeClaimed: r.files_purge_claimed_at !== null,
+        slot: r.slot,
+        createdAt: r.created_at,
+        spec: r.spec,
+        layers: r.layers,
         renderPaths: stringPaths(r.render_paths),
       }));
+    },
+
+    async creditsAvailable(workspaceId) {
+      return (await creditBalances(svc, workspaceId)).total;
     },
 
     async creditsRefunded(jobId, workspaceId) {
@@ -411,8 +448,16 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
       const { error } = await svc.storage.from('visuals').remove([...paths]);
       if (error !== null) throw new AppError('internal_error', { cause: error });
     },
-    async signVisual(path, ttl) {
-      const { data, error } = await svc.storage.from('visuals').createSignedUrl(path, ttl);
+    async signVisual(path, ttl, downloadName) {
+      // `download` : l'adresse force le téléchargement (en-tête Content-Disposition), avec ce nom de fichier.
+      // https://supabase.com/docs/reference/javascript/storage-from-createsignedurl
+      const { data, error } = await svc.storage
+        .from('visuals')
+        .createSignedUrl(
+          path,
+          ttl,
+          downloadName === undefined ? undefined : { download: downloadName },
+        );
       if (error !== null) throw new AppError('internal_error', { cause: error });
       return data.signedUrl;
     },

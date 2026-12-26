@@ -10,7 +10,7 @@
 //  - textes, image et zone relancent l'examen de Meta (https://www.facebook.com/business/help/204798856225114) : la campagne passe en
 //    vérification. En pause, elle y reste : Meta l'examine sans la diffuser.
 import { AppError } from '@pubeka/contracts';
-import type { TablesUpdate } from '@pubeka/db';
+import { replaceVisualWithPhoto, type TablesUpdate } from '@pubeka/db';
 import { isAmbiguousMetaFailure, toAppError, type PublishPatch } from '@pubeka/platforms';
 import { createLogger } from '@pubeka/shared';
 import type { MemberCtx } from '../../context';
@@ -96,6 +96,8 @@ interface Step {
   fields: ChangedField[];
   patch: PublishPatch;
   values: TablesUpdate<'campaigns'>;
+  /** Photo qui remplace le visuel IA de la campagne : écrite en base APRÈS l'accord de Meta (S23). */
+  photoSourceId?: string;
 }
 
 /** Tout est lu et vérifié ici, avant le premier envoi : une valeur refusée n'envoie rien du tout. */
@@ -157,13 +159,18 @@ async function planSteps(
   }
   const content = fields.filter((f) => f === 'copy' || f === 'visual');
   if (content.length > 0) {
+    // Visuel IA remplacé par une photo : `campaigns.visual_id` et `visual_source_id` sont exclusifs, la bascule se fait en une
+    // transaction après l'accord de Meta (`replaceVisualWithPhoto`), pas par une écriture directe.
+    const photoSourceId = changes.visual?.sourceId ?? null;
+    const replacesAi = typeof row.visual_id === 'string' && photoSourceId !== null;
     steps.push({
       fields: content,
       patch: { creative: { spec, keepImage: changes.visual === undefined } },
       values: {
         ...(changes.copy === undefined ? {} : { copy: compact(changes.copy) }),
-        ...(changes.visual === undefined ? {} : { visual_source_id: changes.visual.sourceId }),
+        ...(changes.visual === undefined || replacesAi ? {} : { visual_source_id: photoSourceId }),
       },
+      ...(replacesAi ? { photoSourceId } : {}),
     });
   }
   return steps;
@@ -188,6 +195,41 @@ async function saveCreative(
       campaignId: row.id,
       code: written.error.code,
     });
+}
+
+/** Écriture en base après l'accord de Meta : au plus deux tentatives, immédiates (la fonction SQL se rejoue sans effet double). */
+const REPLACE_ATTEMPTS = 2;
+
+/**
+ * Meta a accepté la photo : la base la suit. Jamais de second appel à Meta (EC-META-05) : seule l'écriture EN BASE est retentée, une
+ * fois, tout de suite. Si elle échoue encore (ou refuse : `campaign_not_found`, `source_not_found`), la modification s'arrête avec
+ * `meta.reason = visual_not_recorded` et `meta.applied` (comme une étape refusée) : Meta a la photo, pas la base, et le journal le dit.
+ * La même modification renvoyée rattrape la base.
+ */
+async function replaceAfterMeta(ctx: MemberCtx, row: PublishRow, sourceId: string): Promise<void> {
+  let cause: unknown = null;
+  for (let attempt = 1; attempt <= REPLACE_ATTEMPTS; attempt += 1) {
+    try {
+      const result = await replaceVisualWithPhoto(ctx.svc, {
+        workspaceId: row.workspace_id,
+        campaignId: row.id,
+        sourceId,
+        now: ctx.now().toISOString(),
+      });
+      if (result.outcome === 'done' || result.outcome === 'noop') return;
+      // Refus net de la base : une seconde tentative donnerait la même réponse.
+      cause = new Error(`replace_visual_with_photo : ${result.outcome}`);
+      break;
+    } catch (error) {
+      cause = error;
+    }
+  }
+  logger.error('Photo acceptée par Meta, base non mise à jour', {
+    campaignId: row.id,
+    sourceId,
+    err: cause,
+  });
+  throw new AppError('internal_error', { meta: { reason: 'visual_not_recorded' }, cause });
 }
 
 function reviewEvent(status: PublishRow['status']): CampaignEvent | null {
@@ -225,6 +267,7 @@ export async function applyChanges(
       await save(ctx, row, step.values);
       if (result.creativeId !== null)
         await saveCreative(ctx, row, remote.refs.adId, result.creativeId);
+      if (step.photoSourceId !== undefined) await replaceAfterMeta(ctx, row, step.photoSourceId);
     }
     await options.beforeReview?.();
   } catch (error) {

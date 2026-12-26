@@ -576,6 +576,7 @@ RLS : activée · 1 politique(s)
 | Index | Définition |
 |---|---|
 | ads_campaign_meta_ad_uniq | `UNIQUE public.ads USING btree (campaign_id, meta_ad_id) WHERE (meta_ad_id IS NOT NULL)` |
+| ads_visual_idx | `public.ads USING btree (visual_id) WHERE (visual_id IS NOT NULL)` |
 
 RLS : activée · 1 politique(s)
 
@@ -968,6 +969,7 @@ RLS : activée · 1 politique(s)
 | lock_pause_retry_at | timestamp with time zone | oui |  |
 | visual_source_id | uuid | oui |  |
 | modifying_since | timestamp with time zone | oui |  |
+| visual_id | uuid | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -995,10 +997,12 @@ RLS : activée · 1 politique(s)
 | Contrôle | `CHECK (((vat_rate >= (0)::numeric) AND (vat_rate <= 0.5)))` |
 | Contrôle | `CHECK ((version >= 1))` |
 | Contrôle | `CHECK ((char_length(visual_brief) <= 1000))` |
+| Contrôle | `CHECK (((visual_id IS NULL) OR (visual_source_id IS NULL)))` |
 | Clé étrangère | `FOREIGN KEY (ad_account_id) REFERENCES ad_accounts(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (analysis_id) REFERENCES analyses(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (created_by) REFERENCES profiles(id)` |
 | Clé étrangère | `FOREIGN KEY (page_id) REFERENCES pages(id) ON DELETE SET NULL` |
+| Clé étrangère | `FOREIGN KEY (visual_id) REFERENCES visuals(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (visual_source_id) REFERENCES sources(id) ON DELETE SET NULL` |
 | Clé étrangère | `FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE` |
 | n | `NOT NULL ab_test` |
@@ -1028,6 +1032,7 @@ RLS : activée · 1 politique(s)
 | campaigns_pause_reason_idx | `public.campaigns USING btree (workspace_id) WHERE (pause_reason IS NOT NULL)` |
 | campaigns_publish_key_idx | `public.campaigns USING btree (workspace_id, publish_idempotency_key) WHERE (publish_idempotency_key IS NOT NULL)` |
 | campaigns_publish_ref_uniq | `UNIQUE public.campaigns USING btree (workspace_id, publish_ref) WHERE (publish_ref IS NOT NULL)` |
+| campaigns_visual_idx | `public.campaigns USING btree (visual_id) WHERE (visual_id IS NOT NULL)` |
 | campaigns_visual_source_idx | `public.campaigns USING btree (visual_source_id) WHERE (visual_source_id IS NOT NULL)` |
 | campaigns_workspace_id_status_idx | `public.campaigns USING btree (workspace_id, status)` |
 
@@ -2200,6 +2205,7 @@ RLS : activée · 1 politique(s)
 | Index | Définition |
 |---|---|
 | visuals_files_expire_at_idx | `public.visuals USING btree (files_expire_at) WHERE (files_deleted_at IS NULL)` |
+| visuals_workspace_created_idx | `public.visuals USING btree (workspace_id, created_at DESC, id DESC)` |
 
 RLS : activée · 2 politique(s)
 

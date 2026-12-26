@@ -123,4 +123,8 @@ export * from './visuals/edit';
 export * from './visuals/classify-edit';
 export * from './visuals/scene-edit';
 export * from './visuals/formats';
+export * from './visuals/visual-view';
+export * from './visuals/visual-library';
+export * from './visuals/edit-visual';
+export * from './media/credit-balance';
 export type { VisualView } from './visuals/editable';

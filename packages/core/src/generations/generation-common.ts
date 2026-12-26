@@ -3,7 +3,7 @@ import { AppError } from '@pubeka/contracts';
 import type { AttemptRow, Json } from '@pubeka/db';
 import type { MediaResult } from '@pubeka/media';
 import { z } from 'zod';
-import { generationRequestSchema, type GenerationRequest } from './generation-schemas';
+import { parseStoredRequest, type GenerationRequest } from './generation-schemas';
 import type { AttemptRef, GenerationDb } from './ports';
 
 /** La tentative d'un travail : introuvable ou d'un autre espace = `not_found`. */
@@ -19,8 +19,7 @@ export async function loadRequest(
   db: GenerationDb,
   ref: AttemptRef,
 ): Promise<GenerationRequest | null> {
-  const parsed = generationRequestSchema.safeParse(await db.getRequest(ref.jobId, ref.workspaceId));
-  return parsed.success ? parsed.data : null;
+  return parseStoredRequest(await db.getRequest(ref.jobId, ref.workspaceId))?.request ?? null;
 }
 
 const resultSchema = z.union([
@@ -76,4 +75,21 @@ export function planAttempts(
     out.push({ slot, expectedCount: Math.min(perRequest, count - slot) });
   }
   return out;
+}
+
+/**
+ * `meta` d'un refus faute de crédits (API_SPEC §3) : le manque réel, jamais moins de 1. Le solde est relu APRÈS le refus : il a pu
+ * changer entre-temps (achat), d'où le plancher à 1. `reclaimable` : crédits rendus par la même transaction (bascule).
+ */
+export function creditsMeta(
+  needed: number,
+  balance: number,
+  reclaimable = 0,
+): { credits_needed: number; credits_available: number; credits_missing: number } {
+  const available = Math.max(0, balance + reclaimable);
+  return {
+    credits_needed: needed,
+    credits_available: available,
+    credits_missing: Math.max(1, needed - available),
+  };
 }

@@ -677,6 +677,7 @@ export type Database = {
           vat_rate: number | null;
           version: number;
           visual_brief: string | null;
+          visual_id: string | null;
           visual_source_id: string | null;
           workspace_id: string;
         };
@@ -728,6 +729,7 @@ export type Database = {
           vat_rate?: number | null;
           version?: number;
           visual_brief?: string | null;
+          visual_id?: string | null;
           visual_source_id?: string | null;
           workspace_id: string;
         };
@@ -779,6 +781,7 @@ export type Database = {
           vat_rate?: number | null;
           version?: number;
           visual_brief?: string | null;
+          visual_id?: string | null;
           visual_source_id?: string | null;
           workspace_id?: string;
         };
@@ -809,6 +812,13 @@ export type Database = {
             columns: ['page_id'];
             isOneToOne: false;
             referencedRelation: 'pages';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'campaigns_visual_id_fkey';
+            columns: ['visual_id'];
+            isOneToOne: false;
+            referencedRelation: 'visuals';
             referencedColumns: ['id'];
           },
           {
@@ -2907,6 +2917,14 @@ export type Database = {
         Args: { p_job: string; p_sha: string; p_workspace: string };
         Returns: boolean;
       };
+      replace_visual_with_photo: {
+        Args: { p_campaign: string; p_now: string; p_source: string; p_workspace: string };
+        Returns: {
+          outcome: string;
+          released_visual_ids: string[];
+          version: number;
+        }[];
+      };
       request_stats_refresh: {
         Args: { p_campaign: string; p_now: string; p_workspace: string };
         Returns: boolean;
@@ -2985,6 +3003,21 @@ export type Database = {
           ws: string;
         };
         Returns: string;
+      };
+      use_visual_in_campaign: {
+        Args: {
+          p_campaign: string;
+          p_expected_version?: number;
+          p_now: string;
+          p_visual: string;
+          p_workspace: string;
+        };
+        Returns: {
+          outcome: string;
+          reason: string;
+          released_visual_id: string;
+          version: number;
+        }[];
       };
       waiting_generations: {
         Args: { p_limit?: number; p_now?: string };

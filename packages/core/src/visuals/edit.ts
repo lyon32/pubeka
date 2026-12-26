@@ -21,6 +21,7 @@ import { assertLogoPath } from '../meta/brand-kit';
 import {
   assertCanEdit,
   loadEditable,
+  refusedWrite,
   renderedFormats,
   toView,
   type EditableVisual,
@@ -160,6 +161,21 @@ async function renderFormats(
   return { paths, written, overflow, flags, layers: kept };
 }
 
+/**
+ * Les textes d'un visuel montré par une publicité PUBLIÉE ne changent plus : Pubeka montrerait une image qui n'est pas celle en ligne
+ * chez Meta. Un autre format reste permis (nouveau fichier, rien ne remplace l'image publiée). Refus rapide, avant tout rendu : la base
+ * refait ce contrôle, de façon atomique, au moment de l'écriture.
+ */
+async function assertNotPublished(
+  ctx: MemberCtx,
+  deps: Pick<GenerationDeps, 'db'>,
+  visualId: string,
+): Promise<void> {
+  if (await deps.db.visualInPublishedAd(visualId, ctx.workspace.id)) {
+    throw new AppError('conflict', { meta: { reason: 'visual_published' } });
+  }
+}
+
 export async function applyLayerEdit(
   ctx: MemberCtx,
   deps: Pick<GenerationDeps, 'db' | 'storage'>,
@@ -170,6 +186,7 @@ export async function applyLayerEdit(
   const parsed = patchListSchema.safeParse(rawPatch);
   if (!parsed.success) throw new AppError('validation_failed');
   const current = await loadEditable(ctx, deps, visualId);
+  await assertNotPublished(ctx, deps, visualId);
   const { layers, touched } = await patched(ctx, deps, current.layers, parsed.data);
 
   const rev = current.spec.rev + 1;
@@ -203,15 +220,23 @@ export async function applyLayerEdit(
     flags: [...current.spec.flags.filter((f) => f !== 'LOGO_UNREADABLE'), ...rendered.flags],
     overflow: rendered.overflow,
   };
-  const written = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
-    spec,
-    layers: layersToJson(rendered.layers),
-    renderPaths,
-  });
+  // Le contrôle « publié ou en cours de publication » est refait par la base, dans la même transaction que l'écriture et sous le
+  // verrou du visuel (migration 0031) : une publication arrivée pendant le rendu refuse ici (conflict) et les nouveaux fichiers repartent.
+  let written: boolean;
+  try {
+    written = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
+      spec,
+      layers: layersToJson(rendered.layers),
+      renderPaths,
+    });
+  } catch (error) {
+    await deps.storage.removeVisuals(rendered.written);
+    throw error;
+  }
   if (!written) {
     // Version périmée (une autre modification est passée) : le nouveau fichier part, l'ancien rendu reste.
     await deps.storage.removeVisuals(rendered.written);
-    throw new AppError('conflict', { meta: { reason: 'stale_version' } });
+    throw await refusedWrite(ctx, deps, visualId);
   }
   // La base a accepté : l'ancien rendu n'est plus référencé. Une suppression en échec laisse un fichier orphelin (journalisé).
   const old = formats.map((f) => current.paths[f]).filter((p): p is string => p !== undefined);

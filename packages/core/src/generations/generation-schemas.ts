@@ -1,6 +1,6 @@
 // Corps de POST /generations (openapi `GenerationRequest`). `packages/contracts` n'a que le type généré : le schéma
 // Zod strict est ici. `VisualSpec` (S22, `core/visuals`) lit le `spec` de S21 (version 0) et celui de S22 (version 1).
-import { CAPABILITIES } from '@pubeka/media';
+import { CAPABILITIES, LAYOUT_IDS } from '@pubeka/media';
 import { z } from 'zod';
 
 /** Plafond de la colonne `generation_jobs.request` (0026) : 20 000 octets du texte jsonb. */
@@ -50,3 +50,25 @@ export const generationRequestSchema = z
   .refine((request) => jsonbBytesUpperBound(request) <= MAX_REQUEST_BYTES);
 
 export type GenerationRequest = z.infer<typeof generationRequestSchema>;
+
+/** « Similaire » : la direction du visuel source, écrite par le serveur dans la demande gardée (jamais reçue du navigateur). */
+export const inspirationSchema = z.strictObject({
+  concept: z.string().max(300),
+  layout_id: z.enum(LAYOUT_IDS),
+  palette: z.array(z.string().regex(/^#[0-9A-Fa-f]{6}$/)).max(3),
+});
+export type Inspiration = z.infer<typeof inspirationSchema>;
+
+/** La demande gardée dans la génération : le corps validé, plus l'`inspiration` posée par le serveur. `null` : illisible. */
+export function parseStoredRequest(
+  raw: unknown,
+): { request: GenerationRequest; inspiration: Inspiration | null } | null {
+  const record = z.record(z.string(), z.unknown()).safeParse(raw);
+  if (!record.success) return null;
+  const { inspiration, ...body } = record.data;
+  const request = generationRequestSchema.safeParse(body);
+  if (!request.success) return null;
+  if (inspiration === undefined) return { request: request.data, inspiration: null };
+  const parsed = inspirationSchema.safeParse(inspiration);
+  return parsed.success ? { request: request.data, inspiration: parsed.data } : null;
+}

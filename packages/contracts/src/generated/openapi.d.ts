@@ -645,6 +645,11 @@ export interface paths {
          * @description `version` est obligatoire (EC-TEAM-08). Version périmée : `409 conflict` avec `meta.current_version`, rien n'est modifié.
          *     S15 ne modifie que les brouillons (`draft`) ; la modification d'une campagne publiée arrive avec S16. Chaque champ
          *     est revalidé par le serveur (budget 100 à 1 000 000 centimes, dates, textes) ; le coût est recalculé. `copy` et `targeting` sont fusionnés champ par champ ; `geo` et `targeting.interests` sont remplacés en entier.
+         *
+         *     `visual_id` (S23) choisit le visuel IA de la campagne (`null` : retour à la photo) et s'envoie SEUL avec `version` : mélangé à un
+         *     autre champ, `400 validation_failed` et rien n'est écrit. Le renvoyer à l'identique est sans effet (`200`). Visuel inconnu ou d'un
+         *     autre espace : `404`. Visuel supprimé, déjà réservé par le ménage ou échu : `410 gone` (`meta.reason` : `visual_deleted`,
+         *     `visual_reserved` ou `visual_expired`). Choisir un visuel retire la photo choisie (les deux sont exclusifs).
          */
         patch: operations["updateCampaign"];
         trace?: never;
@@ -1184,7 +1189,7 @@ export interface paths {
         put?: never;
         /**
          * Lancer une génération (crédits réservés) — asynchrone
-         * @description Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). 503 provider_unavailable : fournisseur en pause, modèle non actif ou sans la capacité demandée, budget du mois atteint ou aucun secours. Le coût estimé est calculé par la base (jamais fourni par l'appelant) ; au moins un crédit par visuel.
+         * @description Réservation des crédits, test du budget du fournisseur et écriture des tentatives d'envoi dans une seule transaction : un refus n'écrit rien. 400 validation_failed : corps invalide, référence hors de l'espace. 402 insufficient_credits : solde insuffisant (meta.credits_missing). 403 : role_insufficient (viewer), workspace_read_only, workspace_locked ou workspace_suspended. 404 not_found : espace inconnu ou autre espace. 409 idempotency_key_reused : même Idempotency-Key avec un corps différent (le même corps rend la génération déjà créée). Avec similar_to_visual_id (images) : 404 not_found si le visuel source est inconnu ; 409 conflict (meta.reason = legacy_visual ou not_image) ; 410 gone si ses fichiers sont partis, ou meta.reason = product_photo_gone si la photo du produit n'existe plus. Dans tous ces cas, aucun crédit n'est réservé. 503 provider_unavailable : fournisseur en pause, modèle non actif ou sans la capacité demandée, budget du mois atteint ou aucun secours. Le coût estimé est calculé par la base (jamais fourni par l'appelant) ; au moins un crédit par visuel.
          */
         post: operations["createGeneration"];
         delete?: never;
@@ -1271,7 +1276,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Atelier visuels */
+        /**
+         * Atelier visuels (tout membre)
+         * @description Du plus récent au plus ancien. Par défaut, les visuels dont les fichiers sont supprimés ou réservés par le ménage sont masqués ; include_expired=true les rend, avec status expired et aucune adresse. filter : chosen (choisis), used (utilisés dans une campagne), expiring (non utilisés, fichiers échus sous 48 h), video (vidéos). Le curseur est opaque : le rendre tel quel pour la page suivante. Curseur invalide : 400 validation_failed. Aucun chemin de stockage dans la réponse, seulement des adresses signées de 15 minutes.
+         */
         get: operations["listVisuals"];
         put?: never;
         post?: never;
@@ -1291,14 +1299,20 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Détail d'un visuel (URL signées temporaires) */
+        /**
+         * Détail d'un visuel (adresses signées temporaires, adresses de téléchargement)
+         * @description Tout membre. 404 not_found : inconnu ou autre espace. 410 gone : fichiers supprimés, réservés par le ménage ou échus.
+         */
         get: operations["getVisual"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Marquer comme choisi (référence pour « similaire ») */
+        /**
+         * Marquer comme choisi (référence pour « similaire »)
+         * @description Propriétaire ou éditeur, espace en écriture. Idempotent : choisir deux fois donne le même résultat. 403 role_insufficient (lecteur) ; 404 not_found (autre espace) ; 410 gone (fichiers supprimés, réservés ou échus).
+         */
         patch: operations["chooseVisual"];
         trace?: never;
     };
@@ -1317,7 +1331,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Modifier un visuel (texte/numéro/logo = instantané et gratuit ; scène = IA et crédits) */
+        /**
+         * Modifier un visuel (texte, couleur, logo = instantané et gratuit ; scène = IA et crédits)
+         * @description Trois formes. (1) {layers} : modifications structurées, 200 type layers, 0 crédit, sans IA ; un texte qui déborde ou un caractère absent de la police donne saved false, rien n'est enregistré. (2) {instruction} : l'assistant classe la demande, sans dépenser un crédit : 200 type layers (appliquée), type question, ou type scene (la demande touche la scène : l'écran montre alors les modèles et leur coût). (3) {instruction, scene:{model_id, level}} : 202 Generation (crédits réservés), sans reclasser ; Idempotency-Key obligatoire (le même corps rend la même génération ; 409 idempotency_key_reused si le corps change). 400 validation_failed ; 402 insufficient_credits (meta.credits_missing) ; 403 role_insufficient ou workspace_read_only ; 404 not_found (autre espace) ; 409 conflict (meta.reason legacy_visual : visuel d'avant les calques ; stale_version : modifié entre-temps ; not_image ; visual_published : une publicité publiée montre ce visuel, les textes ne changent plus et rien n'est écrit, y compris si la publication arrive pendant le rendu ; un autre format reste permis) ; 410 gone ; 503 provider_unavailable.
+         */
         post: operations["editVisual"];
         delete?: never;
         options?: never;
@@ -1337,7 +1354,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Créer un autre format (inclus, sans crédit) */
+        /**
+         * Créer un autre format (inclus, sans crédit)
+         * @description Recadrage par le code, sans IA ni crédit. Idempotent : un format déjà créé est rendu tel quel. 200 avec le visuel. 403 role_insufficient ; 404 not_found ; 409 conflict (legacy_visual, stale_version) ; 410 gone.
+         */
         post: operations["createVisualFormat"];
         delete?: never;
         options?: never;
@@ -1375,6 +1395,28 @@ export interface paths {
         };
         /** Mouvements de crédits */
         get: operations["getLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/credits/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Solde de crédits (tout membre, tout rôle)
+         * @description Le total des crédits disponibles (mensuels, bonus, achetés), en entier. Le détail par catégorie reste réservé au propriétaire (GET /billing).
+         */
+        get: operations["getCreditBalance"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2287,6 +2329,11 @@ export interface components {
                 pixel_id?: string;
             } | null;
             visual_brief?: string | null;
+            /**
+             * Format: uuid
+             * @description Visuel IA choisi pour la campagne ; `null` : la photo de l'analyse. C'est EXACTEMENT l'image publiée (rendu 4:5, texte compris).
+             */
+            visual_id?: string | null;
             ab_test?: boolean;
             editable: boolean;
             chosen_proposal_version?: number | null;
@@ -2466,6 +2513,11 @@ export interface components {
                 pixel_id?: string;
             } | null;
             ab_test?: boolean;
+            /**
+             * Format: uuid
+             * @description Choisir un visuel (`null` : revenir à la photo). Seul champ avec `version` : sinon 400 validation_failed. Visuel supprimé ou échu : 410.
+             */
+            visual_id?: string | null;
             /** @description Version lue ; périmée → 409 conflict avec meta.current_version */
             version: number;
         };
@@ -2815,7 +2867,10 @@ export interface components {
             campaign_id?: string;
             product_image_path?: string;
             reference_paths?: string[];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Seulement pour c1_text_to_image et c2_reference_to_image ; une autre capacité répond 400 validation_failed (meta.reason similar_unsupported), rien n'est réservé.
+             */
             similar_to_visual_id?: string;
             answers?: components["schemas"]["Answer"][];
             /** @description Textes du client, posés tels quels par le code sur le visuel (jamais réécrits par l'IA). */
@@ -2835,6 +2890,13 @@ export interface components {
             /** @description Consigne de modification de la scène, avec edit_of_visual_id. */
             instruction?: string;
         };
+        GenerationSlot: {
+            slot: number;
+            /** @enum {string} */
+            state: "waiting" | "running" | "ready" | "failed" | "refused" | "expired";
+            /** Format: uuid */
+            visual_id: string | null;
+        };
         Generation: {
             /** Format: uuid */
             id: string;
@@ -2852,35 +2914,113 @@ export interface components {
                 display_name?: string;
                 credits?: number;
             } | null;
+            /** @description Nombre de visuels demandés ; slots en a un par visuel, dans l'ordre. */
+            count: number;
+            slots: components["schemas"]["GenerationSlot"][];
             visuals?: components["schemas"]["Visual"][];
+        };
+        /** @description Un calque : texte (role, text, color éventuelle) ou logo (role logo, rien d'autre). */
+        VisualLayer: {
+            role: string;
+            text?: string;
+            color?: string;
         };
         Visual: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             kind: "image" | "video";
-            /** @enum {string} */
-            status: "pending" | "ready" | "failed" | "expired";
+            /**
+             * @description expired : fichiers supprimés, réservés par le ménage ou échus (jamais un visuel utilisé, sauf supprimé ou réservé) ; plus aucune adresse.
+             * @enum {string}
+             */
+            status: "ready" | "expired";
             /** @description URL signées valables 15 minutes, par format */
-            formats?: {
+            formats: {
                 [key: string]: string;
             };
-            chosen?: boolean;
-            used_in_campaign?: boolean;
+            chosen: boolean;
+            used_in_campaign: boolean;
+            /**
+             * Format: date-time
+             * @description Date de suppression des fichiers ; null pour un visuel utilisé par une campagne (le ménage ne le prend jamais, il n'est jamais échu).
+             */
+            files_expire_at: string | null;
             /** Format: date-time */
-            files_expire_at?: string | null;
+            created_at: string;
             concept?: string;
+            model_id: string | null;
+            /**
+             * @description 0 : visuel d'avant les calques (affichable, jamais modifiable : 409 legacy_visual).
+             * @enum {integer}
+             */
+            spec_version: 0 | 1;
+            rev: number | null;
+            /** @description Jamais un chemin de fichier. */
+            layers: components["schemas"]["VisualLayer"][];
+            overflow: {
+                role: string;
+                /** @enum {string} */
+                reason: "too_long" | "missing_glyph";
+                min_font_px: number;
+                chars?: string[];
+            }[];
+            /** @description Détail seulement : mêmes fichiers, adresses qui forcent le téléchargement. */
+            download_urls?: {
+                [key: string]: string;
+            };
         };
         VisualList: {
             data: components["schemas"]["Visual"][];
+            /** @description Opaque */
             next_cursor?: string | null;
         };
-        VisualEditRequest: {
-            instruction: string;
-            /** @description Obligatoire si la modification touche la scène */
-            model_id?: string;
+        LayerEdit: {
+            role: string;
             /** @enum {string} */
-            level?: "standard" | "high";
+            op: "set_text";
+            value: string;
+        } | {
+            role: string;
+            /** @enum {string} */
+            op: "set_color";
+            value: string;
+        } | {
+            role: string;
+            /** @enum {string} */
+            op: "remove";
+        } | {
+            /** @enum {string} */
+            role: "logo";
+            /** @enum {string} */
+            op: "set_logo";
+            value: string;
+        };
+        VisualEditRequest: {
+            layers: components["schemas"]["LayerEdit"][];
+        } | {
+            instruction: string;
+            /** @description Confirmation de la modification de scène : dépense des crédits (202). */
+            scene?: {
+                model_id: string;
+                /** @enum {string} */
+                level: "standard" | "high";
+            };
+        };
+        VisualEditResult: {
+            /** @enum {string} */
+            type: "layers";
+            saved: boolean;
+            overflow: Record<string, never>[];
+            visual: components["schemas"]["Visual"];
+        } | {
+            /** @enum {string} */
+            type: "question";
+            question: string;
+        } | {
+            /** @enum {string} */
+            type: "scene";
+            instruction: string;
         };
         Billing: {
             /** @enum {string} */
@@ -4359,6 +4499,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
             422: components["responses"]["Unprocessable"];
         };
     };
@@ -4995,6 +5136,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -5091,6 +5233,7 @@ export interface operations {
         parameters: {
             query?: {
                 filter?: "chosen" | "used" | "expiring" | "video";
+                include_expired?: boolean;
                 limit?: components["parameters"]["Limit"];
                 cursor?: components["parameters"]["Cursor"];
             };
@@ -5111,7 +5254,10 @@ export interface operations {
                     "application/json": components["schemas"]["VisualList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getVisual: {
@@ -5135,8 +5281,11 @@ export interface operations {
                     "application/json": components["schemas"]["Visual"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             410: components["responses"]["Gone"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     chooseVisual: {
@@ -5166,7 +5315,12 @@ export interface operations {
                     "application/json": components["schemas"]["Visual"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            410: components["responses"]["Gone"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     editVisual: {
@@ -5188,13 +5342,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Modification de calque appliquée */
+            /** @description Calque appliqué ou question ou scène à confirmer */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Visual"];
+                    "application/json": components["schemas"]["VisualEditResult"];
                 };
             };
             /** @description Modification de scène lancée */
@@ -5206,9 +5360,15 @@ export interface operations {
                     "application/json": components["schemas"]["Generation"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             402: components["responses"]["PaymentRequired"];
-            422: components["responses"]["Unprocessable"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     createVisualFormat: {
@@ -5229,8 +5389,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description En cours */
-            202: {
+            /** @description Format créé */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5238,7 +5398,13 @@ export interface operations {
                     "application/json": components["schemas"]["Visual"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getBilling: {
@@ -5289,6 +5455,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCreditBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        credits: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     createCheckout: {

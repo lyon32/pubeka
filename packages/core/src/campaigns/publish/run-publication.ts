@@ -206,6 +206,8 @@ async function persistRefs(
         .limit(1),
     );
     const reused = emptied[0];
+    // Le visuel IA réellement envoyé à Meta (S23) ; nul pour une photo. La campagne est déjà `publishing` : le visuel est réservé.
+    const visualId = run.inputs.visual?.visualId ?? null;
     const written =
       reused === undefined
         ? await run.svc.from('ads').insert({
@@ -215,10 +217,16 @@ async function persistRefs(
             meta_creative_id: refs.creativeId,
             format: '4:5',
             status: 'paused',
+            visual_id: visualId,
           })
         : await run.svc
             .from('ads')
-            .update({ meta_ad_id: refs.adId, meta_creative_id: refs.creativeId, status: 'paused' })
+            .update({
+              meta_ad_id: refs.adId,
+              meta_creative_id: refs.creativeId,
+              status: 'paused',
+              visual_id: visualId,
+            })
             .eq('workspace_id', run.row.workspace_id)
             .eq('id', reused.id);
     // 23505 : déjà enregistrée par une exécution précédente, sans conséquence.

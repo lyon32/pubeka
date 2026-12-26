@@ -4,6 +4,8 @@
 import { AppError } from '@pubeka/contracts';
 import type { DbClient } from '@pubeka/db';
 import { effectiveStatus, type ConnectionStatus } from '../../meta/view';
+import { readRenderPaths, readVisualSpec } from '../../visuals/visual-spec';
+import { visualFilesEnd } from '../../visuals/visual-view';
 import type { CampaignRow } from '../campaign-view';
 
 export interface PageInfo {
@@ -32,11 +34,31 @@ export interface ConnectionInfo {
   expiresAt: Date | null;
 }
 
+/** Pourquoi un visuel IA ne se publie pas tel quel : rendu 4:5 absent, ou texte qui déborde de sa zone. */
+export type VisualDefect = 'render_missing' | 'text_overflow';
+
 export interface VisualInfo {
-  sourceId: string;
-  bucket: 'sources';
+  /** Photo de l'analyse ; nul pour un visuel IA. */
+  sourceId: string | null;
+  /** Visuel IA choisi (S23) ; nul pour une photo. */
+  visualId: string | null;
+  bucket: 'sources' | 'visuals';
   filePath: string;
   expiresAt: Date | null;
+  defect: VisualDefect | null;
+}
+
+/** Refus clair, avant toute dépense, d'un visuel IA inutilisable. `null` : rien à reprocher. */
+export function unusableVisualError(visual: VisualInfo): AppError | null {
+  if (visual.defect === null) return null;
+  const message =
+    visual.defect === 'render_missing'
+      ? 'Le visuel choisi n’a pas d’image prête au format de la pub. Refais-le ou choisis-en un autre.'
+      : 'Le texte du visuel choisi déborde de sa zone. Raccourcis-le ou choisis un autre visuel.';
+  return new AppError('validation_failed', {
+    errors: [{ field: 'visual', code: 'invalid_value', message }],
+    meta: { reason: 'visual_unusable', defect: visual.defect, visual_id: visual.visualId },
+  });
 }
 
 export interface BusinessInfo {
@@ -177,17 +199,61 @@ async function loadBusiness(
 }
 
 /**
- * Visuel de la pub tant que l'étape « Visuel » (S23) n'existe pas : la première PHOTO téléversée à l'étape Sources de l'analyse
- * (déjà ré-encodée, sans EXIF, S14), ou celle choisie après le lancement (`visual_source_id`, S18b). Voir le rapport de S16 : choix à confirmer quand S23 livrera les visuels.
+ * Visuel de la pub : le visuel IA choisi à l'étape « Visuel » (`visual_id`, S23), sinon une PHOTO téléversée à l'étape Sources de
+ * l'analyse (déjà ré-encodée, sans EXIF, S14) : celle choisie après le lancement (`visual_source_id`, S18b) ou la première.
  */
 async function loadVisual(
   reader: DbClient,
   workspaceId: string,
   sourceIds: string[],
-  chosenId: string | null,
+  chosen: { sourceId: string | null; visualId: string | null },
 ): Promise<VisualInfo | null> {
+  // Un visuel IA choisi est l'image publiée, ou rien : jamais un repli silencieux sur la photo.
+  if (chosen.visualId !== null) return loadChosenVisual(reader, workspaceId, chosen.visualId);
+  const chosenId = chosen.sourceId;
   const photos = await loadPhotos(reader, workspaceId, sourceIds);
   return photos.find((photo) => photo.sourceId === chosenId) ?? photos[0] ?? null;
+}
+
+/** Le visuel IA choisi : son rendu 4:5 (texte compris) du compartiment `visuals`, jamais la scène sans texte. */
+async function loadChosenVisual(
+  reader: DbClient,
+  workspaceId: string,
+  visualId: string,
+): Promise<VisualInfo | null> {
+  const found = await reader
+    .from('visuals')
+    .select(
+      'id, spec, render_paths, files_expire_at, files_deleted_at, files_purge_claimed_at, used_in_campaign',
+    )
+    .eq('workspace_id', workspaceId)
+    .eq('id', visualId)
+    .maybeSingle();
+  if (found.error !== null) throw db(found.error);
+  const row = found.data;
+  if (row === null) return null;
+  const path = readRenderPaths(row.render_paths)['4:5'];
+  const spec = readVisualSpec(row.spec);
+  // La règle du ménage, la même que partout : un visuel utilisé n'est jamais échu ; supprimé ou réservé, toujours.
+  const end = visualFilesEnd({
+    filesDeleted: row.files_deleted_at !== null,
+    purgeClaimed: row.files_purge_claimed_at !== null,
+    usedInCampaign: row.used_in_campaign,
+    filesExpireAt: row.files_expire_at,
+  });
+  return {
+    sourceId: null,
+    visualId: row.id,
+    bucket: 'visuals',
+    filePath: path ?? '',
+    expiresAt: end,
+    defect:
+      path === undefined
+        ? 'render_missing'
+        : spec.version === 1 && spec.overflow.length > 0
+          ? 'text_overflow'
+          : null,
+  };
 }
 
 /** Les photos de l'analyse encore présentes, de la plus ancienne à la plus récente. */
@@ -212,9 +278,11 @@ export async function loadPhotos(
     return [
       {
         sourceId: source.id,
+        visualId: null,
         bucket: 'sources' as const,
         filePath: path,
         expiresAt: source.expires_at === null ? null : new Date(source.expires_at),
+        defect: null,
       },
     ];
   });
@@ -223,7 +291,10 @@ export async function loadPhotos(
 export async function loadPublishInputs(
   reader: DbClient,
   workspaceId: string,
-  row: Pick<CampaignRow, 'page_id' | 'ad_account_id' | 'analysis_id' | 'visual_source_id'>,
+  row: Pick<
+    CampaignRow,
+    'page_id' | 'ad_account_id' | 'analysis_id' | 'visual_source_id' | 'visual_id'
+  >,
   now: Date,
 ): Promise<PublishInputs> {
   const [page, adAccount, businessAndSources] = await Promise.all([
@@ -235,12 +306,10 @@ export async function loadPublishInputs(
     adAccount === null
       ? null
       : await loadConnection(reader, workspaceId, adAccount.connectionId, now);
-  const visual = await loadVisual(
-    reader,
-    workspaceId,
-    businessAndSources.sourceIds,
-    row.visual_source_id ?? null,
-  );
+  const visual = await loadVisual(reader, workspaceId, businessAndSources.sourceIds, {
+    sourceId: row.visual_source_id ?? null,
+    visualId: row.visual_id ?? null,
+  });
   return {
     page,
     adAccount,

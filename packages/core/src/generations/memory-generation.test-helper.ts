@@ -42,7 +42,7 @@ export class MemoryGenerationDb implements GenerationDb {
     }
   >();
   attempts: MemAttempt[] = [];
-  visuals: (VisualRow & {
+  visuals: (Omit<VisualRow, 'purgeClaimed' | 'createdAt' | 'slot' | 'spec' | 'layers'> & {
     jobId: string;
     slot: number;
     ws: string;
@@ -56,6 +56,8 @@ export class MemoryGenerationDb implements GenerationDb {
   usageLog: { provider: string; costUsd: number; failed: boolean }[] = [];
   context: DesignContext = { adLanguage: 'fr', profile: {}, kit: null };
   balance = 1000;
+  /** Test : appelé quand la base refuse faute de crédits (simule un achat entre le refus et la relecture du solde). */
+  onInsufficient: (() => void) | null = null;
   spentUsd: Record<string, number> = { fal: 0, higgsfield: 0 };
   budgetUsd = 15;
   balances: Record<string, { usd: number; at: string } | null> = { fal: null, higgsfield: null };
@@ -163,6 +165,10 @@ export class MemoryGenerationDb implements GenerationDb {
     // Comme le déclencheur de 0026 : la position ne survit pas au statut `queued`.
     return Promise.resolve({ ...j, queuePosition: j.status === 'queued' ? j.queuePosition : null });
   }
+  jobIdByKey(ws: string, key: string) {
+    const j = [...this.jobs.values()].find((x) => x.workspaceId === ws && x.key === key);
+    return Promise.resolve(j?.id ?? null);
+  }
   getRequest(jobId: string, ws: string) {
     const j = this.jobs.get(jobId);
     return Promise.resolve(j?.workspaceId === ws ? j.request : null);
@@ -206,8 +212,16 @@ export class MemoryGenerationDb implements GenerationDb {
     return Promise.resolve(
       this.visuals
         .filter((v) => v.jobId === jobId && v.ws === ws)
-        .map((v) => ({ ...v, filesDeleted: v.deleted })),
+        .map((v) => ({
+          ...v,
+          filesDeleted: v.deleted,
+          purgeClaimed: v.leaseUntil !== null,
+          createdAt: '2026-12-25T10:00:00.000Z',
+        })),
     );
+  }
+  creditsAvailable() {
+    return Promise.resolve(this.balance);
   }
   creditsRefunded(jobId: string, ws: string) {
     const j = this.jobs.get(jobId);
@@ -255,8 +269,10 @@ export class MemoryGenerationDb implements GenerationDb {
     );
     if (!this.budgetOk(model.providerCode, est))
       return Promise.resolve({ outcome: 'budget' as const, jobId: null });
-    if (this.balance < input.credits)
+    if (this.balance < input.credits) {
+      this.onInsufficient?.();
       return Promise.resolve({ outcome: 'insufficient' as const, jobId: null });
+    }
     const id = this.id('j');
     this.balance -= input.credits;
     this.jobs.set(id, {
@@ -774,8 +790,18 @@ export class MemoryGenerationDb implements GenerationDb {
       renderPaths: v.renderPaths,
       scenePath: v.scenePath,
       filesDeleted: v.deleted,
+      filesPurgeClaimed: v.leaseUntil !== null,
       filesExpireAt: v.filesExpireAt,
+      chosen: v.chosen,
+      usedInCampaign: v.usedInCampaign,
+      createdAt: '2026-12-25T10:00:00.000Z',
     });
+  }
+  /** Visuels montrés par une publicité publiée (`ads.visual_id`) : un test y ajoute un identifiant. */
+  readonly publishedVisualIds = new Set<string>();
+  visualInPublishedAd(id: string, ws: string): Promise<boolean> {
+    const v = this.visuals.find((x) => x.id === id && x.ws === ws);
+    return Promise.resolve(v !== undefined && this.publishedVisualIds.has(id));
   }
   /** Même garde que 0027 : version attendue, espace, fichiers présents. Un seul appel à la fois (JavaScript est séquentiel ici). */
   updateVisualRender(
@@ -786,6 +812,15 @@ export class MemoryGenerationDb implements GenerationDb {
   ) {
     const v = this.visuals.find((x) => x.id === id && x.ws === ws);
     if (v === undefined || v.deleted || v.leaseUntil !== null) return Promise.resolve(false);
+    // Même refus que 0031 : visuel montré ou en cours de publication, et un rendu existant réécrit (calques ou chemin changés).
+    if (this.publishedVisualIds.has(id)) {
+      const kept = Object.entries(v.renderPaths).every(
+        ([format, path]) => stringRecord(update.renderPaths)[format] === path,
+      );
+      if (JSON.stringify(v.layers) !== JSON.stringify(update.layers) || !kept) {
+        return Promise.reject(new AppError('conflict', { meta: { reason: 'visual_published' } }));
+      }
+    }
     if (v.spec.rev !== expectedRev) return Promise.resolve(false);
     if (!isRecord(update.spec)) throw new AppError('validation_failed');
     v.spec = { ...update.spec, rev: expectedRev + 1 };
@@ -830,8 +865,10 @@ export class MemoryStorage implements GenerationStorage {
     }
     return Promise.resolve();
   }
-  signVisual(path: string, ttl: number) {
-    return Promise.resolve(`https://signed.test/${path}?ttl=${String(ttl)}`);
+  signVisual(path: string, ttl: number, downloadName?: string) {
+    return Promise.resolve(
+      `https://signed.test/${path}?ttl=${String(ttl)}${downloadName === undefined ? '' : `&download=${downloadName}`}`,
+    );
   }
   signReference(path: string) {
     return Promise.resolve(`https://signed.test/ref/${path}`);

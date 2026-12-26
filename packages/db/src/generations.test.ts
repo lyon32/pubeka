@@ -424,6 +424,15 @@ describe('S22 : design, coût du détourage, rendu (migration 0027)', () => {
       code: 'validation_failed',
     });
   });
+  it('S23 updateVisualRender : le refus 55006 de la base devient conflict, raison visual_published', async () => {
+    const update = { spec: { rev: 0 }, layers: [], renderPaths: { '4:5': 'w/a.png' } };
+    await expect(
+      updateVisualRender(fake(ko('55006')).svc, 'v', 'w', 0, update),
+    ).rejects.toMatchObject({
+      code: 'conflict',
+      opts: { meta: { reason: 'visual_published' } },
+    });
+  });
 });
 
 describe('réservation du détourage (migration 0028)', () => {

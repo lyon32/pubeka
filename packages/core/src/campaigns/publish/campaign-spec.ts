@@ -17,7 +17,7 @@ import {
 } from '../campaign-schemas';
 import { loadAccountCurrency } from './account-rate';
 import { buildPublishSpec } from './build-spec';
-import type { PublishInputs, VisualInfo } from './load-inputs';
+import { unusableVisualError, type PublishInputs, type VisualInfo } from './load-inputs';
 import { resolveLocations, type LocationFinder } from './locations';
 import type { PublishRow } from './publish-types';
 
@@ -45,6 +45,8 @@ async function signedPhotoUrl(
       ],
     });
   }
+  const unusable = unusableVisualError(visual);
+  if (unusable !== null) throw unusable;
   const signed = await svc.storage.from(visual.bucket).createSignedUrl(visual.filePath, ttlSeconds);
   if (signed.error !== null) {
     // Fichier supprimé entre la route et la tâche : le même 410 que la route (EC-CAMP-06).
