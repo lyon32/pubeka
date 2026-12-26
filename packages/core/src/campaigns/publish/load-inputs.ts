@@ -238,7 +238,7 @@ async function loadChosenVisual(
   const end = visualFilesEnd({
     filesDeleted: row.files_deleted_at !== null,
     purgeClaimed: row.files_purge_claimed_at !== null,
-    usedInCampaign: row.used_in_campaign === true,
+    usedInCampaign: row.used_in_campaign,
     filesExpireAt: row.files_expire_at,
   });
   return {

@@ -208,7 +208,10 @@ describe('S23 détail d’un visuel', () => {
     const error = await editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY).catch(
       (e: unknown) => e,
     );
-    expect(error).toMatchObject({ code: 'conflict', opts: { meta: { reason: 'visual_published' } } });
+    expect(error).toMatchObject({
+      code: 'conflict',
+      opts: { meta: { reason: 'visual_published' } },
+    });
     expect(JSON.stringify(s.db.visuals[0])).toBe(before);
   });
 

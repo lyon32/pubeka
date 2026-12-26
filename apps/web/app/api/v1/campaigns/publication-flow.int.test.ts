@@ -10,6 +10,7 @@ import {
   type SeededWorkspace,
 } from '@pubeka/testing';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { edit } from '../visuals/visuals-support';
 import { patch, resetRateLimits } from './int-support';
 import {
   campaignRow,
@@ -89,6 +90,37 @@ describe('publication de bout en bout (fausse Meta, tâche inline)', () => {
 });
 
 describe('S23 : le visuel choisi est exactement l’image publiée (TR-VIS-PUB)', () => {
+  it('TR-VIS-PUB visuel choisi dont l’échéance est passée : prêt et publié ; ensuite les textes ne changent plus', async () => {
+    const { campaign } = await publishableCampaign(s, { connected: true });
+    const { visualId } = await seedAiVisual(s.workspace.id);
+    const svc = testServiceClient();
+    expect(
+      (await patch(s, s.owner, campaign.id, { version: campaign.version, visual_id: visualId }))
+        .status,
+    ).toBe(200);
+    // Utilisé par la campagne : le ménage ne le prend jamais, même échéance passée.
+    const past = await svc
+      .from('visuals')
+      .update({ files_expire_at: new Date(Date.now() - 86_400_000).toISOString() })
+      .eq('id', visualId);
+    expect(past.error).toBeNull();
+    const ready = (await json(await readiness(s, s.owner, campaign.id))) as unknown as {
+      visual: { status: string };
+    };
+    expect(ready.visual.status).toBe('ready');
+    expect((await publish(s, s.owner, campaign.id, { accept_liability: true })).status).toBe(202);
+    const ad = await svc.from('ads').select('visual_id').eq('campaign_id', campaign.id).single();
+    expect(ad.data?.visual_id).toBe(visualId);
+    // Publié : les textes ne changent plus.
+    const res = await edit(s, s.owner, visualId, {
+      layers: [{ role: 'contact', op: 'set_text', value: '+237 6 99 00 11 22' }],
+    });
+    expect(res.status).toBe(409);
+    expect(((await json(res)) as unknown as { meta: unknown }).meta).toMatchObject({
+      reason: 'visual_published',
+    });
+  });
+
   it('choix → aperçu → publication → publicité : le même visuel, et le ménage ne le prend pas', async () => {
     const { campaign } = await publishableCampaign(s, { connected: true });
     const { visualId, renderPath } = await seedAiVisual(s.workspace.id);

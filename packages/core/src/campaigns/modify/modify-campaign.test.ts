@@ -370,7 +370,11 @@ describe('S23 : remplacer un visuel IA par une photo d’une campagne publiée',
     expect(view.status).toBe('in_review');
     expect(s.fake.updates).toHaveLength(1);
     expect(s.w.db.rpcCalls).toHaveLength(2);
-    expect(row()).toMatchObject({ visual_id: null, visual_source_id: PHOTO_2, modifying_since: null });
+    expect(row()).toMatchObject({
+      visual_id: null,
+      visual_source_id: PHOTO_2,
+      modifying_since: null,
+    });
   });
 
   it('deux échecs en base : signal clair dans la réponse (meta.applied, db_pending), Meta rappelé jamais, réservation levée', async () => {
