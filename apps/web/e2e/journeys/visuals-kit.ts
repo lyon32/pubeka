@@ -26,10 +26,6 @@ export type Locale = 'fr' | 'en';
 /** Dossier des captures (hors dépôt) ; absent : on ne capture pas, on contrôle seulement. */
 const CAPTURES = process.env.S23_CAPTURES_DIR;
 
-// Seuls défauts de console ignorés (rapportés, hors S23) : /favicon.ico répond 404 partout, et le menu du poste de travail
-// précharge des écrans des sessions S24, S28 et S29 qui n'existent pas encore.
-const KNOWN_404 = /\/(favicon\.ico|statistiques|abonnement|support)(\?|$)/;
-
 export interface Run {
   page: Page;
   user: TestUser;
@@ -48,7 +44,7 @@ export async function startRun(
   const errors: string[] = [];
   page.on('console', (message) => {
     const url = message.location().url;
-    if (message.type() === 'error' && !KNOWN_404.test(url))
+    if (message.type() === 'error')
       errors.push(`console: ${message.text().slice(0, 160)} @ ${url.slice(0, 120)}`);
   });
   page.on('pageerror', (error) => {
@@ -113,7 +109,7 @@ export const SCREEN_TEXT = {
 /** Ouvre « Nouveau visuel », choisit « Un visuel sans photo » et le modèle d'essai (lettre A à E), sans lancer. */
 export async function chooseTestModel(
   run: Run,
-  letter: 'A' | 'B' | 'C' | 'D' | 'E',
+  letter: 'A' | 'B' | 'C' | 'D' | 'E' | 'F',
 ): Promise<void> {
   await open(run, '/visuels/nouveau');
   // La case est masquée (sr-only) : on clique son texte, comme la personne, puis on vérifie qu'elle est cochée.
@@ -144,7 +140,10 @@ export async function submitGeneration(run: Run): Promise<string> {
 }
 
 /** Crée une génération de 3 visuels par l'écran, avec le modèle d'essai demandé. */
-export async function generateWith(run: Run, letter: 'A' | 'B' | 'C' | 'D' | 'E'): Promise<string> {
+export async function generateWith(
+  run: Run,
+  letter: 'A' | 'B' | 'C' | 'D' | 'E' | 'F',
+): Promise<string> {
   await chooseTestModel(run, letter);
   return submitGeneration(run);
 }
