@@ -7,7 +7,12 @@ import { renderIntl } from '../../test-support-intl';
 import { VisualDetail } from './visual-detail';
 import { VisualsWorkshop } from './visuals-workshop';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const nav = vi.hoisted(() => ({ replace: vi.fn(), search: '' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
+  usePathname: () => '/visuels',
+  useSearchParams: () => new URLSearchParams(nav.search),
+}));
 
 const WS = '44444444-4444-4444-8444-444444444444';
 const visual = (id: string, over: object = {}) => ({
@@ -71,8 +76,10 @@ describe('Atelier', () => {
   it('TR-MEDIA-EXPIRED : un visuel supprimé est grisé et sans image', async () => {
     stub(() => ({ data: [visual('v1', { status: 'expired', formats: {} })] }));
     wrap(<VisualsWorkshop workspaceId={WS} canWrite />);
-    const link = await screen.findByRole('link', { name: /Ouvrir le visuel du/ });
-    expect(link.className).toContain('grayscale');
+    const item = await screen.findByRole('listitem');
+    expect(item.querySelector('.grayscale')).not.toBeNull();
+    // Ses fichiers n'existent plus : rien à ouvrir, donc pas de lien.
+    expect(screen.queryByRole('link', { name: /Ouvrir le visuel du/ })).toBeNull();
     expect(screen.queryByRole('img')).toBeNull();
   });
 
@@ -143,5 +150,32 @@ describe('Détail', () => {
     await screen.findByText(/lecture seule/);
     expect(screen.queryByRole('button', { name: 'Enregistrer les textes' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Proposer des visuels similaires' })).toBeNull();
+  });
+});
+
+describe("Atelier : filtre dans l'adresse", () => {
+  it("choisir un filtre écrit l'adresse ; l'adresse relue règle le filtre et la requête", async () => {
+    nav.replace.mockClear();
+    nav.search = '';
+    const calls = stub(() => ({ data: [visual('v1')] }));
+    wrap(<VisualsWorkshop workspaceId={WS} canWrite />);
+    await screen.findByRole('link', { name: /Ouvrir le visuel du/ });
+    fireEvent.click(screen.getByRole('radio', { name: 'Utilisés en campagne' }));
+    expect(nav.replace).toHaveBeenCalledWith('/visuels?filtre=used', { scroll: false });
+    cleanup();
+    nav.search = 'filtre=used&supprimes=1';
+    wrap(<VisualsWorkshop workspaceId={WS} canWrite />);
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLInputElement>('radio', { name: 'Utilisés en campagne' }).checked,
+      ).toBe(true);
+    });
+    expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.url.includes('filter=used') && c.url.includes('include_expired=true')),
+      ).toBe(true);
+    });
+    nav.search = '';
   });
 });

@@ -49,6 +49,10 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
   const [instruction, setInstruction] = useState<string | null>(null);
   const models = useMediaModels('edit');
   const balance = useBalance(workspaceId);
+  const roleName = (role: string): string =>
+    (TEXT_ROLES as readonly string[]).includes(role)
+      ? t(`role_${role as (typeof TEXT_ROLES)[number]}`)
+      : role;
   const textLayers = visual.layers.filter((l) => l.text !== undefined);
   const result: EditResult | undefined =
     edit.data !== undefined && 'type' in edit.data ? edit.data : undefined;
@@ -69,7 +73,7 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
         onSuccess: (r) => {
           keeper.current.release();
           if (!('type' in r)) {
-            router.push(`/visuels/attente/${r.id}`);
+            router.push(`/visuels/attente/${r.id}?de=${visual.id}`);
             return;
           }
           if (r.type === 'layers' && r.saved) setCompare(before);
@@ -80,6 +84,8 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
     );
   }
 
+  const pendingKind =
+    edit.isPending && 'layers' in edit.variables.body ? 'layers' : edit.isPending ? 'ask' : null;
   const edits = textEdits(visual.layers, values);
   const undoBody: TextEdit[] =
     compare === null ? [] : textEdits(visual.layers, compare.beforeTexts);
@@ -145,11 +151,7 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
           <p className="text-meta text-muted">{t('text_free')}</p>
           {textLayers.map((l) => (
             <label key={l.role} className="flex flex-col gap-1">
-              <span className="text-sm font-semibold">
-                {(TEXT_ROLES as readonly string[]).includes(l.role)
-                  ? t(`role_${l.role as (typeof TEXT_ROLES)[number]}`)
-                  : l.role}
-              </span>
+              <span className="text-sm font-semibold">{roleName(l.role)}</span>
               <input
                 type="text"
                 maxLength={120}
@@ -165,8 +167,11 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
             {overflow.map((o) => (
               <p key={o.role} className="text-error text-sm font-semibold">
                 {o.reason === 'too_long'
-                  ? t('too_long', { role: o.role })
-                  : t('missing_glyph', { role: o.role, chars: (o.chars ?? []).join(' ') })}
+                  ? t('too_long', { role: roleName(o.role) })
+                  : t('missing_glyph', {
+                      role: roleName(o.role),
+                      chars: (o.chars ?? []).join(' '),
+                    })}
               </p>
             ))}
             {edit.isError ? (
@@ -182,7 +187,7 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
               send({ layers: edits });
             }}
           >
-            {edit.isPending ? t('saving') : t('save')}
+            {pendingKind === 'layers' ? t('saving') : t('save')}
           </Button>
         </section>
       ) : null}
@@ -210,7 +215,7 @@ function Editor({ workspaceId, visual }: { workspaceId: string; visual: Visual }
             send({ instruction: ask.trim() });
           }}
         >
-          {edit.isPending ? t('asking') : t('ask_send')}
+          {pendingKind === 'ask' ? t('asking') : t('ask_send')}
         </Button>
         {result?.type === 'question' ? (
           <p role="status" className="font-semibold">
@@ -298,6 +303,7 @@ export function VisualDetail({
     const status = query.error instanceof ApiError ? query.error.status : 0;
     return (
       <div role="alert" className="mx-auto flex w-full max-w-[640px] flex-col gap-3">
+        <h1 className="text-xl font-bold">{t('error_title')}</h1>
         <p>{status === 404 ? t('not_found') : status === 410 ? t('gone') : t('load_error')}</p>
         {status === 404 || status === 410 ? (
           <Link
@@ -326,6 +332,19 @@ export function VisualDetail({
   const url = urlOf(v);
   const legacy = v.spec_version === 0;
   const editable = canWrite && isEditable(v);
+  const expiryNote =
+    v.status === 'expired'
+      ? null
+      : v.used_in_campaign
+        ? t('used_keep')
+        : v.files_expire_at === null
+          ? null
+          : t('expires_on', {
+              date: f.dateTime(new Date(v.files_expire_at), { dateStyle: 'long' }),
+            });
+  const shownFormats = Object.keys(v.formats).filter((fm) =>
+    (FORMATS as readonly string[]).includes(fm),
+  );
   const missingFormats = FORMATS.filter((fm) => !(fm in v.formats));
 
   return (
@@ -334,7 +353,7 @@ export function VisualDetail({
         <Link href="/visuels" className="text-meta text-muted w-fit font-semibold underline">
           {t('back')}
         </Link>
-        <h1 className="text-title text-xl font-bold">{t('title', { date })}</h1>
+        <h1 className="text-xl font-bold">{t('title', { date })}</h1>
         <div className="bg-panel border-line aspect-[4/5] w-full overflow-hidden rounded-lg border">
           {url !== null ? (
             // eslint-disable-next-line @next/next/no-img-element -- adresse signée temporaire
@@ -347,6 +366,7 @@ export function VisualDetail({
             />
           ) : null}
         </div>
+        {expiryNote === null ? null : <p className="text-meta text-muted">{expiryNote}</p>}
       </div>
 
       <div className="flex flex-col gap-6">
@@ -364,7 +384,7 @@ export function VisualDetail({
         <section className="flex flex-col gap-3">
           <h2 className="text-title font-bold">{t('formats')}</h2>
           <ul className="flex flex-col gap-2">
-            {Object.keys(v.formats).map((fm) => (
+            {shownFormats.map((fm) => (
               <li key={fm} className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold">{t('format_have', { format: fm })}</span>
                 {v.download_urls?.[fm] !== undefined ? (

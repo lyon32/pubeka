@@ -3,8 +3,9 @@
 import { Button, buttonVariants, cn } from '@pubeka/ui';
 import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { useVisuals, VISUAL_FILTERS, type Visual, type VisualFilter } from './api';
+import { FORMATS, useVisuals, VISUAL_FILTERS, type Visual, type VisualFilter } from './api';
 import { daysLeft } from './model';
 
 function Thumb({ visual, now }: { visual: Visual; now: Date }): ReactNode {
@@ -14,51 +15,55 @@ function Thumb({ visual, now }: { visual: Visual; now: Date }): ReactNode {
   const expired = visual.status === 'expired';
   const url = visual.formats['4:5'] ?? Object.values(visual.formats)[0];
   const days = daysLeft(visual.files_expire_at, now);
-  const formats = Object.keys(visual.formats).join(' · ');
+  const formats = Object.keys(visual.formats)
+    .filter((k) => (FORMATS as readonly string[]).includes(k))
+    .join(' · ');
+  const content = (
+    <>
+      <span className="bg-panel border-line block aspect-[4/5] w-full overflow-hidden rounded-lg border">
+        {!expired && url !== undefined ? (
+          // eslint-disable-next-line @next/next/no-img-element -- adresse signée temporaire
+          <img
+            src={url}
+            alt={t('thumb_alt', { date })}
+            width={400}
+            height={500}
+            loading="lazy"
+            className="size-full object-cover"
+          />
+        ) : (
+          <span className="text-muted flex size-full items-center justify-center text-sm">
+            {t('expired')}
+          </span>
+        )}
+      </span>
+      <span className="text-sm font-semibold">{date}</span>
+      {formats === '' ? null : <span className="text-meta text-muted">{formats}</span>}
+      <span className="text-meta flex flex-wrap gap-x-2">
+        {visual.chosen ? <span className="font-semibold">{t('chosen')}</span> : null}
+        {visual.used_in_campaign ? <span className="font-semibold">{t('used')}</span> : null}
+        {expired ? (
+          <span className="text-muted">{t('expired')}</span>
+        ) : days !== null && !visual.used_in_campaign ? (
+          <span className="text-warn font-semibold">{t('expires', { days })}</span>
+        ) : null}
+      </span>
+    </>
+  );
+  // Un visuel supprimé n'a plus de fichier : rien à ouvrir, donc pas de lien.
   return (
     <li>
-      <Link
-        href={`/visuels/${visual.id}`}
-        aria-label={t('open', { date })}
-        className={cn(
-          'focus-visible:outline-focus flex flex-col gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2',
-          expired ? 'opacity-60 grayscale' : null,
-        )}
-      >
-        <span className="bg-panel border-line block aspect-[4/5] w-full overflow-hidden rounded-lg border">
-          {!expired && url !== undefined ? (
-            // eslint-disable-next-line @next/next/no-img-element -- adresse signée temporaire
-            <img
-              src={url}
-              alt={t('thumb_alt', { date })}
-              width={400}
-              height={500}
-              loading="lazy"
-              className="size-full object-cover"
-            />
-          ) : (
-            <span className="text-muted flex size-full items-center justify-center text-sm">
-              {t('expired')}
-            </span>
-          )}
-        </span>
-        <span className="text-sm font-semibold">{date}</span>
-        <span className="text-meta text-muted">
-          {visual.model_id === null
-            ? t('meta_nomodel')
-            : t('meta_model', { model: visual.model_id })}
-          {formats !== '' ? ` · ${formats}` : ''}
-        </span>
-        <span className="text-meta flex flex-wrap gap-x-2">
-          {visual.chosen ? <span className="font-semibold">{t('chosen')}</span> : null}
-          {visual.used_in_campaign ? <span className="font-semibold">{t('used')}</span> : null}
-          {expired ? (
-            <span className="text-muted">{t('expired')}</span>
-          ) : days !== null && !visual.used_in_campaign ? (
-            <span className="text-warn font-semibold">{t('expires', { days })}</span>
-          ) : null}
-        </span>
-      </Link>
+      {expired ? (
+        <div className="flex flex-col gap-2 rounded-lg opacity-60 grayscale">{content}</div>
+      ) : (
+        <Link
+          href={`/visuels/${visual.id}`}
+          aria-label={t('open', { date })}
+          className="focus-visible:outline-focus flex flex-col gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {content}
+        </Link>
+      )}
     </li>
   );
 }
@@ -71,11 +76,26 @@ export function VisualsWorkshop({
   canWrite: boolean;
 }): ReactNode {
   const t = useTranslations('generation.shop');
-  const [filter, setFilter] = useState<VisualFilter | null>(null);
-  const [withExpired, setWithExpired] = useState(false);
+  // Le filtre vit dans l'adresse (`?filtre=used&supprimes=1`) : on peut le partager, le recharger, revenir en arrière.
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const asked = params.get('filtre');
+  const filter = VISUAL_FILTERS.find((k) => k === asked) ?? null;
+  const withExpired = params.get('supprimes') === '1';
+  // `f === null` veut dire « Tous » : on passe toujours les deux valeurs, jamais « inchangé ».
+  function go(f: VisualFilter | null, e: boolean): void {
+    const q = new URLSearchParams();
+    if (f !== null) q.set('filtre', f);
+    if (e) q.set('supprimes', '1');
+    const qs = q.toString();
+    router.replace(qs === '' ? pathname : `${pathname}?${qs}`, { scroll: false });
+  }
   const query = useVisuals(workspaceId, filter, withExpired);
   const [now] = useState(() => new Date());
   const items = query.data?.pages.flatMap((p) => p.data) ?? [];
+  // Atelier vide et sans filtre : un seul bouton principal (celui de l'invitation).
+  const pristine = query.isSuccess && items.length === 0 && filter === null && !withExpired;
   const filters: [VisualFilter | null, string][] = [
     [null, t('f_all')],
     ...VISUAL_FILTERS.map((k): [VisualFilter, string] => [k, t(`f_${k}`)]),
@@ -84,8 +104,8 @@ export function VisualsWorkshop({
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-title text-2xl font-bold">{t('title')}</h1>
-        {canWrite ? (
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        {canWrite && !pristine ? (
           <Link
             href="/visuels/nouveau"
             className={cn(buttonVariants({ variant: 'primary' }), 'w-full sm:w-auto')}
@@ -110,7 +130,7 @@ export function VisualsWorkshop({
               className="sr-only"
               checked={filter === key}
               onChange={() => {
-                setFilter(key);
+                go(key, withExpired);
               }}
             />
             {label}
@@ -123,7 +143,7 @@ export function VisualsWorkshop({
           className="accent-focus size-5"
           checked={withExpired}
           onChange={(e) => {
-            setWithExpired(e.target.checked);
+            go(filter, e.target.checked);
           }}
         />
         {t('expired_toggle')}
@@ -148,7 +168,13 @@ export function VisualsWorkshop({
           </Button>
         </div>
       ) : items.length === 0 ? (
-        <div role="status" className="flex flex-col gap-3">
+        <div
+          role="status"
+          className="border-field-line flex max-w-[560px] flex-col items-start gap-3 rounded-lg border-2 border-dashed p-6"
+        >
+          {filter === null && !withExpired ? (
+            <p className="text-base font-bold">{t('empty_title')}</p>
+          ) : null}
           <p className="text-muted">
             {filter === null && !withExpired ? t('empty') : t('empty_filter')}
           </p>
