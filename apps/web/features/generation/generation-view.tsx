@@ -2,7 +2,8 @@
 // Attente et résultat d'une génération (APPFLOW §9.2-9.3). Adressable par l'identifiant : un rechargement retrouve l'état.
 // Chaque visuel apparaît dès qu'il est prêt ; les crédits rendus affichés sont ceux que le serveur annonce.
 import { Button, buttonVariants, cn } from '@pubeka/ui';
-import { useTranslations } from 'next-intl';
+import { Download } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
@@ -13,7 +14,9 @@ import {
   useAcceptFallback,
   useCancelGeneration,
   useChooseVisual,
+  useDownloadVisual,
   useGeneration,
+  useVisual,
   type Generation,
   type Visual,
 } from './api';
@@ -23,6 +26,8 @@ export interface GenerationViewProps {
   workspaceId: string;
   generationId: string;
   canWrite: boolean;
+  /** Visuel d'origine d'une modification de scène : l'ancien et le nouveau sont montrés côte à côte. */
+  compareWith?: string;
 }
 
 function imageUrl(visual: Visual | undefined): string | null {
@@ -44,6 +49,7 @@ function SlotTile({
   const t = useTranslations('generation.wait');
   const client = useQueryClient();
   const choose = useChooseVisual(workspaceId, generation.id);
+  const download = useDownloadVisual(workspaceId);
   const slot = generation.slots[index];
   if (slot === undefined) return null;
   const visual = generation.visuals?.find((v) => v.id === slot.visual_id);
@@ -78,9 +84,7 @@ function SlotTile({
             ) : null}
             <p className="text-meta text-muted">
               {slot.state === 'waiting'
-                ? typeof generation.queue_position === 'number'
-                  ? t('slot_waiting_pos', { position: generation.queue_position })
-                  : t('slot_waiting')
+                ? t('slot_waiting')
                 : slot.state === 'running'
                   ? t('slot_running')
                   : slot.state === 'failed'
@@ -100,22 +104,47 @@ function SlotTile({
       <p className="text-sm font-semibold">{t('slot', { n })}</p>
       {slot.state === 'ready' && visual !== undefined ? (
         <div className="flex flex-col gap-2">
-          {canWrite ? (
+          <div className="flex gap-2">
+            {canWrite ? (
+              <Button
+                type="button"
+                variant={visual.chosen ? 'secondary' : 'quiet'}
+                size="sm"
+                className="min-w-0 flex-1"
+                aria-pressed={visual.chosen}
+                disabled={choose.isPending}
+                onClick={() => {
+                  choose.mutate({ visualId: visual.id, chosen: !visual.chosen });
+                }}
+              >
+                {visual.chosen ? t('chosen') : t('choose')}
+              </Button>
+            ) : null}
             <Button
               type="button"
-              variant={visual.chosen ? 'secondary' : 'quiet'}
-              size="sm"
-              aria-pressed={visual.chosen}
-              disabled={choose.isPending}
+              variant="quiet"
+              size="icon"
+              className={canWrite ? 'shrink-0' : 'w-full'}
+              aria-label={t('download_label', { n })}
+              title={t('download')}
+              disabled={download.isPending}
               onClick={() => {
-                choose.mutate({ visualId: visual.id, chosen: !visual.chosen });
+                download.mutate({ visualId: visual.id });
               }}
             >
-              {visual.chosen ? t('chosen') : t('choose')}
+              {download.isPending ? (
+                <span
+                  aria-hidden="true"
+                  className="border-line border-t-focus size-4 animate-spin rounded-full border-2 motion-reduce:animate-none"
+                />
+              ) : (
+                <Download aria-hidden="true" />
+              )}
             </Button>
-          ) : null}
+          </div>
           <Link
             href={`/visuels/${visual.id}`}
+            aria-label={t('open_label', { n })}
             className={cn(buttonVariants({ variant: 'quiet', size: 'sm' }))}
           >
             {t('open')}
@@ -125,9 +154,103 @@ function SlotTile({
               {t('choose_error')}
             </p>
           ) : null}
+          {download.isError ? (
+            <p role="alert" className="text-meta text-error font-semibold">
+              {t('download_error')}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </li>
+  );
+}
+
+function SceneCompare({
+  workspaceId,
+  oldId,
+  generation,
+}: {
+  workspaceId: string;
+  oldId: string;
+  generation: Generation;
+}): ReactNode {
+  const t = useTranslations('generation.detail');
+  const old = useVisual(workspaceId, oldId);
+  const choose = useChooseVisual(workspaceId, generation.id);
+  const [picked, setPicked] = useState<'new' | 'old' | null>(null);
+  const fresh = generation.visuals?.find((v) => v.status === 'ready');
+  const oldUrl = old.data === undefined ? null : imageUrl(old.data);
+  const newUrl = imageUrl(fresh);
+  if (fresh === undefined || oldUrl === null || newUrl === null) return null;
+  async function pick(which: 'new' | 'old'): Promise<void> {
+    if (fresh === undefined) return;
+    const [keep, drop] = which === 'new' ? [fresh.id, oldId] : [oldId, fresh.id];
+    try {
+      await choose.mutateAsync({ visualId: keep, chosen: true });
+      await choose.mutateAsync({ visualId: drop, chosen: false });
+      setPicked(which);
+    } catch {
+      /* l'erreur s'affiche par `choose.isError` */
+    }
+  }
+  return (
+    <section aria-labelledby="scene-compare" className="flex flex-col gap-3">
+      <h2 id="scene-compare" className="text-base font-bold">
+        {t('scene_title_done')}
+      </h2>
+      <p className="text-meta text-muted">{t('scene_before_after_hint')}</p>
+      <div className="grid max-w-[560px] grid-cols-2 gap-3">
+        {[
+          [t('scene_old'), oldUrl],
+          [t('scene_new'), newUrl],
+        ].map(([label, url]) => (
+          <figure key={label} className="flex flex-col gap-1.5">
+            <div className="bg-panel border-line aspect-[4/5] overflow-hidden rounded-lg border">
+              {/* eslint-disable-next-line @next/next/no-img-element -- adresse signée temporaire */}
+              <img
+                src={url}
+                alt={label}
+                width={400}
+                height={500}
+                className="size-full object-cover"
+              />
+            </div>
+            <figcaption className="text-meta text-center font-semibold">{label}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="flex max-w-[560px] flex-col gap-2 sm:flex-row">
+        <Button
+          type="button"
+          className="sm:flex-1"
+          disabled={choose.isPending}
+          onClick={() => {
+            void pick('new');
+          }}
+        >
+          {t('scene_keep')}
+        </Button>
+        <Button
+          type="button"
+          variant="quiet"
+          className="sm:flex-1"
+          disabled={choose.isPending}
+          onClick={() => {
+            void pick('old');
+          }}
+        >
+          {t('scene_undo')}
+        </Button>
+      </div>
+      <p role="status" className="text-meta font-semibold">
+        {picked === 'new' ? t('scene_kept') : picked === 'old' ? t('scene_undone') : ''}
+      </p>
+      {choose.isError ? (
+        <p role="alert" className="text-meta text-error font-semibold">
+          {t('scene_error_choose')}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -135,8 +258,10 @@ export function GenerationView({
   workspaceId,
   generationId,
   canWrite,
+  compareWith,
 }: GenerationViewProps): ReactNode {
   const t = useTranslations('generation.wait');
+  const f = useFormatter();
   const query = useGeneration(workspaceId, generationId);
   const cancel = useCancelGeneration(workspaceId, generationId);
   const fallback = useAcceptFallback(workspaceId, generationId);
@@ -180,6 +305,15 @@ export function GenerationView({
   const firstReady = g.slots.find((s) => s.state === 'ready')?.visual_id ?? null;
   const chosenId = g.visuals?.find((v) => v.chosen)?.id ?? firstReady;
   const offer = g.fallback_offer;
+  // Date réelle de suppression : la plus proche parmi les visuels prêts et non utilisés en campagne.
+  const expiresAt =
+    (g.visuals ?? [])
+      .flatMap((v) =>
+        v.status === 'ready' && !v.used_in_campaign && v.files_expire_at !== null
+          ? [v.files_expire_at]
+          : [],
+      )
+      .sort()[0] ?? null;
   const cancelStarted = cancel.error instanceof ApiError && cancel.error.status === 409;
   const fallbackMissing = fallback.error instanceof ApiError && fallback.error.status === 402;
 
@@ -195,12 +329,23 @@ export function GenerationView({
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-title text-2xl font-bold">{t('title')}</h1>
-      {!done ? <p className="text-muted">{t('leave')}</p> : null}
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <p className="text-muted tabular-nums">
+          {done ? t('progress', { ready, count: g.count }) : t('leave')}
+        </p>
+      </header>
 
       {/* Annonces sobres : un seul message poli, jamais une annonce par visuel. */}
       <div aria-live="polite" role="status" className="flex flex-col gap-2">
-        {summary !== null ? <p className="font-semibold">{summary}</p> : null}
+        {summary !== null ? (
+          <p className="border-line bg-panel rounded-lg border p-4 font-semibold">{summary}</p>
+        ) : typeof g.queue_position === 'number' ? (
+          <p className="border-line bg-panel rounded-lg border p-4 font-semibold tabular-nums">
+            {t('queue_position', { position: g.queue_position })}
+            {typeof g.eta_seconds === 'number' ? ` · ${t('eta', { seconds: g.eta_seconds })}` : ''}
+          </p>
+        ) : null}
       </div>
 
       {!done && offer !== null && offer !== undefined && !waiting && canWrite ? (
@@ -271,9 +416,17 @@ export function GenerationView({
         </div>
       ) : null}
 
+      {done && compareWith !== undefined && canWrite ? (
+        <SceneCompare workspaceId={workspaceId} oldId={compareWith} generation={g} />
+      ) : null}
+
       {done ? (
         <div className="flex flex-col gap-3">
-          {ready > 0 ? <p className="text-meta text-muted">{t('expiry')}</p> : null}
+          {expiresAt !== null ? (
+            <p className="text-meta text-muted">
+              {t('expiry_date', { date: f.dateTime(new Date(expiresAt), { dateStyle: 'long' }) })}
+            </p>
+          ) : null}
           <div className="flex flex-col gap-2 sm:flex-row">
             {canWrite && chosenId !== null ? (
               <Link

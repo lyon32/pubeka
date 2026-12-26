@@ -322,3 +322,25 @@ export function useCreateFormat(workspaceId: string, visualId: string) {
     },
   });
 }
+
+/** Adresse qui force le téléchargement (détail du visuel seulement) : lue au moment du clic, jamais gardée. */
+export function useDownloadVisual(workspaceId: string) {
+  return useMutation({
+    mutationFn: async (vars: { visualId: string; format?: string }) => {
+      const visual = await apiFetch(`${base(workspaceId)}/visuals/${vars.visualId}`, VisualSchema);
+      const urls = visual.download_urls ?? {};
+      const url = urls[vars.format ?? '4:5'] ?? Object.values(urls)[0];
+      if (url === undefined) throw new Error('download_unavailable');
+      return url;
+    },
+    onSuccess: (url) => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = '';
+      link.rel = 'noopener';
+      document.body.append(link);
+      link.click();
+      link.remove();
+    },
+  });
+}
