@@ -475,6 +475,8 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
     readBrand: (path) => download(svc, 'brand', path),
     async existsVisual(path) {
       const { data, error } = await svc.storage.from('visuals').exists(path);
+      // storage-js 2.x : un objet ABSENT rend { data: false, error } (400 ou 404). Ce n'est pas une panne.
+      if (data === false) return false;
       if (error !== null) throw new AppError('internal_error', { cause: error });
       return data;
     },
