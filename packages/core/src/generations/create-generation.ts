@@ -70,6 +70,10 @@ export async function createGeneration(
   const parsed = generationRequestSchema.safeParse(body);
   if (!parsed.success) throw new AppError('validation_failed');
   let request: GenerationRequest = parsed.data;
+  // « Similaire » n'a de sens que pour une image dessinée par le Designer : jamais ignoré en silence, rien n'est réservé.
+  if (request.similar_to_visual_id !== undefined && !isDesignedCapability(request.capability)) {
+    throw new AppError('validation_failed', { meta: { reason: 'similar_unsupported' } });
+  }
   assertGenerationEnabled(deps);
   const workspaceId = ctx.workspace.id;
 
@@ -102,7 +106,7 @@ export async function createGeneration(
   // « Similaire » : le visuel source est contrôlé et lu AVANT toute réservation. Un rejeu (même clé) ne le relit pas : il rend la
   // génération déjà créée, même si le visuel source a expiré entre-temps.
   let inspiration: Inspiration | null = null;
-  if (request.similar_to_visual_id !== undefined && isDesignedCapability(request.capability)) {
+  if (request.similar_to_visual_id !== undefined) {
     const replay = await deps.db.jobIdByKey(workspaceId, idempotencyKey);
     if (replay === null) {
       const source = await loadSimilarSource(ctx, deps, request.similar_to_visual_id, request);
