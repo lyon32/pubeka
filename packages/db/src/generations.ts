@@ -759,7 +759,8 @@ export interface VisualRenderUpdate {
 /**
  * Met à jour un visuel modifié en une instruction, gardée par la version du spec. `true` : écrit, et la base pose `spec.rev = expectedRev + 1`.
  * `false` : version périmée ou absente (visuel v0), autre espace, visuel inconnu, fichiers supprimés ou en cours de ménage : rien n'est écrit.
- * Formes invalides ou chemin hors de l'espace : `validation_failed`.
+ * Formes invalides ou chemin hors de l'espace : `validation_failed`. Visuel montré par une publicité ou en cours de publication, et rendu existant
+ * réécrit : `conflict` (`meta.reason = visual_published`), décidé par la base sous le verrou du visuel (migration 0031).
  */
 export async function updateVisualRender(
   svc: ServiceClient,
@@ -768,17 +769,19 @@ export async function updateVisualRender(
   expectedRev: number,
   update: VisualRenderUpdate,
 ): Promise<boolean> {
-  const rows = unwrap(
-    await svc.rpc('update_visual_render', {
-      p_visual: visualId,
-      p_workspace: workspaceId,
-      p_expected_rev: expectedRev,
-      p_spec: update.spec,
-      p_layers: update.layers,
-      p_render_paths: update.renderPaths,
-    }),
-  );
-  return rows === 1;
+  const res = await svc.rpc('update_visual_render', {
+    p_visual: visualId,
+    p_workspace: workspaceId,
+    p_expected_rev: expectedRev,
+    p_spec: update.spec,
+    p_layers: update.layers,
+    p_render_paths: update.renderPaths,
+  });
+  // 55006 (migration 0031) : le visuel est montré par une publicité ou en cours de publication, un rendu existant ne se réécrit plus.
+  if (res.error?.code === '55006') {
+    throw new AppError('conflict', { meta: { reason: 'visual_published' }, cause: res.error });
+  }
+  return unwrap(res) === 1;
 }
 
 /**

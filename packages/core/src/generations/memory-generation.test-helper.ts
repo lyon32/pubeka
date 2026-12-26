@@ -812,6 +812,15 @@ export class MemoryGenerationDb implements GenerationDb {
   ) {
     const v = this.visuals.find((x) => x.id === id && x.ws === ws);
     if (v === undefined || v.deleted || v.leaseUntil !== null) return Promise.resolve(false);
+    // Même refus que 0031 : visuel montré ou en cours de publication, et un rendu existant réécrit (calques ou chemin changés).
+    if (this.publishedVisualIds.has(id)) {
+      const kept = Object.entries(v.renderPaths).every(
+        ([format, path]) => stringRecord(update.renderPaths)[format] === path,
+      );
+      if (JSON.stringify(v.layers) !== JSON.stringify(update.layers) || !kept) {
+        return Promise.reject(new AppError('conflict', { meta: { reason: 'visual_published' } }));
+      }
+    }
     if (v.spec.rev !== expectedRev) return Promise.resolve(false);
     if (!isRecord(update.spec)) throw new AppError('validation_failed');
     v.spec = { ...update.spec, rev: expectedRev + 1 };

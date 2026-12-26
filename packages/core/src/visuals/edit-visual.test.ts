@@ -215,6 +215,31 @@ describe('S23 détail d’un visuel', () => {
     expect(JSON.stringify(s.db.visuals[0])).toBe(before);
   });
 
+  it('S23 un autre format sur un visuel publié passe par la base : même refus quand elle réécrit un rendu existant', async () => {
+    const { s, visual } = await deliveredVisual();
+    s.db.publishedVisualIds.add(visual.id);
+    const row = s.db.visuals[0];
+    if (row === undefined) throw new Error('visuel absent');
+    const paths = { ...row.renderPaths };
+    row.layers = [];
+    const rev = 0;
+    const spec = { version: 1, rev };
+    expect(
+      await s.db.updateVisualRender(visual.id, row.ws, rev, {
+        spec,
+        layers: [],
+        renderPaths: { ...paths, '1:1': 'x' },
+      }),
+    ).toBe(true);
+    await expect(
+      s.db.updateVisualRender(visual.id, row.ws, rev, {
+        spec,
+        layers: [{ role: 'headline', text: 'autre' }],
+        renderPaths: paths,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict', opts: { meta: { reason: 'visual_published' } } });
+  });
+
   it('S23 fichiers réservés par le ménage : gone (410)', async () => {
     const { s, visual, design, ctx } = await deliveredVisual();
     const row = s.db.visuals[0];

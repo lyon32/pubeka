@@ -163,7 +163,8 @@ async function renderFormats(
 
 /**
  * Les textes d'un visuel montré par une publicité PUBLIÉE ne changent plus : Pubeka montrerait une image qui n'est pas celle en ligne
- * chez Meta. Un autre format reste permis (nouveau fichier, rien ne remplace l'image publiée).
+ * chez Meta. Un autre format reste permis (nouveau fichier, rien ne remplace l'image publiée). Refus rapide, avant tout rendu : la base
+ * refait ce contrôle, de façon atomique, au moment de l'écriture.
  */
 async function assertNotPublished(
   ctx: MemberCtx,
@@ -219,18 +220,19 @@ export async function applyLayerEdit(
     flags: [...current.spec.flags.filter((f) => f !== 'LOGO_UNREADABLE'), ...rendered.flags],
     overflow: rendered.overflow,
   };
-  // Contrôle AU MOMENT de l'écriture : une publication arrivée pendant le rendu refuse aussi, et les nouveaux fichiers repartent.
+  // Le contrôle « publié ou en cours de publication » est refait par la base, dans la même transaction que l'écriture et sous le
+  // verrou du visuel (migration 0031) : une publication arrivée pendant le rendu refuse ici (conflict) et les nouveaux fichiers repartent.
+  let written: boolean;
   try {
-    await assertNotPublished(ctx, deps, visualId);
+    written = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
+      spec,
+      layers: layersToJson(rendered.layers),
+      renderPaths,
+    });
   } catch (error) {
     await deps.storage.removeVisuals(rendered.written);
     throw error;
   }
-  const written = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
-    spec,
-    layers: layersToJson(rendered.layers),
-    renderPaths,
-  });
   if (!written) {
     // Version périmée (une autre modification est passée) : le nouveau fichier part, l'ancien rendu reste.
     await deps.storage.removeVisuals(rendered.written);
