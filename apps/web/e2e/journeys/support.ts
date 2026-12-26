@@ -201,8 +201,8 @@ const PNG_1X1 = Buffer.from(
   'base64',
 );
 
-/** Compte relié à la fausse Meta, wizard jusqu'à la proposition retenue : l'écran Aperçu s'ouvre. */
-export async function reachPreview(
+/** Compte relié à la fausse Meta, wizard jusqu'à la proposition retenue : l'étape Visuel s'ouvre. */
+export async function reachVisualStep(
   page: Page,
   theme: 'light' | 'dark',
   options: { payment?: boolean; currency?: string } = {},
@@ -237,7 +237,19 @@ export async function reachPreview(
   await page.getByRole('button', { name: 'Générer la proposition' }).click();
   await expect(page.getByText('Coût estimé')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Continuer', exact: true }).click();
-  // Étape Visuel (S23) : ces parcours gardent la photo envoyée à l'étape Sources.
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Choisis l’image de ta pub' }),
+  ).toBeVisible();
+  return user;
+}
+
+/** Comme `reachVisualStep`, puis garde la photo envoyée à l'étape Sources : l'écran Aperçu s'ouvre. */
+export async function reachPreview(
+  page: Page,
+  theme: 'light' | 'dark',
+  options: { payment?: boolean; currency?: string } = {},
+) {
+  await reachVisualStep(page, theme, options);
   await page.getByRole('button', { name: 'Garder ma photo' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Aperçu de ta pub' })).toBeVisible({
     timeout: 20_000,
