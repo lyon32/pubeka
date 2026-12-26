@@ -73,21 +73,16 @@ for (const { theme, locale } of VARIANTS) {
 
   test(`file qui n'avance pas : attente, estimation, bascule proposée, acceptée (${label})`, async ({
     page,
-  }, info) => {
+  }) => {
     const run = await startRun(page, { credits: CREDITS, theme, locale });
     await generateWith(run, 'E');
     await expect(
       page
-        .getByText(pick(run, /^(En file|En cours de création)$/, /^(In queue|Being created)$/))
+        .getByText(pick(run, 'En file · première place', 'In queue · next up'), { exact: true })
         .first(),
     ).toBeVisible();
     // Estimation du temps (« ~N s ») : montrée dès la file.
     await expect(page.getByText(/^~\d+ s$/).first()).toBeVisible();
-    // La position dans la file (TR-PRF-07) : on note si l'écran la montre, sans la simuler.
-    const shown = await page
-      .getByText(/(Position \d+ dans la file|position \d+ in the queue)/i)
-      .count();
-    info.annotations.push({ type: 'position-dans-la-file-affichee', description: String(shown) });
     await checkScreen(run, 'attente');
 
     // La règle d'essai propose le secours après 10 s en file (serveur : l'horloge du navigateur n'y change rien).
