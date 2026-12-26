@@ -942,7 +942,7 @@
         "react_like": "J’aime",
         "react_comment": "Commenter",
         "react_share": "Partager",
-        "disclosure": "Aperçu construit par Pubeka avec ton texte et ta photo. L’affichage réel chez Meta peut varier légèrement.",
+        "disclosure": "Aperçu construit par Pubeka avec ton texte et ton image. L’affichage réel chez Meta peut varier légèrement.",
         "vertical": {
           "notice": "Ta photo est recadrée en 9:16 pour cet emplacement.",
           "create": "Créer le format 9:16",
