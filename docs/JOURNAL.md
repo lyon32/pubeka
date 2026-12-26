@@ -25,7 +25,7 @@
 
 ## Sessions terminées
 
-### S23 · Écrans des visuels — ⏳ code fusionné, essai réel en attente, 2026-12-26
+### S23 · Écrans des visuels — ⏳ 2026-12-26 (code fusionné, essai réel en attente)
 - **PR** : #155 (`bfc8d81`, serveur), #156 (`cc4f9eb`, écrans), #157 (`d48581d`, icône d'onglet et préchargement du menu), #158 (`3618b6d`, position dans la file), #159 (`5e8bd40`, génération avec photo de départ qui restait « En file »), #161 (`35517bc`, parcours et boutons qui bougeaient). Hors session : #160 (`32b4a48`, rechargement du script anti-robot, correction hors session selon ROADMAP §8.3), #162 (`96f9698`, retrait de l'exception de 14 jours de hono, tâche annexe demandée pour S23). Le contrôleur est d'accord sur chaque tête ; un refus sur #155 (`13c9888`), corrigé.
 - **Fait** : écran « Créer un visuel » (usage, modèle recommandé, 2 niveaux, coût affiché avant) ; attente (visuels un par un, position dans la file, bascule après 60 s) ; atelier `/visuels` ; étape Visuel de l'assistant de campagne ; « 3 autres » et « similaire » ; le visuel choisi est celui qui est publié.
 - **Preuves** : parcours P3 vert (coût affiché avant, visuels un par un, échec d'un visuel = crédit rendu, lu en base). « Contrôles planifiés » [51960149065](https://github.com/lyon32/pubeka/actions/runs/51960149065) sur `89555b7` : Chromium, Firefox et WebKit verts, 187 + 187 tests par navigateur, aucune relance. Captures attente, partiel, refusé, expiré à 390 et 1280 px, FR clair et EN sombre, relues par le chef de projet, sans défilement horizontal. Détail : [suivi S23](suivi/S23.md).
