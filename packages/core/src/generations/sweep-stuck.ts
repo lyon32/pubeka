@@ -7,6 +7,7 @@ import { readJobDesign } from '../visuals/job-design';
 import { loadRequest } from './generation-common';
 import { recordResult } from './provider-result';
 import { ABANDON_MINUTES, isDesignedCapability, SENT_READ_AFTER_S } from './generation-config';
+import { smallestPosition } from './queue-position';
 import type { AttemptRef, GenerationDeps } from './ports';
 import type { DesignRef } from './tasks';
 
@@ -60,7 +61,7 @@ export async function sweepStuck(ctx: ServiceCtx, deps: GenerationDeps): Promise
   };
 
   // Une tentative envoyée est lue après 60 s : la position dans la file se met à jour, un webhook perdu se rattrape.
-  const positions = new Map<string, { workspaceId: string; position: number }>();
+  const positions = new Map<string, number[]>();
   for (const a of await deps.db.stuckAttempts(now, { sentS: SENT_READ_AFTER_S })) {
     if (a.state === 'prepared') {
       if (await awaitsDesign(deps, a, report.design)) continue;
@@ -77,14 +78,11 @@ export async function sweepStuck(ctx: ServiceCtx, deps: GenerationDeps): Promise
       if (model === null || client === undefined) continue;
       const read = await client.getStatus({ requestId: a.requestId, endpoint: model.endpoint });
       if (read.kind !== 'status') continue;
-      if (read.status.state === 'queued' && read.status.position !== null) {
-        const known = positions.get(a.generationJobId)?.position;
-        if (known === undefined || read.status.position < known)
-          positions.set(a.generationJobId, {
-            workspaceId: a.workspaceId,
-            position: read.status.position,
-          });
-      }
+      if (read.status.state === 'queued' && read.status.position !== null)
+        positions.set(a.generationJobId, [
+          ...(positions.get(a.generationJobId) ?? []),
+          read.status.position,
+        ]);
       if (read.status.state === 'running') await deps.db.markGenerationRunning(a.id);
       if (read.status.state === 'finished') {
         const out = await recordResult(deps, refOf(a), a.estCostUsd, read.status.result);
@@ -93,7 +91,10 @@ export async function sweepStuck(ctx: ServiceCtx, deps: GenerationDeps): Promise
     }
   }
 
-  for (const [jobId, p] of positions) await deps.db.setQueuePosition(jobId, p.position);
+  for (const [jobId, list] of positions) {
+    const position = smallestPosition(list);
+    if (position !== null) await deps.db.setQueuePosition(jobId, position);
+  }
 
   // Abandon : aucun résultat après 30 min (image) ou 60 min (vidéo). Crédits rendus, un résultat tardif sera ignoré.
   for (const g of await deps.db.overdueGenerations(

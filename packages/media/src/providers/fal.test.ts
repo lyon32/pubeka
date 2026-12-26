@@ -51,6 +51,35 @@ describe('client fal · envoi (TR-MED-10)', () => {
     expect(s.seen[0]?.url).toBe('https://queue.fal.run/fal-ai/flux/dev');
   });
 
+  it('TR-PRF-07 la position de la réponse d’envoi remonte (0 = prochaine place)', async () => {
+    for (const position of [0, 3]) {
+      const s = scriptedFetch(
+        Response.json({ request_id: REF.requestId, queue_position: position }),
+      );
+      expect(await client(s.fetch).submit(ARGS)).toEqual({
+        kind: 'accepted',
+        requestId: REF.requestId,
+        queuePosition: position,
+      });
+    }
+  });
+
+  it('TR-PRF-07 sans position, l’envoi reste accepté et ne porte aucune position', async () => {
+    const s = scriptedFetch(Response.json({ request_id: REF.requestId }));
+    const out = await client(s.fetch).submit(ARGS);
+    expect(out).toEqual({ kind: 'accepted', requestId: REF.requestId });
+    expect(out).not.toHaveProperty('queuePosition');
+  });
+
+  it('TR-PRF-07 une position invalide est ignorée : l’envoi payant reste accepté, jamais ambigu', async () => {
+    for (const bad of [-1, 1.5, '2', null, {}]) {
+      const s = scriptedFetch(Response.json({ request_id: REF.requestId, queue_position: bad }));
+      const out = await client(s.fetch).submit(ARGS);
+      expect(out).toEqual({ kind: 'accepted', requestId: REF.requestId });
+      expect(out).not.toHaveProperty('queuePosition');
+    }
+  });
+
   it('TR-MED-10 un 4xx est un refus certain', async () => {
     for (const status of [400, 401, 403, 422, 429]) {
       const s = scriptedFetch(Response.json({ detail: 'texte du fournisseur' }, { status }));

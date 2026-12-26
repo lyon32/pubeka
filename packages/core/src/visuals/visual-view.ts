@@ -161,12 +161,12 @@ export interface GenerationSlot {
 }
 
 const TERMINAL = ['completed', 'partial', 'failed', 'nsfw', 'canceled'];
-const RUNNING: readonly string[] = ['sending', 'sent', 'result_received', 'ambiguous'];
+const RUNNING: readonly string[] = ['sending', 'sent', 'ambiguous'];
 
 /**
  * Un créneau par visuel demandé (`count`). Un envoi peut en couvrir plusieurs (`expectedCount`) : chacun garde sa ligne.
  * `failed` : crédit rendu. `refused` : contenu refusé (jamais le texte du fournisseur). Après la bascule, seules les tentatives du
- * nouveau modèle comptent (les anciennes sont `superseded`). Une génération terminée ou annulée n'attend plus rien.
+ * nouveau modèle comptent (les anciennes sont `superseded`). Envoyé mais encore dans la file du fournisseur (`queued`) : `waiting`. Une génération terminée ou annulée n'attend plus rien.
  */
 export function generationSlots(
   job: { status: string; count: number },
@@ -189,7 +189,9 @@ export function generationSlots(
     if (a?.state === 'done' || a?.outcome === 'nsfw')
       state = a.outcome === 'nsfw' ? 'refused' : 'failed';
     else if (a?.state === 'rejected' || a?.state === 'canceled' || done) state = 'failed';
-    else if (a !== undefined && RUNNING.includes(a.state)) state = 'running';
+    else if (a?.state === 'result_received') state = 'running';
+    else if (a !== undefined && job.status !== 'queued' && RUNNING.includes(a.state))
+      state = 'running';
     else state = 'waiting';
     out.push({ slot, state, visual_id: null });
   }

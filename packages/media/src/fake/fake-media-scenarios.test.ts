@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SubmitArgs } from '../providers/types';
+import { createFalClient } from '../providers/fal';
+import { fakeFalFetch } from './fake-http';
 import { FakeMediaProvider } from './fake-media-provider';
 import { devScenario, SCENARIO_ENDPOINTS } from './scenarios';
 
@@ -59,6 +61,15 @@ describe('S23 scénarios du faux fournisseur : table pure (par identifiant de mo
     expect(devScenario(SCENARIO_ENDPOINTS.staysQueued, 0)).toBe('never');
   });
 
+  it('TR-PRF-07 scénario : « position dans la file » donne 3 places, puis un départ, puis la livraison', () => {
+    expect(devScenario(SCENARIO_ENDPOINTS.queuePosition, 0)).toEqual({
+      afterS: 8,
+      outcome: 'succeeded',
+      queue: { from: 3, stepS: 2 },
+    });
+    expect(devScenario(SCENARIO_ENDPOINTS.queuePosition, 1)).toMatchObject({ afterS: 10 });
+  });
+
   it('S23 scénario : un autre modèle n a aucun scénario (comportement habituel)', () => {
     expect(devScenario('fal-ai/un-vrai-modele', 0)).toBeUndefined();
   });
@@ -90,6 +101,31 @@ describe('S23 faux fournisseur : scénario appliqué à la lecture du statut', (
     expect(await second.read()).toMatchObject({
       status: { state: 'finished', result: { kind: 'succeeded' } },
     });
+  });
+
+  it('TR-PRF-07 faux : la position décroît 3, 2, 1, puis en cours, puis livré', async () => {
+    const fake = new FakeMediaProvider({ plan: devScenario });
+    const one = await statusOf(fake, SCENARIO_ENDPOINTS.queuePosition, 0);
+    const seen: unknown[] = [];
+    for (const waitMs of [0, 2000, 2000, 2000, 2000]) {
+      vi.advanceTimersByTime(waitMs);
+      const out = await one.read();
+      seen.push(
+        out.kind === 'status' && out.status.state === 'queued'
+          ? out.status.position
+          : out.kind === 'status'
+            ? out.status.state
+            : out.kind,
+      );
+    }
+    expect(seen).toEqual([3, 2, 1, 'running', 'finished']);
+  });
+
+  it('TR-PRF-07 faux fal (HTTP) : la réponse d envoi porte la position, lue par le vrai client', async () => {
+    const fake = new FakeMediaProvider({ plan: devScenario });
+    const client = createFalClient({ apiKey: 'faux', fetch: fakeFalFetch(fake) });
+    const out = await client.submit(args(SCENARIO_ENDPOINTS.queuePosition, 0));
+    expect(out).toMatchObject({ kind: 'accepted', queuePosition: 3 });
   });
 
   it('S23 faux : « reste en file » reste en file même longtemps après', async () => {

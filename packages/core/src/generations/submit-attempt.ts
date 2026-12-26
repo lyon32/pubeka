@@ -8,6 +8,7 @@ import { readJobDesign, type DesignVisual } from '../visuals/job-design';
 import { loadAttempt, loadRequest } from './generation-common';
 import { isDesignedCapability, isVideoCapability, parseProviderParams } from './generation-config';
 import type { GenerationRequest } from './generation-schemas';
+import { smallestPosition } from './queue-position';
 import type { AttemptRef, GenerationDeps } from './ports';
 import { ProviderConfigError, providerUnavailableReason, type SubmitOutcome } from '@pubeka/media';
 
@@ -36,6 +37,24 @@ export function buildScenePrompt(visual: DesignVisual, request: GenerationReques
     0,
     2000,
   );
+}
+
+/**
+ * TR-PRF-07 : la place annoncée à l'envoi s'écrit tout de suite (la plus petite des visuels). Meilleur effort : l'envoi est déjà fait
+ * et payé, un échec ici ne change rien à son résultat et ne le renvoie jamais.
+ */
+async function noteSentPosition(
+  deps: GenerationDeps,
+  ref: AttemptRef,
+  position: number,
+): Promise<void> {
+  try {
+    const job = await deps.db.getJob(ref.jobId, ref.workspaceId);
+    if (smallestPosition([job?.queuePosition ?? null, position]) === position)
+      await deps.db.setQueuePosition(ref.jobId, position);
+  } catch {
+    // Rien à faire : la page et la reprise relisent la position.
+  }
 }
 
 export async function submitAttempt(
@@ -158,6 +177,8 @@ export async function submitAttempt(
 
   if (outcome.kind === 'accepted') {
     await deps.db.markAttemptSent(ref.attemptId, outcome.requestId);
+    if (outcome.queuePosition !== undefined)
+      await noteSentPosition(deps, ref, outcome.queuePosition);
     return { kind: 'sent', requestId: outcome.requestId };
   }
   if (outcome.kind === 'rejected') return reject();

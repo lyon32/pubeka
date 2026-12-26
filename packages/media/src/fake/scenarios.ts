@@ -14,9 +14,12 @@ export const SCENARIO_ENDPOINTS = {
   oneInThreeRefused: 'fake/essai-un-sur-trois-refuse',
   /** Ne démarre jamais : sert à la bascule et à l'annulation. */
   staysQueued: 'fake/essai-reste-en-file',
+  /** TR-PRF-07 : la position décroît (3, 2, 1), puis le travail démarre, puis chaque visuel est livré en quelques secondes. */
+  queuePosition: 'fake/essai-position-file',
 } as const;
 
 const STEP_S = 2;
+const QUEUE_FROM = 3;
 
 export function devScenario(endpoint: string, slot: number): FakePlan | undefined {
   const done = { afterS: STEP_S * (slot + 1) } as const;
@@ -30,6 +33,12 @@ export function devScenario(endpoint: string, slot: number): FakePlan | undefine
       return { afterS: STEP_S, outcome: 'nsfw' };
     case SCENARIO_ENDPOINTS.oneInThreeRefused:
       return third ? { afterS: STEP_S, outcome: 'nsfw' } : { ...done, outcome: 'succeeded' };
+    case SCENARIO_ENDPOINTS.queuePosition:
+      return {
+        afterS: QUEUE_FROM * STEP_S + STEP_S * (slot + 1),
+        outcome: 'succeeded',
+        queue: { from: QUEUE_FROM, stepS: STEP_S },
+      };
     case SCENARIO_ENDPOINTS.staysQueued:
       return 'never';
     default:
