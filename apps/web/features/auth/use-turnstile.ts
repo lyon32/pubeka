@@ -5,6 +5,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+// Script refusé (réseau faible, erreur passagère de Cloudflare) : on le recharge, de plus en plus espacé, tant que la page est
+// ouverte. Sans cela, le bouton de connexion resterait inactif jusqu'au rechargement de la page.
+const RETRY_FIRST_MS = 1_000;
+const RETRY_MAX_MS = 15_000;
 
 interface TurnstileApi {
   render(
@@ -38,6 +42,7 @@ function loadScript(): Promise<void> {
     };
     script.onerror = () => {
       scriptPromise = null;
+      script.remove();
       reject(new Error('Turnstile indisponible'));
     };
     document.head.appendChild(script);
@@ -61,26 +66,35 @@ export function useTurnstile(siteKey: string | undefined): Captcha {
   useEffect(() => {
     if (siteKey === undefined || container === null) return;
     let cancelled = false;
-    loadScript()
-      .then(() => {
-        if (cancelled || !window.turnstile) return;
-        widgetId.current = window.turnstile.render(container, {
-          sitekey: siteKey,
-          size: 'invisible',
-          callback: setToken,
-          'expired-callback': () => {
-            setToken(null);
-          },
-          'error-callback': () => {
-            setToken(null);
-          },
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const start = (delayMs: number): void => {
+      loadScript()
+        .then(() => {
+          if (cancelled || !window.turnstile) return;
+          widgetId.current = window.turnstile.render(container, {
+            sitekey: siteKey,
+            size: 'invisible',
+            callback: setToken,
+            'expired-callback': () => {
+              setToken(null);
+            },
+            'error-callback': () => {
+              setToken(null);
+            },
+          });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setToken(null);
+          retry = setTimeout(() => {
+            start(Math.min(delayMs * 2, RETRY_MAX_MS));
+          }, delayMs);
         });
-      })
-      .catch(() => {
-        setToken(null);
-      });
+    };
+    start(RETRY_FIRST_MS);
     return () => {
       cancelled = true;
+      clearTimeout(retry);
       if (widgetId.current !== null) window.turnstile?.remove(widgetId.current);
       widgetId.current = null;
     };

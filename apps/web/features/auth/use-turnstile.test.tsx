@@ -63,4 +63,74 @@ describe('useTurnstile', () => {
     expect(reset).toHaveBeenCalledWith('w1');
     appended.mockRestore();
   });
+
+  it('script refusé une fois (réseau) : il est rechargé seul, le jeton arrive sans recharger la page', async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    const appended = vi.spyOn(document.head, 'appendChild').mockImplementation((node) => {
+      loads += 1;
+      const failed = loads === 1;
+      if (!failed) {
+        window.turnstile = {
+          render: (_el, opts) => {
+            opts.callback(DUMMY_TOKEN);
+            return 'w1';
+          },
+          reset: vi.fn(),
+          remove: vi.fn(),
+        };
+      }
+      queueMicrotask(() => {
+        const script = node as HTMLScriptElement;
+        if (failed) script.onerror?.(new Event('error'));
+        else script.onload?.(new Event('load'));
+      });
+      return node;
+    });
+    vi.resetModules();
+    const fresh = await import('./use-turnstile');
+    function FreshProbe(): ReactNode {
+      const { mountCaptcha, captchaToken } = fresh.useTurnstile(TEST_SITE_KEY);
+      return (
+        <div>
+          <div ref={mountCaptcha} />
+          <output>{captchaToken ?? 'aucun'}</output>
+        </div>
+      );
+    }
+    const view = render(<FreshProbe />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('status').textContent).toBe('aucun');
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(loads).toBe(2);
+    expect(screen.getByRole('status').textContent).toBe(DUMMY_TOKEN);
+    view.unmount();
+    appended.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('page quittée pendant l’attente : plus aucun rechargement', async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    const appended = vi.spyOn(document.head, 'appendChild').mockImplementation((node) => {
+      loads += 1;
+      queueMicrotask(() => {
+        (node as HTMLScriptElement).onerror?.(new Event('error'));
+      });
+      return node;
+    });
+    vi.resetModules();
+    const fresh = await import('./use-turnstile');
+    function FreshProbe(): ReactNode {
+      const { mountCaptcha } = fresh.useTurnstile(TEST_SITE_KEY);
+      return <div ref={mountCaptcha} />;
+    }
+    const view = render(<FreshProbe />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(loads).toBe(1);
+    appended.mockRestore();
+    vi.useRealTimers();
+  });
 });
