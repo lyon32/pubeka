@@ -53,11 +53,17 @@ export async function createVisualFormat(
       ),
     ],
   };
-  const stored = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
-    spec,
-    layers: layersToJson(current.layers),
-    renderPaths: { ...current.paths, [format]: path },
-  });
+  let stored: boolean;
+  try {
+    stored = await deps.db.updateVisualRender(visualId, ctx.workspace.id, current.spec.rev, {
+      spec,
+      layers: layersToJson(current.layers),
+      renderPaths: { ...current.paths, [format]: path },
+    });
+  } catch (error) {
+    await deps.storage.removeVisuals([path]);
+    throw error;
+  }
   if (!stored) {
     await deps.storage.removeVisuals([path]);
     throw await refusedWrite(ctx, deps, visualId);

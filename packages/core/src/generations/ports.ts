@@ -165,6 +165,8 @@ export interface GenerationDb {
   cutoutModel(): Promise<ModelForGeneration | null>;
   /** Visuel d'un espace, `null` s'il n'existe pas dans CET espace. */
   getVisual(visualId: string, workspaceId: string): Promise<VisualRecord | null>;
+  /** Une publicité PUBLIÉE (`ads.visual_id`) montre ce visuel : son image est en ligne chez le fournisseur. */
+  visualInPublishedAd(visualId: string, workspaceId: string): Promise<boolean>;
   designContext(
     workspaceId: string,
     pageId: string | null,
@@ -249,6 +251,7 @@ export function bindDbCalls(
   | 'cutoutModel'
   | 'activeCutoutRefs'
   | 'getVisual'
+  | 'visualInPublishedAd'
   | 'designContext'
 > {
   return {

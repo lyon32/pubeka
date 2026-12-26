@@ -50,13 +50,31 @@ export interface PublicVisual {
   download_urls?: Record<string, string>;
 }
 
+/**
+ * LA règle de fin des fichiers d'un visuel (migration 0029) : supprimé ou réservé par le ménage = fini depuis toujours (`gone`,
+ * même utilisé) ; sinon un visuel UTILISÉ par une campagne n'a pas d'échéance (le ménage ne le prend jamais) ; sinon son échéance.
+ */
+export function visualFilesEnd(v: {
+  filesDeleted: boolean;
+  purgeClaimed: boolean;
+  usedInCampaign: boolean;
+  filesExpireAt: string | null;
+}): Date | null {
+  if (v.filesDeleted || v.purgeClaimed) return new Date(0);
+  if (v.usedInCampaign || v.filesExpireAt === null) return null;
+  return new Date(v.filesExpireAt);
+}
+
 /** Un visuel est expiré s'il est supprimé, réservé par le ménage ou échu (même règle que les modifications : `gone`). */
 export function isExpired(
-  v: Pick<VisualSource, 'filesDeleted' | 'purgeClaimed' | 'filesExpireAt' | 'scenePath'>,
+  v: Pick<
+    VisualSource,
+    'filesDeleted' | 'purgeClaimed' | 'usedInCampaign' | 'filesExpireAt' | 'scenePath'
+  >,
   now: Date,
 ): boolean {
-  const past = v.filesExpireAt !== null && new Date(v.filesExpireAt) <= now;
-  return v.filesDeleted || v.purgeClaimed || past || v.scenePath === null;
+  const end = visualFilesEnd(v);
+  return v.scenePath === null || (end !== null && end <= now);
 }
 
 function downloadName(id: string, key: string, path: string): string {
@@ -112,7 +130,8 @@ export async function presentVisual(
     formats,
     chosen: v.chosen,
     used_in_campaign: v.usedInCampaign,
-    files_expire_at: v.filesExpireAt,
+    // Un visuel utilisé n'a pas de date de suppression : l'écran n'en affiche aucune.
+    files_expire_at: v.usedInCampaign ? null : v.filesExpireAt,
     created_at: v.createdAt,
     ...(spec.version === 1 ? { concept: spec.concept } : {}),
     model_id: spec.version === 1 ? spec.scene.model_id : null,

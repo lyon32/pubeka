@@ -1,6 +1,7 @@
 import { AppError } from '@pubeka/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OTHER_WS } from '../generations/memory-generation.test-helper';
+import { createVisualFormat } from './formats';
 import { editVisual, visualEditRequestSchema } from './edit-visual';
 import { getVisualView } from './visual-library';
 import { deliveredVisual } from './visual-flow.test-helper';
@@ -163,6 +164,80 @@ describe('S23 détail d’un visuel', () => {
     expect(withoutUrls(view)).not.toContain(scenePath);
     const other = { ...s.member(), workspace: { ...s.member().workspace, id: OTHER_WS } };
     expect(await code(getVisualView(other, design.deps, visual.id))).toBe('not_found');
+  });
+
+  it('TR-VIS-CAMP visuel utilisé à échéance passée : modifiable (le ménage ne le prend jamais) ; réservé : gone', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    const row = s.db.visuals[0];
+    if (row === undefined) throw new Error('visuel absent');
+    row.usedInCampaign = true;
+    row.filesExpireAt = '2020-01-01T00:00:00.000Z';
+    const out = await editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY);
+    expect(out.status).toBe(200);
+    expect(await getVisualView(ctx, design.deps, visual.id)).toMatchObject({
+      status: 'ready',
+      files_expire_at: null,
+    });
+    row.leaseUntil = '2026-12-26T00:00:00.000Z';
+    const again = editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), 'k2');
+    expect(await code(again)).toBe('gone');
+  });
+
+  it('TR-VIS-CAMP visuel d’une publicité PUBLIÉE : modifier les textes répond 409 visual_published, rien n’est écrit ; un autre format reste permis', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    s.db.publishedVisualIds.add(visual.id);
+    const before = JSON.stringify(s.db.visuals[0]);
+    const refused = await code(editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY));
+    expect(refused).toBe('conflict');
+    expect(JSON.stringify(s.db.visuals[0])).toBe(before);
+    const error = await editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ opts: { meta: { reason: 'visual_published' } } });
+    expect(await createVisualFormat(ctx, design.deps, visual.id, '9:16')).toBeDefined();
+  });
+
+  it('TR-VIS-CAMP la publication arrive PENDANT le rendu : contrôle au moment de l’écriture, rien n’est écrit, les nouveaux fichiers sont retirés', async () => {
+    const { s, visual, design, ctx } = await deliveredVisual();
+    const put = design.deps.storage.putVisual.bind(design.deps.storage);
+    vi.spyOn(design.deps.storage, 'putVisual').mockImplementation(async (...args) => {
+      s.db.publishedVisualIds.add(visual.id);
+      await put(...args);
+    });
+    const before = JSON.stringify(s.db.visuals[0]);
+    const error = await editVisual(ctx, design.deps, visual.id, parse(SET_CONTACT), KEY).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({
+      code: 'conflict',
+      opts: { meta: { reason: 'visual_published' } },
+    });
+    expect(JSON.stringify(s.db.visuals[0])).toBe(before);
+  });
+
+  it('S23 un autre format sur un visuel publié passe par la base : même refus quand elle réécrit un rendu existant', async () => {
+    const { s, visual } = await deliveredVisual();
+    s.db.publishedVisualIds.add(visual.id);
+    const row = s.db.visuals[0];
+    if (row === undefined) throw new Error('visuel absent');
+    const paths = { ...row.renderPaths };
+    row.layers = [];
+    const rev = 0;
+    const spec = { version: 1, rev };
+    expect(
+      await s.db.updateVisualRender(visual.id, row.ws, rev, {
+        spec,
+        layers: [],
+        renderPaths: { ...paths, '1:1': 'x' },
+      }),
+    ).toBe(true);
+    await expect(
+      s.db.updateVisualRender(visual.id, row.ws, rev, {
+        spec,
+        layers: [{ role: 'headline', text: 'autre' }],
+        renderPaths: paths,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict', opts: { meta: { reason: 'visual_published' } } });
   });
 
   it('S23 fichiers réservés par le ménage : gone (410)', async () => {

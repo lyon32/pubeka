@@ -797,6 +797,12 @@ export class MemoryGenerationDb implements GenerationDb {
       createdAt: '2026-12-25T10:00:00.000Z',
     });
   }
+  /** Visuels montrés par une publicité publiée (`ads.visual_id`) : un test y ajoute un identifiant. */
+  readonly publishedVisualIds = new Set<string>();
+  visualInPublishedAd(id: string, ws: string): Promise<boolean> {
+    const v = this.visuals.find((x) => x.id === id && x.ws === ws);
+    return Promise.resolve(v !== undefined && this.publishedVisualIds.has(id));
+  }
   /** Même garde que 0027 : version attendue, espace, fichiers présents. Un seul appel à la fois (JavaScript est séquentiel ici). */
   updateVisualRender(
     id: string,
@@ -806,6 +812,15 @@ export class MemoryGenerationDb implements GenerationDb {
   ) {
     const v = this.visuals.find((x) => x.id === id && x.ws === ws);
     if (v === undefined || v.deleted || v.leaseUntil !== null) return Promise.resolve(false);
+    // Même refus que 0031 : visuel montré ou en cours de publication, et un rendu existant réécrit (calques ou chemin changés).
+    if (this.publishedVisualIds.has(id)) {
+      const kept = Object.entries(v.renderPaths).every(
+        ([format, path]) => stringRecord(update.renderPaths)[format] === path,
+      );
+      if (JSON.stringify(v.layers) !== JSON.stringify(update.layers) || !kept) {
+        return Promise.reject(new AppError('conflict', { meta: { reason: 'visual_published' } }));
+      }
+    }
     if (v.spec.rev !== expectedRev) return Promise.resolve(false);
     if (!isRecord(update.spec)) throw new AppError('validation_failed');
     v.spec = { ...update.spec, rev: expectedRev + 1 };

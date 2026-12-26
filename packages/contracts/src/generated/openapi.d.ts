@@ -1333,7 +1333,7 @@ export interface paths {
         put?: never;
         /**
          * Modifier un visuel (texte, couleur, logo = instantané et gratuit ; scène = IA et crédits)
-         * @description Trois formes. (1) {layers} : modifications structurées, 200 type layers, 0 crédit, sans IA ; un texte qui déborde ou un caractère absent de la police donne saved false, rien n'est enregistré. (2) {instruction} : l'assistant classe la demande, sans dépenser un crédit : 200 type layers (appliquée), type question, ou type scene (la demande touche la scène : l'écran montre alors les modèles et leur coût). (3) {instruction, scene:{model_id, level}} : 202 Generation (crédits réservés), sans reclasser ; Idempotency-Key obligatoire (le même corps rend la même génération ; 409 idempotency_key_reused si le corps change). 400 validation_failed ; 402 insufficient_credits (meta.credits_missing) ; 403 role_insufficient ou workspace_read_only ; 404 not_found (autre espace) ; 409 conflict (meta.reason legacy_visual : visuel d'avant les calques ; stale_version : modifié entre-temps ; not_image) ; 410 gone ; 503 provider_unavailable.
+         * @description Trois formes. (1) {layers} : modifications structurées, 200 type layers, 0 crédit, sans IA ; un texte qui déborde ou un caractère absent de la police donne saved false, rien n'est enregistré. (2) {instruction} : l'assistant classe la demande, sans dépenser un crédit : 200 type layers (appliquée), type question, ou type scene (la demande touche la scène : l'écran montre alors les modèles et leur coût). (3) {instruction, scene:{model_id, level}} : 202 Generation (crédits réservés), sans reclasser ; Idempotency-Key obligatoire (le même corps rend la même génération ; 409 idempotency_key_reused si le corps change). 400 validation_failed ; 402 insufficient_credits (meta.credits_missing) ; 403 role_insufficient ou workspace_read_only ; 404 not_found (autre espace) ; 409 conflict (meta.reason legacy_visual : visuel d'avant les calques ; stale_version : modifié entre-temps ; not_image ; visual_published : une publicité publiée montre ce visuel, les textes ne changent plus et rien n'est écrit, y compris si la publication arrive pendant le rendu ; un autre format reste permis) ; 410 gone ; 503 provider_unavailable.
          */
         post: operations["editVisual"];
         delete?: never;
@@ -2867,7 +2867,10 @@ export interface components {
             campaign_id?: string;
             product_image_path?: string;
             reference_paths?: string[];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Seulement pour c1_text_to_image et c2_reference_to_image ; une autre capacité répond 400 validation_failed (meta.reason similar_unsupported), rien n'est réservé.
+             */
             similar_to_visual_id?: string;
             answers?: components["schemas"]["Answer"][];
             /** @description Textes du client, posés tels quels par le code sur le visuel (jamais réécrits par l'IA). */
@@ -2928,7 +2931,7 @@ export interface components {
             /** @enum {string} */
             kind: "image" | "video";
             /**
-             * @description expired : fichiers supprimés, réservés par le ménage ou échus ; plus aucune adresse.
+             * @description expired : fichiers supprimés, réservés par le ménage ou échus (jamais un visuel utilisé, sauf supprimé ou réservé) ; plus aucune adresse.
              * @enum {string}
              */
             status: "ready" | "expired";
@@ -2938,7 +2941,10 @@ export interface components {
             };
             chosen: boolean;
             used_in_campaign: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Date de suppression des fichiers ; null pour un visuel utilisé par une campagne (le ménage ne le prend jamais, il n'est jamais échu).
+             */
             files_expire_at: string | null;
             /** Format: date-time */
             created_at: string;

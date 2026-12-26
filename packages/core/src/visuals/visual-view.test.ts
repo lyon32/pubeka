@@ -120,6 +120,20 @@ describe('S23 vue d’un visuel (une seule forme pour génération, liste et dé
     }
   });
 
+  it('S23 visuel utilisé à échéance passée : prêt, et files_expire_at nul (aucune date de suppression fausse)', async () => {
+    const used = { usedInCampaign: true, filesExpireAt: '2026-12-20T12:00:00.000Z' };
+    const out = await presentVisual(storage, source(used), NOW, { download: true });
+    expect(out.status).toBe('ready');
+    expect(Object.keys(out.formats)).toEqual(['scene', '4:5']);
+    expect(out.files_expire_at).toBeNull();
+    // supprimé ou réservé : gone, même utilisé
+    for (const over of [{ filesDeleted: true }, { purgeClaimed: true }]) {
+      const gone = await presentVisual(storage, source({ ...used, ...over }), NOW);
+      expect(gone.status).toBe('expired');
+      expect(gone.files_expire_at).toBeNull();
+    }
+  });
+
   it('S23 un visuel de la version 0 reste affichable : pas de calques, rev nul', async () => {
     const out = await presentVisual(storage, source({ spec: { version: 0 }, layers: [] }), NOW);
     expect(out).toMatchObject({

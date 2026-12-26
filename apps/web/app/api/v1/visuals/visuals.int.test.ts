@@ -188,6 +188,28 @@ describeRoute('getVisual', {
         expect((await problem(res)).code).toBe('gone');
       }
     },
+    'TR-VIS-CAMP visuel utilisé à échéance passée : 200 prêt, files_expire_at nul ; utilisé mais supprimé ou réservé : 410': async () => {
+      const used = await seedVisual(s, {
+        row: { used_in_campaign: true, files_expire_at: new Date(Date.now() - 1000).toISOString() },
+      });
+      const res = await detail(s, s.owner, used.id);
+      expect(res.status).toBe(200);
+      expect(await as<V & { files_expire_at: string | null }>(res)).toMatchObject({
+        status: 'ready',
+        files_expire_at: null,
+      });
+      const listed = await as<{ data: (V & { id: string })[] }>(await list(s, s.owner, ''));
+      expect(listed.data.find((v) => v.id === used.id)).toMatchObject({ status: 'ready' });
+      for (const row of [
+        { files_purge_claimed_at: new Date().toISOString() },
+        { files_deleted_at: new Date().toISOString() },
+      ]) {
+        const gone = await seedVisual(s, {
+          row: { used_in_campaign: true, files_expire_at: null, ...row },
+        });
+        expect((await detail(s, s.owner, gone.id)).status).toBe(410);
+      }
+    },
     'visuel d’avant les calques : affiché, spec_version 0, sans calques': async () => {
       const v = await seedVisual(s, { specVersion: 0 });
       const body = await as<V>(await detail(s, s.owner, v.id));
@@ -485,6 +507,44 @@ describeRoute('editVisual', {
       expect(p.code).toBe('insufficient_credits');
       expect(p.meta).toMatchObject({ credits_missing: 3 });
       expect(await balance(poor.workspace.id)).toBe(1);
+    },
+    'TR-VIS-CAMP visuel utilisé à échéance passée : 200 (calque) ; utilisé mais réservé : 410': async () => {
+      const used = await seedVisual(s, {
+        row: { used_in_campaign: true, files_expire_at: new Date(Date.now() - 1000).toISOString() },
+      });
+      expect((await edit(s, s.owner, used.id, SET_CONTACT)).status).toBe(200);
+      const claimed = await seedVisual(s, {
+        row: { used_in_campaign: true, files_purge_claimed_at: new Date().toISOString() },
+      });
+      expect((await edit(s, s.owner, claimed.id, SET_CONTACT)).status).toBe(410);
+    },
+    'TR-VIS-CAMP visuel d’une publicité publiée : 409 visual_published, rien n’est écrit': async () => {
+      const v = await seedVisual(s);
+      const made = await svc
+        .from('campaigns')
+        .insert({ workspace_id: s.workspace.id, name: 'Publiée', visual_id: v.id })
+        .select('id')
+        .single();
+      expect(made.error).toBeNull();
+      const ad = await svc
+        .from('ads')
+        .insert({
+          workspace_id: s.workspace.id,
+          campaign_id: made.data?.id ?? '',
+          format: '4:5',
+          variant: 'A',
+          status: 'active',
+          visual_id: v.id,
+        })
+        .select('id')
+        .single();
+      expect(ad.error).toBeNull();
+      const res = await edit(s, s.owner, v.id, SET_CONTACT);
+      expect(res.status).toBe(409);
+      expect((await problem(res)).meta).toMatchObject({ reason: 'visual_published' });
+      const kept = await svc.from('visuals').select('spec, layers').eq('id', v.id).single();
+      expect(JSON.stringify(kept.data?.layers)).not.toContain('+237 6 99 00 11 22');
+      expect((kept.data?.spec as { rev: number }).rev).toBe(0);
     },
     '409 legacy_visual et 410 gone : rien n’est dépensé, aucun appel IA': async () => {
       const ai = fakeDesigner();

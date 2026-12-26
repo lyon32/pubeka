@@ -104,6 +104,17 @@ describe('TR-MED-01 (S23 décision 4) similar_to_visual_id : contrôles avant to
     expect(d.s.db.jobs.size).toBe(jobs);
   });
 
+  it('une capacité non « designée » (vidéo, retouche) avec similar_to_visual_id : validation_failed, jamais ignoré, rien n’est réservé', async () => {
+    for (const capability of ['c3_edit', 'c5_image_to_video']) {
+      const d = await similarTo({ capability });
+      const balance = d.s.db.balance;
+      const jobs = d.s.db.jobs.size;
+      expect(await code(d.run())).toBe('validation_failed:{"reason":"similar_unsupported"}');
+      expect(d.s.db.balance).toBe(balance);
+      expect(d.s.db.jobs.size).toBe(jobs);
+    }
+  });
+
   it('un visuel de la version 0 (S21) répond conflict legacy_visual', async () => {
     const d = await similarTo();
     const v = d.s.db.visuals[0];

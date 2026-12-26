@@ -50,6 +50,8 @@ function aiWorld(visual: Record<string, unknown> = {}): PublishWorld {
     scene_path: SCENE,
     files_expire_at: null,
     files_deleted_at: null,
+    files_purge_claimed_at: null,
+    used_in_campaign: false,
     ...visual,
   });
   w.db.put('visuals', RENDER_4X5, new Uint8Array([9, 9]));
@@ -126,6 +128,32 @@ describe('TR-VIS-PUB : l’image publiée est le visuel choisi', () => {
     const sent = [...fake.campaigns.values()][0]?.spec.creative.mediaUrl;
     expect(sent).toContain(`/visuals/${RENDER_4X5}`);
     expect(sent).not.toContain('/sources/');
+  });
+
+  it('TR-VIS-PUB : visuel utilisé dont l’échéance est passée : toujours publiable (le ménage ne le prend jamais)', async () => {
+    const used = { used_in_campaign: true, files_expire_at: '2026-10-01T00:00:00.000Z' };
+    const w = aiWorld(used);
+    const ready = await getPublicationReadiness(w.ctx, w.campaignId);
+    expect(ready.visual).toMatchObject({ status: 'ready' });
+    await publishCampaign(w.ctx, w.campaignId, accept, w.deps);
+    const fake = new FakeMetaConnector();
+    await runTask(w, fake);
+    expect([...fake.campaigns.values()][0]?.spec.creative.mediaUrl).toContain(RENDER_4X5);
+  });
+
+  it('TR-VIS-PUB : visuel non utilisé dont l’échéance est passée : toujours échu', async () => {
+    const w = aiWorld({ used_in_campaign: false, files_expire_at: '2026-10-01T00:00:00.000Z' });
+    const error = await failure(publishCampaign(w.ctx, w.campaignId, accept, w.deps));
+    expect(error.code).toBe('gone');
+  });
+
+  it('TR-VIS-PUB : visuel utilisé mais réservé par le ménage : gone, même utilisé', async () => {
+    const w = aiWorld({
+      used_in_campaign: true,
+      files_purge_claimed_at: '2026-10-02T00:00:00.000Z',
+    });
+    const error = await failure(publishCampaign(w.ctx, w.campaignId, accept, w.deps));
+    expect(error.code).toBe('gone');
   });
 
   it('pas de repli silencieux : le visuel choisi est introuvable, la photo n’est pas publiée à sa place', async () => {
