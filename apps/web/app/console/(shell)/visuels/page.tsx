@@ -1,7 +1,7 @@
 // Atelier visuels `/visuels` (APPFLOW §10) : grille, filtres, état vide.
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { canWriteVisuals } from '../../../../features/generation/screens';
+import { canWriteVisuals } from '../../../../features/generation/access';
 import { VisualsWorkshop } from '../../../../features/generation/visuals-workshop';
 import { loadViewer } from '../../../../features/shell/viewer';
 

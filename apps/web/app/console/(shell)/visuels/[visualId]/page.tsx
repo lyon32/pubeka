@@ -1,7 +1,7 @@
 // Détail d'un visuel `/visuels/{visualId}` (APPFLOW §9.4, §10).
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { canWriteVisuals } from '../../../../../features/generation/screens';
+import { canWriteVisuals } from '../../../../../features/generation/access';
 import { VisualDetail } from '../../../../../features/generation/visual-detail';
 import { loadViewer } from '../../../../../features/shell/viewer';
 

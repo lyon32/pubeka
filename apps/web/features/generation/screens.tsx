@@ -3,18 +3,9 @@
 // décident de ce qu'on peut faire ; le serveur le revérifie toujours.
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { canWriteVisuals, type VisualWorkspace } from './access';
 import { CreateVisualPanel } from './create-panel';
 import { GenerationView } from './generation-view';
-
-export interface VisualWorkspace {
-  id: string;
-  role: 'owner' | 'editor' | 'viewer';
-  status: 'active' | 'grace' | 'locked' | 'read_only' | 'suspended';
-}
-
-/** Création et modification : propriétaire ou éditeur, espace actif ou en délai de grâce. */
-export const canWriteVisuals = (w: VisualWorkspace): boolean =>
-  w.role !== 'viewer' && (w.status === 'active' || w.status === 'grace');
 
 export function NewVisualScreen({
   workspace,
@@ -25,7 +16,7 @@ export function NewVisualScreen({
 }): ReactNode {
   const router = useRouter();
   return (
-    <div className="mx-auto w-full max-w-[640px]">
+    <div className="mx-auto w-full max-w-[1040px]">
       <CreateVisualPanel
         workspaceId={workspace.id}
         canWrite={canWriteVisuals(workspace)}
@@ -41,9 +32,11 @@ export function NewVisualScreen({
 export function WaitingScreen({
   workspace,
   generationId,
+  compareWith,
 }: {
   workspace: VisualWorkspace;
   generationId: string;
+  compareWith?: string;
 }): ReactNode {
   return (
     <div className="mx-auto w-full max-w-[960px]">
@@ -51,6 +44,7 @@ export function WaitingScreen({
         workspaceId={workspace.id}
         generationId={generationId}
         canWrite={canWriteVisuals(workspace)}
+        {...(compareWith === undefined ? {} : { compareWith })}
       />
     </div>
   );
