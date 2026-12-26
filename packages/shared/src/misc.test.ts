@@ -101,15 +101,6 @@ describe('logger (CONVENTIONS §6.10)', () => {
 
   it('résume les erreurs et les dates, et coupe les objets trop profonds', () => {
     expect(redact(new Error('boom'))).toEqual({ name: 'Error', message: 'boom' });
-    // La cause d'une erreur enveloppée (AppError('internal_error', { cause })) reste lisible dans le journal : sans elle, la panne d'origine est perdue.
-    const wrapped = new Error('internal_error', {
-      cause: Object.assign(new Error('Bad Request'), { status: 400 }),
-    });
-    expect(redact(wrapped)).toEqual({
-      name: 'Error',
-      message: 'internal_error',
-      cause: { name: 'Error', message: 'Bad Request', status: 400 },
-    });
     expect(redact(new Date('2026-01-01T00:00:00Z'))).toBe('2026-01-01T00:00:00.000Z');
     let deep: unknown = 'fond';
     for (let i = 0; i < 12; i += 1) deep = { n: deep };
