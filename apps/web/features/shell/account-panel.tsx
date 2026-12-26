@@ -136,6 +136,7 @@ export function AccountPanel({
               <DialogClose key={item.href} asChild>
                 <Link
                   href={item.href}
+                  prefetch={item.soon === true ? false : null}
                   className="text-ink hover:bg-bg flex min-h-11 items-center gap-3 rounded-md px-2 font-semibold"
                 >
                   <item.icon aria-hidden="true" className="text-muted size-5" />

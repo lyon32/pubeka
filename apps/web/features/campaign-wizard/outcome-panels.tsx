@@ -38,6 +38,7 @@ export function BlockedPanel(): ReactNode {
         {t('contest')}{' '}
         <Link
           href="/support"
+          prefetch={false}
           className={cn(buttonVariants({ variant: 'quiet', size: 'sm' }), 'ml-1')}
         >
           {t('contest_link')}
