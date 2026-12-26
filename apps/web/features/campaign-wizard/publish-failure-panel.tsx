@@ -106,6 +106,7 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
           </Button>
           <Link
             href="/support"
+            prefetch={false}
             className={cn(buttonVariants({ variant: 'quiet' }), 'w-full sm:w-auto')}
           >
             {t('unknown.support')}
@@ -179,6 +180,7 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
         {kind === 'unverified' ? (
           <Link
             href="/support"
+            prefetch={false}
             className={cn(buttonVariants({ variant: 'quiet' }), 'w-full sm:w-auto')}
           >
             {t('unverified.action')}

@@ -2673,7 +2673,7 @@ components:
         credits_reserved: { type: integer }
         credits_refunded: { type: integer }
         error_code: { type: [ string, 'null' ], description: "Code neutre quand status = failed ou partial (ex. provider_unavailable) : jamais un texte du fournisseur." }
-        queue_position: { type: [ integer, 'null' ] }
+        queue_position: { type: [ integer, 'null' ], description: "Places devant la nôtre chez le fournisseur (0 = la prochaine) tant que status = queued ; null si le fournisseur ne la donne pas. Lue à l'envoi, puis relue au plus toutes les 10 s pendant l'attente." }
         eta_seconds: { type: [ integer, 'null' ] }
         fallback_offer: { type: [ object, 'null' ], properties: { model_id: { type: string }, display_name: { type: string }, credits: { type: integer } } }
         count: { type: integer, minimum: 1, description: "Nombre de visuels demandés ; slots en a un par visuel, dans l'ordre." }

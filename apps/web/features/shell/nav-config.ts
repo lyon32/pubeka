@@ -15,6 +15,8 @@ export interface NavItem {
   href: string;
   key: NavKey;
   icon: LucideIcon;
+  /** Écran pas encore construit : pas de préchargement, il répondrait 404. À retirer par la session qui livre l'écran. */
+  soon?: true;
 }
 
 // APPFLOW §2.1 : MENU puis COMPTE.
@@ -22,13 +24,13 @@ export const MENU_ITEMS: readonly NavItem[] = [
   { href: '/', key: 'home', icon: Home },
   { href: '/campagnes', key: 'campaigns', icon: Megaphone },
   { href: '/visuels', key: 'visuals', icon: LayoutGrid },
-  { href: '/statistiques', key: 'stats', icon: BarChart3 },
+  { href: '/statistiques', key: 'stats', icon: BarChart3, soon: true }, // S29
 ];
 
 export const ACCOUNT_ITEMS: readonly NavItem[] = [
-  { href: '/abonnement', key: 'billing', icon: CreditCard },
+  { href: '/abonnement', key: 'billing', icon: CreditCard, soon: true }, // S24
   { href: '/reglages/profil', key: 'settings', icon: Settings },
-  { href: '/support', key: 'help', icon: LifeBuoy },
+  { href: '/support', key: 'help', icon: LifeBuoy, soon: true }, // S28
 ];
 
 /** Onglets du téléphone (APPFLOW §2.2) ; « Compte » ouvre le panneau du compte. */

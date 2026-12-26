@@ -848,6 +848,8 @@ export function CreateVisualPanel({
               {note === null ? null : (
                 <div
                   role={note.alert ? 'alert' : 'status'}
+                  // Le panneau est sombre dans les deux thèmes : `text-error` y prend sa teinte pour fond sombre (DESIGN-SYSTEM §2.2).
+                  data-theme="dark"
                   className="flex flex-col items-start gap-0.5"
                 >
                   <p

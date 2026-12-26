@@ -392,6 +392,12 @@ describe('Créer un visuel', () => {
       pick('notes.txt', 'text/plain');
       expect(await screen.findAllByText(/This format is not accepted/)).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Generate 3 visuals' })).toBeTruthy();
+      // Panneau toujours sombre : l'erreur y prend la teinte du thème sombre (contraste AA, axe).
+      const onDark = screen
+        .getAllByRole('alert')
+        .filter((el) => el.closest('.bg-graphite') !== null);
+      expect(onDark.length).toBeGreaterThan(0);
+      for (const el of onDark) expect(el.closest('[data-theme="dark"]')).not.toBeNull();
     });
   });
 });

@@ -323,7 +323,7 @@ export function VisualDetail({
   if (query.isError) {
     const status = query.error instanceof ApiError ? query.error.status : 0;
     return (
-      <div role="alert" className="mx-auto flex w-full max-w-[640px] flex-col gap-3">
+      <div role="alert" className="mx-auto flex w-full max-w-[960px] flex-col gap-3">
         <h1 className="text-xl font-bold">{t('error_title')}</h1>
         <p>{status === 404 ? t('not_found') : status === 410 ? t('gone') : t('load_error')}</p>
         {status === 404 || status === 410 ? (

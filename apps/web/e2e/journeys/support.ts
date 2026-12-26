@@ -297,6 +297,8 @@ export const TEST_MODELS = {
   oneInThreeRefused: 'fal:essai-d',
   /** E : reste en file (bascule proposée après 10 s vers A, annulation). */
   staysQueued: 'higgsfield:essai-e',
+  /** F : la position dans la file baisse (3, 2, 1), puis en cours, puis livré en quelques secondes. */
+  queuePosition: 'fal:essai-f',
   /** Détourage : se termine seul. */
   cutout: 'fal:essai-detourage',
 } as const;

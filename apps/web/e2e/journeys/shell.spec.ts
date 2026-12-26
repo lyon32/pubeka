@@ -83,3 +83,32 @@ test('TR-PLT-03 : la bascule en anglais ne laisse aucun libellé français', asy
   await page.getByRole('radio', { name: 'Français' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 });
+
+test('l’accueil et le panneau du compte ne demandent aucune adresse absente (404) ; l’icône d’onglet est servie', async ({
+  page,
+}) => {
+  const missing: string[] = [];
+  page.on('response', (response) => {
+    if (response.status() === 404) missing.push(new URL(response.url()).pathname);
+  });
+  await signIn(page, user);
+  await patchMe(page, { theme: 'light', ui_language: 'fr' });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Awa');
+  await page
+    .getByRole('button', { name: 'Ouvrir le menu du compte' })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  // Les préchargements partent quand les liens sont visibles : on attend que le réseau se taise.
+  await page.waitForLoadState('networkidle');
+  expect(missing).toEqual([]);
+
+  await expect(page.locator('link[rel="icon"][type="image/svg+xml"]').first()).toBeAttached();
+  for (const path of ['/favicon.ico', '/icon.svg']) {
+    const icon = await page.request.get(path);
+    expect(icon.status(), path).toBe(200);
+    expect(icon.headers()['content-type'], path).toContain('image/');
+  }
+});

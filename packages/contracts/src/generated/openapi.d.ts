@@ -2916,6 +2916,7 @@ export interface components {
             credits_refunded?: number;
             /** @description Code neutre quand status = failed ou partial (ex. provider_unavailable) : jamais un texte du fournisseur. */
             error_code?: string | null;
+            /** @description Places devant la nôtre chez le fournisseur (0 = la prochaine) tant que status = queued ; null si le fournisseur ne la donne pas. Lue à l'envoi, puis relue au plus toutes les 10 s pendant l'attente. */
             queue_position?: number | null;
             eta_seconds?: number | null;
             fallback_offer?: {
