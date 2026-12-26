@@ -942,7 +942,7 @@
         "react_like": "Like",
         "react_comment": "Comment",
         "react_share": "Share",
-        "disclosure": "Preview built by Pubeka from your text and photo. The real display at Meta may differ slightly.",
+        "disclosure": "Preview built by Pubeka from your text and image. The real display at Meta may differ slightly.",
         "vertical": {
           "notice": "Your photo is cropped to 9:16 for this placement.",
           "create": "Create the 9:16 format",

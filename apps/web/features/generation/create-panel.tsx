@@ -467,7 +467,15 @@ export function CreateVisualPanel({
             {t('heading')}
           </h1>
         </div>
-        {bal === undefined ? null : (
+        {bal === undefined ? (
+          // Place réservée : le solde arrive après l'écran, et s'il agrandissait l'en-tête, les cartes descendraient sous le doigt.
+          <p
+            aria-hidden="true"
+            className="border-line rounded-pill invisible flex items-center gap-2 border px-4 py-1.5 text-sm"
+          >
+            <b className="text-base">&nbsp;</b>
+          </p>
+        ) : (
           <p className="border-line bg-panel rounded-pill flex items-center gap-2 border px-4 py-1.5 text-sm">
             <span className="text-muted">{t('credits_label')}</span>
             <b className="text-base tabular-nums">{bal}</b>
@@ -606,178 +614,181 @@ export function CreateVisualPanel({
             )}
           </fieldset>
 
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-3 p-0">
-              <StepTitle n={3}>{t('level_legend')}</StepTitle>
-            </legend>
-            <div className="grid gap-2.5 min-[480px]:grid-cols-2">
-              <Choice
-                name="level"
-                value="standard"
-                checked={level === 'standard'}
-                title={t('level_standard')}
-                hint={t('level_standard_hint')}
-                onChange={() => {
-                  setLevel('standard');
-                }}
-              />
-              <Choice
-                name="level"
-                value="high"
-                checked={level === 'high'}
-                title={t('level_high')}
-                hint={
-                  highTotal === null && model !== null
-                    ? t('level_unavailable')
-                    : t('level_high_hint')
-                }
-                disabled={model !== null && highTotal === null}
-                {...(highTotal !== null && standardTotal !== null && highTotal > standardTotal
-                  ? { extra: t('level_extra', { credits: highTotal - standardTotal }) }
-                  : {})}
-                onChange={() => {
-                  setLevel('high');
-                }}
-              />
-            </div>
-          </fieldset>
-
-          {showPhoto ? (
+          {/* La suite attend la liste des modèles : affichée trop tôt, elle descendrait sous le doigt. Masquée, elle garde son contenu. */}
+          <div className={models.isPending ? 'hidden' : 'contents'}>
             <fieldset className="flex flex-col gap-3">
               <legend className="mb-3 p-0">
-                <StepTitle n={4}>{t('photo_legend')}</StepTitle>
+                <StepTitle n={3}>{t('level_legend')}</StepTitle>
               </legend>
-              {product === null && campaignPhoto !== undefined ? (
-                <CampaignPhoto
-                  url={campaignPhoto}
-                  onReplace={(file) => {
-                    pick(file, 'source');
+              <div className="grid gap-2.5 min-[480px]:grid-cols-2">
+                <Choice
+                  name="level"
+                  value="standard"
+                  checked={level === 'standard'}
+                  title={t('level_standard')}
+                  hint={t('level_standard_hint')}
+                  onChange={() => {
+                    setLevel('standard');
                   }}
                 />
-              ) : product === null ? (
-                <AddFile
-                  title={t('photo_add')}
-                  hint={t('photo_hint')}
-                  onPick={(file) => {
-                    pick(file, 'source');
+                <Choice
+                  name="level"
+                  value="high"
+                  checked={level === 'high'}
+                  title={t('level_high')}
+                  hint={
+                    highTotal === null && model !== null
+                      ? t('level_unavailable')
+                      : t('level_high_hint')
+                  }
+                  disabled={model !== null && highTotal === null}
+                  {...(highTotal !== null && standardTotal !== null && highTotal > standardTotal
+                    ? { extra: t('level_extra', { credits: highTotal - standardTotal }) }
+                    : {})}
+                  onChange={() => {
+                    setLevel('high');
                   }}
                 />
-              ) : (
-                <FileCard
-                  item={product}
-                  onReplace={(file) => {
-                    pick(file, 'source');
-                  }}
-                  onRetry={() => {
-                    retry(product, 'source');
-                  }}
-                  onRemove={() => {
-                    setProduct(null);
-                  }}
-                />
-              )}
-              {maxRefs > 0 && model !== null ? (
-                <div className="flex flex-col gap-2.5">
-                  <p className="text-sm font-semibold">
-                    {t('refs_label', { max: maxRefs })}
-                    <span className="text-muted ml-2 font-normal tabular-nums">
-                      {t('refs_count', { count: refs.length, max: maxRefs })}
-                    </span>
-                  </p>
-                  <p className="text-meta text-muted -mt-1.5">{t('refs_hint')}</p>
-                  {refs.map((r) => (
-                    <FileCard
-                      key={r.id}
-                      item={r}
-                      onReplace={(file) => {
-                        pick(file, 'reference', r.id);
-                      }}
-                      onRetry={() => {
-                        retry(r, 'reference');
-                      }}
-                      onRemove={() => {
-                        setRefs((all) => all.filter((x) => x.id !== r.id));
-                      }}
-                    />
-                  ))}
-                  {refs.length < maxRefs ? (
-                    <AddFile
-                      title={t('ref_add')}
-                      hint={t('refs_hint')}
-                      className="min-h-20 py-3"
-                      onPick={(file) => {
-                        pick(file, 'reference');
-                      }}
-                    />
-                  ) : null}
-                  <p className="text-meta text-muted">
-                    {t('refs_note', { name: model.display_name, max: maxRefs })}
-                  </p>
-                </div>
-              ) : model !== null ? (
-                <p className="text-meta text-muted">
-                  {t('refs_none', { name: model.display_name })}
-                </p>
-              ) : null}
-              {uploading ? <p className="sr-only">{t('uploading')}</p> : null}
-            </fieldset>
-          ) : null}
-
-          <div className="flex flex-col gap-3">
-            <Optional
-              title={t('copy_legend')}
-              status={t('filled', { count: filledCount })}
-              defaultOpen={filledCount > 0}
-            >
-              <p className="text-meta text-muted">{t('copy_hint')}</p>
-              <div className="grid gap-3 min-[640px]:grid-cols-2">
-                {TEXT_ROLES.map((role) => (
-                  <label key={role} className="flex flex-col gap-1">
-                    <span className="text-sm font-semibold">{t(`copy_${role}`)}</span>
-                    <input
-                      type="text"
-                      maxLength={120}
-                      value={copy[role] ?? ''}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                        setCopy((c) => ({ ...c, [role]: e.target.value }));
-                      }}
-                      className="border-field-line bg-panel text-ink focus-visible:outline-focus min-h-11 w-full min-w-0 rounded-md border px-3 focus-visible:outline-2"
-                    />
-                  </label>
-                ))}
               </div>
-            </Optional>
+            </fieldset>
 
-            <Optional
-              title={t('questions_legend')}
-              status={t('answered', { count: answeredCount })}
-            >
-              <p className="text-meta text-muted">{t('questions_hint')}</p>
-              {QUESTIONS.map((q) => (
-                <div
-                  key={q.id}
-                  role="radiogroup"
-                  aria-label={t(q.label)}
-                  className="flex flex-col gap-2"
-                >
-                  <p className="text-sm font-semibold">{t(q.label)}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {q.options.map(([o, key]) => (
-                      <Pill
-                        key={o}
-                        name={`q-${q.id}`}
-                        value={o}
-                        label={t(key)}
-                        checked={answers[q.id] === o}
-                        onChange={() => {
-                          setAnswers((a) => ({ ...a, [q.id]: o }));
+            {showPhoto ? (
+              <fieldset className="flex flex-col gap-3">
+                <legend className="mb-3 p-0">
+                  <StepTitle n={4}>{t('photo_legend')}</StepTitle>
+                </legend>
+                {product === null && campaignPhoto !== undefined ? (
+                  <CampaignPhoto
+                    url={campaignPhoto}
+                    onReplace={(file) => {
+                      pick(file, 'source');
+                    }}
+                  />
+                ) : product === null ? (
+                  <AddFile
+                    title={t('photo_add')}
+                    hint={t('photo_hint')}
+                    onPick={(file) => {
+                      pick(file, 'source');
+                    }}
+                  />
+                ) : (
+                  <FileCard
+                    item={product}
+                    onReplace={(file) => {
+                      pick(file, 'source');
+                    }}
+                    onRetry={() => {
+                      retry(product, 'source');
+                    }}
+                    onRemove={() => {
+                      setProduct(null);
+                    }}
+                  />
+                )}
+                {maxRefs > 0 && model !== null ? (
+                  <div className="flex flex-col gap-2.5">
+                    <p className="text-sm font-semibold">
+                      {t('refs_label', { max: maxRefs })}
+                      <span className="text-muted ml-2 font-normal tabular-nums">
+                        {t('refs_count', { count: refs.length, max: maxRefs })}
+                      </span>
+                    </p>
+                    <p className="text-meta text-muted -mt-1.5">{t('refs_hint')}</p>
+                    {refs.map((r) => (
+                      <FileCard
+                        key={r.id}
+                        item={r}
+                        onReplace={(file) => {
+                          pick(file, 'reference', r.id);
+                        }}
+                        onRetry={() => {
+                          retry(r, 'reference');
+                        }}
+                        onRemove={() => {
+                          setRefs((all) => all.filter((x) => x.id !== r.id));
                         }}
                       />
                     ))}
+                    {refs.length < maxRefs ? (
+                      <AddFile
+                        title={t('ref_add')}
+                        hint={t('refs_hint')}
+                        className="min-h-20 py-3"
+                        onPick={(file) => {
+                          pick(file, 'reference');
+                        }}
+                      />
+                    ) : null}
+                    <p className="text-meta text-muted">
+                      {t('refs_note', { name: model.display_name, max: maxRefs })}
+                    </p>
                   </div>
+                ) : model !== null ? (
+                  <p className="text-meta text-muted">
+                    {t('refs_none', { name: model.display_name })}
+                  </p>
+                ) : null}
+                {uploading ? <p className="sr-only">{t('uploading')}</p> : null}
+              </fieldset>
+            ) : null}
+
+            <div className="flex flex-col gap-3">
+              <Optional
+                title={t('copy_legend')}
+                status={t('filled', { count: filledCount })}
+                defaultOpen={filledCount > 0}
+              >
+                <p className="text-meta text-muted">{t('copy_hint')}</p>
+                <div className="grid gap-3 min-[640px]:grid-cols-2">
+                  {TEXT_ROLES.map((role) => (
+                    <label key={role} className="flex flex-col gap-1">
+                      <span className="text-sm font-semibold">{t(`copy_${role}`)}</span>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={copy[role] ?? ''}
+                        onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                          setCopy((c) => ({ ...c, [role]: e.target.value }));
+                        }}
+                        className="border-field-line bg-panel text-ink focus-visible:outline-focus min-h-11 w-full min-w-0 rounded-md border px-3 focus-visible:outline-2"
+                      />
+                    </label>
+                  ))}
                 </div>
-              ))}
-            </Optional>
+              </Optional>
+
+              <Optional
+                title={t('questions_legend')}
+                status={t('answered', { count: answeredCount })}
+              >
+                <p className="text-meta text-muted">{t('questions_hint')}</p>
+                {QUESTIONS.map((q) => (
+                  <div
+                    key={q.id}
+                    role="radiogroup"
+                    aria-label={t(q.label)}
+                    className="flex flex-col gap-2"
+                  >
+                    <p className="text-sm font-semibold">{t(q.label)}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {q.options.map(([o, key]) => (
+                        <Pill
+                          key={o}
+                          name={`q-${q.id}`}
+                          value={o}
+                          label={t(key)}
+                          checked={answers[q.id] === o}
+                          onChange={() => {
+                            setAnswers((a) => ({ ...a, [q.id]: o }));
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </Optional>
+            </div>
           </div>
         </div>
 

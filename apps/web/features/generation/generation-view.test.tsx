@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Attente et résultat : un visuel avant les autres, crédits rendus réels, bascule, annulation. `fetch` est simulé.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderIntl } from '../../test-support-intl';
 import { GenerationView, type EmbeddedChoice } from './generation-view';
@@ -92,7 +92,7 @@ describe('Attente des visuels', () => {
     expect((await screen.findByAltText('Visuel 1 sur 3')).getAttribute('src')).toBe(
       'https://files.test/v0.png',
     );
-    expect(screen.getByText('En cours de création')).toBeTruthy();
+    expect(within(screen.getByRole('list')).getByText('En cours de création')).toBeTruthy();
     expect(screen.getByText('En file')).toBeTruthy();
   });
 
