@@ -286,24 +286,29 @@ for (const { theme, locale } of VARIANTS) {
     // En base : la capacité est celle de la photo, et les envois au fournisseur sont partis.
     const jobs = (await (
       await serviceRest(
-        `generation_jobs?workspace_id=eq.${run.ws}&select=capability,model_id,provider_request_ids,status,started_at,request`,
+        `generation_jobs?workspace_id=eq.${run.ws}&select=id,capability,model_id,status,request`,
       )
     ).json()) as {
       capability: string;
       model_id: string;
-      provider_request_ids: string[];
+      id: string;
       status: string;
-      started_at: string | null;
       request: { product_image_path?: string };
     }[];
     expect(jobs).toHaveLength(1);
     expect(jobs[0]?.capability).toBe('c2_reference_to_image');
     expect(jobs[0]?.model_id).toBe('fal:essai-a');
     expect(jobs[0]?.status).toMatch(/completed|partial/);
-    expect(
-      jobs[0]?.started_at,
-      `provider_request_ids : ${JSON.stringify(jobs[0]?.provider_request_ids)}`,
-    ).not.toBeNull();
+    // Les envois sont partis : chaque tentative est « envoyée » puis « terminée » (jamais restée « préparée »).
+    const attempts = (await (
+      await serviceRest('rpc/attempts_of_job', {
+        method: 'POST',
+        body: JSON.stringify({ p_job: jobs[0]?.id, p_workspace: run.ws }),
+      })
+    ).json()) as { state: string }[];
+    expect(attempts.length).toBeGreaterThan(0);
+    expect(attempts.map((a) => a.state)).not.toContain('prepared');
+    expect(new Set(attempts.map((a) => a.state))).toEqual(new Set(['done']));
     expect(jobs[0]?.request.product_image_path ?? '').not.toBe('');
 
     await checkScreen(run, 'etape-visuel-prets-photo');
