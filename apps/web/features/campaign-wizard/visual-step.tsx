@@ -342,8 +342,8 @@ export function VisualStep(props: VisualStepProps): ReactNode {
     </Button>
   );
 
-  const photo = readiness.data?.visual;
-  const photoUrl = currentId === null && photo?.status === 'ready' ? photo.url : null;
+  // La photo de l'étape Sources, même quand un visuel IA est déjà choisi.
+  const photoUrl = readiness.data?.campaign_photo_url ?? null;
 
   if (mode === 'atelier' && generation === null) {
     return (
@@ -404,7 +404,7 @@ export function VisualStep(props: VisualStepProps): ReactNode {
     );
   }
 
-  const photoMissing = currentId === null && readiness.data !== undefined && photoUrl === null;
+  const photoMissing = readiness.data !== undefined && photoUrl === null;
 
   return (
     <section aria-labelledby="visual-title" className="flex flex-col gap-6">

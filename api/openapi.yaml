@@ -2144,7 +2144,7 @@ components:
         version: { type: integer, minimum: 1, description: Augmente à chaque modification ; à renvoyer dans PATCH (SECURITY_NOTES EC-TEAM-08) }
     PublicationReadiness:
       type: object
-      required: [ liability_required, visual, meta, page, cities ]
+      required: [ liability_required, visual, campaign_photo_url, meta, page, cities ]
       properties:
         liability_required: { type: boolean }
         visual:
@@ -2154,6 +2154,7 @@ components:
             status: { type: string, enum: [ ready, missing, expired ] }
             url: { type: [ string, 'null' ], format: uri }
             expires_at: { type: [ string, 'null' ], format: date-time }
+        campaign_photo_url: { type: [ string, 'null' ], format: uri, description: "Photo de l'étape Sources (adresse signée 15 minutes), même quand un visuel IA est choisi ; null si absente, expirée ou supprimée" }
         meta:
           type: object
           required: [ connection, ad_account, payment_method ]

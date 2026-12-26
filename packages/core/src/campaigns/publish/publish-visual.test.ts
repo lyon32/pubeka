@@ -8,7 +8,7 @@ import { ANALYSIS, NOW, PAGE, W } from '../campaigns.test-helper';
 import { loadPublishInputs } from './load-inputs';
 import { getPublicationReadiness } from './publication-readiness';
 import { publishCampaign } from './publish-campaign';
-import { KEY_A, publishWorld, type PublishWorld } from './publish.test-helper';
+import { KEY_A, PHOTO_PATH, publishWorld, type PublishWorld } from './publish.test-helper';
 import { runPublication } from './run-publication';
 import { listCampaignAds } from '../sync/campaign-lists';
 
@@ -254,5 +254,33 @@ describe('TR-VIS-PUB : l’image publiée est le visuel choisi', () => {
     await publishCampaign(w.ctx, w.campaignId, accept, w.deps);
     await runTask(w, new FakeMetaConnector());
     expect(w.db.rows('ads')[0]?.visual_id ?? null).toBeNull();
+  });
+});
+
+describe('photo de la campagne quand un visuel IA est choisi (S23)', () => {
+  it('TR-VIS-PHOTO la photo de l’étape Sources reste donnée, à côté du visuel choisi', async () => {
+    const w = aiWorld();
+    const r = await getPublicationReadiness(w.ctx, w.campaignId);
+    expect(r.visual.url).toContain(RENDER_4X5);
+    expect(r.campaign_photo_url).toBe(`https://storage.test/sources/${PHOTO_PATH}?ttl=900`);
+  });
+
+  it('le visuel choisi a disparu : la photo est quand même proposée', async () => {
+    const w = aiWorld({ files_deleted_at: '2026-10-11T00:00:00Z' });
+    const r = await getPublicationReadiness(w.ctx, w.campaignId);
+    expect(r.visual.status).toBe('expired');
+    expect(r.campaign_photo_url).toContain(PHOTO_PATH);
+  });
+
+  it('photo absente, expirée ou supprimée du stockage : aucune adresse', async () => {
+    const none = aiWorld();
+    none.db.rows('sources').length = 0;
+    const expired = aiWorld();
+    for (const source of expired.db.rows('sources')) source.expires_at = '2026-10-11T00:00:00Z';
+    const gone = aiWorld();
+    gone.db.objects.delete(`sources/${PHOTO_PATH}`);
+    for (const w of [none, expired, gone]) {
+      expect((await getPublicationReadiness(w.ctx, w.campaignId)).campaign_photo_url).toBeNull();
+    }
   });
 });

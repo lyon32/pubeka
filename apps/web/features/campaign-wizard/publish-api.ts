@@ -17,6 +17,7 @@ export const ReadinessSchema = z.object({
     url: z.string().nullable(),
     expires_at: z.string().nullable(),
   }),
+  campaign_photo_url: z.string().nullable(),
   meta: z.object({
     connection: z.enum(['ok', 'expiring', 'expired', 'revoked', 'none']),
     ad_account: z

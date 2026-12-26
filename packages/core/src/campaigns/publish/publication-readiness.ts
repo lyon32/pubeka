@@ -5,7 +5,7 @@ import { AppError } from '@pubeka/contracts';
 import { cityRadiusKm, isMetaSupportedCurrency } from '@pubeka/platforms';
 import type { MemberCtx } from '../../context';
 import { geoSchema, readJson } from '../campaign-schemas';
-import { loadPublishInputs } from './load-inputs';
+import { loadCampaignPhoto, loadPublishInputs } from './load-inputs';
 import { loadPublishRow } from './publish-row';
 
 export interface PublicationReadiness {
@@ -15,6 +15,8 @@ export interface PublicationReadiness {
     url: string | null;
     expires_at: string | null;
   };
+  /** La photo de l'étape Sources, même quand un visuel IA est choisi ; `null` : absente, expirée ou supprimée. */
+  campaign_photo_url: string | null;
   meta: {
     connection: 'ok' | 'expiring' | 'expired' | 'revoked' | 'none';
     ad_account: {
@@ -31,6 +33,16 @@ export interface PublicationReadiness {
 
 /** Durée de l'adresse signée de la photo montrée à l'écran (API_SPEC §13 : 15 minutes). */
 const VISUAL_URL_TTL_S = 900;
+
+/** Adresse signée de la photo de la campagne ; `null` si elle n'est plus disponible. */
+async function campaignPhotoUrl(ctx: MemberCtx, campaignId: string): Promise<string | null> {
+  const photo = await loadCampaignPhoto(ctx.db, ctx.workspace.id, campaignId, ctx.now());
+  if (photo === null || photo.path === null) return null;
+  const signed = await ctx.svc.storage
+    .from('sources')
+    .createSignedUrl(photo.path, VISUAL_URL_TTL_S);
+  return signed.error === null ? signed.data.signedUrl : null;
+}
 
 export async function getPublicationReadiness(
   ctx: MemberCtx,
@@ -74,6 +86,9 @@ export async function getPublicationReadiness(
   return {
     liability_required: accepted.data === null,
     visual,
+    // Sans visuel IA, l'image de la pub EST la photo : pas de seconde lecture.
+    campaign_photo_url:
+      row.visual_id === null ? visual.url : await campaignPhotoUrl(ctx, campaignId),
     meta: {
       connection: inputs.connection === null ? 'none' : inputs.connection.status,
       ad_account:

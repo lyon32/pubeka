@@ -91,6 +91,7 @@ const readiness = (over: Record<string, unknown> = {}) => ({
     url: 'https://storage.test/photo.jpg',
     expires_at: '2026-10-12T09:15:00Z',
   },
+  campaign_photo_url: 'https://files.test/photo.png',
   meta: {
     connection: 'ok',
     ad_account: { name: 'Compte de test', currency: 'USD' },

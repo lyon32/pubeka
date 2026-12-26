@@ -49,6 +49,7 @@ const readiness = (status: 'ready' | 'missing' = 'ready') => ({
     url: status === 'ready' ? 'https://files.test/photo.png' : null,
     expires_at: null,
   },
+  campaign_photo_url: status === 'ready' ? 'https://files.test/photo.png' : null,
   meta: { connection: 'ok', ad_account: null, payment_method: 'present' },
   page: null,
   cities: [],
@@ -193,6 +194,20 @@ describe('Étape Visuel : les trois choix', () => {
       expect(urls.at(-1)?.searchParams.get('visuel')).toBe('creer');
     });
     expect(urls.at(-1)?.options.history).toBe('push');
+  });
+
+  it('« Créer avec l’IA » avec un visuel déjà choisi : la photo envoyée est reprise, pas redemandée', async () => {
+    stubApi(
+      HUB({
+        'GET /c': json(campaign({ visual_id: V1 })),
+        [`GET /visuals/${V1}`]: json(visual(V1)),
+      }),
+    );
+    mount();
+    await screen.findByText(/Créé le/);
+    fireEvent.click(screen.getByRole('button', { name: 'Créer avec l’IA' }));
+    expect(await screen.findByText('La photo de ta campagne')).toBeTruthy();
+    expect(screen.queryByText('Ajouter la photo de ton produit')).toBeNull();
   });
 
   it('retour de la création : « Retour aux choix » efface l’adresse', async () => {

@@ -2365,6 +2365,11 @@ export interface components {
                 /** Format: date-time */
                 expires_at: string | null;
             };
+            /**
+             * Format: uri
+             * @description Photo de l'étape Sources (adresse signée 15 minutes), même quand un visuel IA est choisi ; null si absente, expirée ou supprimée
+             */
+            campaign_photo_url: string | null;
             meta: {
                 /** @enum {string} */
                 connection: "ok" | "expiring" | "expired" | "revoked" | "none";
