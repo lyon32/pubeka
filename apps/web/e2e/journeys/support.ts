@@ -3,6 +3,7 @@
 // défilement horizontal.
 import { deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
+import { createServerClient } from '@supabase/ssr';
 import { expect, type Page } from '@playwright/test';
 
 const LOCAL_SUPABASE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
@@ -69,11 +70,72 @@ export async function createConfirmedUser(
   return user;
 }
 
+const APP_URL = 'http://app.localhost:5173';
+
+/**
+ * Connexion par l'ÉCRAN : formulaire, vrai CAPTCHA de test. Supabase Auth appelle alors le vrai Cloudflare (siteverify) et la
+ * page charge son script : ce chemin dépend d'Internet. À réserver aux parcours qui testent la connexion ; tous les autres
+ * ouvrent leur session avec `openSession`.
+ */
 export async function signIn(page: Page, user: TestUser): Promise<void> {
   await page.goto('/connexion');
   await page.getByLabel('E-mail').fill(user.email);
   await page.getByLabel('Mot de passe').fill(user.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page).toHaveURL(/\/(bienvenue\/.*)?$/, { timeout: 20_000 });
+}
+
+/**
+ * Ouvre la session d'un compte de test SANS l'écran de connexion, donc sans CAPTCHA ni Cloudflare. Pile LOCALE seulement :
+ * 1. `POST /auth/v1/admin/generate_link` (clé de service, route d'administration, sans CAPTCHA) rend un `hashed_token` sans
+ *    envoyer d'e-mail ;
+ * 2. `verifyOtp({ token_hash, type: 'magiclink' })` de `@supabase/ssr` appelle `/auth/v1/verify`, qui n'exige pas de CAPTCHA
+ *    (supabase/auth, internal/api/api.go : `verifyCaptcha` couvre /signup, /recover, /resend, /magiclink, /otp et /token, pas
+ *    /verify ni /admin) ;
+ * 3. la bibliothèque écrit elle-même les cookies de session (nom, découpage, encodage) : on les pose dans le navigateur.
+ * Le CAPTCHA reste actif dans supabase/config.toml, et l'écran de connexion garde le sien (`signIn`).
+ */
+export async function openSession(page: Page, user: TestUser): Promise<void> {
+  const url = requireEnv('NEXT_PUBLIC_SUPABASE_URL');
+  if (!LOCAL_SUPABASE.test(url))
+    throw new Error('Les parcours n’ouvrent une session que sur la pile locale.');
+  const secret = requireEnv('SUPABASE_SECRET_KEY');
+  const link = await fetch(`${url}/auth/v1/admin/generate_link`, {
+    method: 'POST',
+    headers: {
+      apikey: secret,
+      authorization: `Bearer ${secret}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ type: 'magiclink', email: user.email }),
+  });
+  if (!link.ok) throw new Error(`Lien de session refusé (${String(link.status)}).`);
+  const { hashed_token: tokenHash } = (await link.json()) as { hashed_token: string };
+  const jar = new Map<string, string>();
+  const client = createServerClient(url, requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'), {
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      setAll: (cookies) => {
+        for (const cookie of cookies) {
+          if (cookie.value === '') jar.delete(cookie.name);
+          else jar.set(cookie.name, cookie.value);
+        }
+      },
+    },
+  });
+  const verified = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+  if (verified.error !== null) throw new Error(`Session refusée (${verified.error.message}).`);
+  expect(jar.size).toBeGreaterThan(0);
+  await page.context().addCookies(
+    [...jar].map(([name, value]) => ({
+      name,
+      value,
+      url: APP_URL,
+      httpOnly: true,
+      sameSite: 'Lax' as const,
+    })),
+  );
+  await page.goto('/');
   await expect(page).toHaveURL(/\/(bienvenue\/.*)?$/, { timeout: 20_000 });
 }
 

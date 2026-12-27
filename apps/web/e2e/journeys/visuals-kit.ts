@@ -9,7 +9,7 @@ import {
   overflowsHorizontally,
   patchMe,
   serviceRest,
-  signIn,
+  openSession,
   workspaceIdOf,
   type TestUser,
 } from './support';
@@ -100,7 +100,7 @@ export async function startRun(
   const theme = options.theme ?? 'light';
   const locale = options.locale ?? 'fr';
   const user = await createConfirmedUser('Awa');
-  await signIn(page, user);
+  await openSession(page, user);
   const ws = await workspaceIdOf(user);
   if ((options.credits ?? 40) > 0) await grantCredits(ws, options.credits ?? 40);
   await patchMe(page, { theme, ui_language: locale });

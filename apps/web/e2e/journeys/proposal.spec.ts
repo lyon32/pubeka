@@ -2,7 +2,13 @@
 // horizontal (TR-PLT-01), accessible (axe), clair et sombre, FR. Les états qu'on ne peut pas obtenir de la fausse IA
 // (écriture en cours, erreur au milieu du flux, taux de change, conflit de version) sont simulés côté navigateur.
 import { expect, test, type Page } from '@playwright/test';
-import { createConfirmedUser, overflowsHorizontally, patchMe, signIn, axeAnalyze } from './support';
+import {
+  createConfirmedUser,
+  overflowsHorizontally,
+  patchMe,
+  openSession,
+  axeAnalyze,
+} from './support';
 
 // Un compte neuf par test : la limite « IA » (20 par heure et par espace) ne doit pas fausser un parcours.
 
@@ -38,7 +44,7 @@ async function reachProposalStart(
   language: 'fr' | 'en' = 'fr',
 ) {
   const user = await createConfirmedUser('Awa');
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme, ui_language: language });
   await page.goto('/campagnes/nouvelle');
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -302,7 +308,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('en anglais : l’étape Proposition est traduite', async ({ page }, info) => {
   const user = await createConfirmedUser('Awa');
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme: 'light', ui_language: 'en' });
   await page.goto('/campagnes/nouvelle');
   await page.getByRole('button', { name: 'Prepare without publishing' }).click();

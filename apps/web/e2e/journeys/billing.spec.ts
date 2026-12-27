@@ -16,7 +16,7 @@ import {
   type Lang,
   type Theme,
 } from './billing-kit';
-import { createConfirmedUser, patchMe, serviceRest, signIn, workspaceIdOf } from './support';
+import { createConfirmedUser, patchMe, serviceRest, openSession, workspaceIdOf } from './support';
 
 const FCFA = String.raw`[\s\u202f\u00a0]FCFA`;
 
@@ -110,7 +110,7 @@ for (const role of ['editor', 'viewer'] as const) {
     const workspaceId = await workspaceIdOf(ownerUser);
     const member = await createConfirmedUser('Awa');
     await addMember(workspaceId, member, role);
-    await signIn(page, member);
+    await openSession(page, member);
     await patchMe(page, { theme: 'light', ui_language: 'fr' });
     await page
       .context()

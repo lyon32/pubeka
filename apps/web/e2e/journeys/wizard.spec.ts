@@ -5,7 +5,7 @@ import {
   createConfirmedUser,
   overflowsHorizontally,
   patchMe,
-  signIn,
+  openSession,
   type TestUser,
   axeAnalyze,
 } from './support';
@@ -39,7 +39,7 @@ async function checkScreen(
 }
 
 async function open(page: Page, theme: 'light' | 'dark', language: 'fr' | 'en' = 'fr') {
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme, ui_language: language });
   await page.goto('/campagnes/nouvelle');
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

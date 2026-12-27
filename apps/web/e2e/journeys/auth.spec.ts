@@ -1,7 +1,7 @@
 // Écrans d'accès habillés (S04 + S09) : sans défilement horizontal (TR-PLT-01), axe sans violation,
 // clair et sombre, et bascule de langue sans texte français qui reste (TR-PLT-03).
 import { expect, test } from '@playwright/test';
-import { overflowsHorizontally, axeAnalyze } from './support';
+import { createConfirmedUser, overflowsHorizontally, signIn, axeAnalyze } from './support';
 
 const SCREENS = [
   { path: '/connexion', name: 'connexion', fr: 'Connexion', en: 'Sign in' },
@@ -49,4 +49,16 @@ test('TR-PLT-03 : la bascule en anglais traduit tout l’écran de connexion', a
   await expect(page.getByRole('link', { name: 'Forgot your password?' })).toBeVisible();
   await page.getByRole('button', { name: 'Français' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Connexion' })).toBeVisible();
+});
+
+// SECURITE-BACKEND §3 (CAPTCHA à la connexion) : seul parcours qui passe par le vrai formulaire, avec le jeton de test de
+// Cloudflare vérifié par Supabase Auth. Il dépend donc d'Internet, par choix : les autres parcours ouvrent leur session par
+// `openSession` (sans CAPTCHA, sans Cloudflare).
+test('SECURITE-BACKEND §3 : la connexion par l’écran, avec le CAPTCHA de test, ouvre la session', async ({
+  page,
+}) => {
+  const user = await createConfirmedUser('Awa');
+  await signIn(page, user);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Awa');
 });

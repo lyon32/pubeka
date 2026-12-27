@@ -5,7 +5,7 @@ import {
   createConfirmedUser,
   overflowsHorizontally,
   patchMe,
-  signIn,
+  openSession,
   type TestUser,
   axeAnalyze,
 } from './support';
@@ -17,7 +17,7 @@ test.beforeAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme: 'light', ui_language: 'fr' });
 });
 

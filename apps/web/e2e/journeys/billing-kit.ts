@@ -8,7 +8,7 @@ import {
   overflowsHorizontally,
   patchMe,
   serviceRest,
-  signIn,
+  openSession,
   waitForAnimations,
   workspaceIdOf,
   type TestUser,
@@ -30,7 +30,7 @@ export async function newOwner(
   options: { theme?: Theme; lang?: Lang; onboarded?: boolean } = {},
 ): Promise<Owner> {
   const user = await createConfirmedUser('Awa', { onboarded: options.onboarded ?? true });
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme: options.theme ?? 'light', ui_language: options.lang ?? 'fr' });
   return { user, workspaceId: await workspaceIdOf(user) };
 }

@@ -10,7 +10,7 @@ import {
   patchMe,
   reachPreview,
   serviceRest,
-  signIn,
+  openSession,
   workspaceIdOf,
 } from './support';
 
@@ -183,7 +183,7 @@ test('essai terminé sans abonnement : verrouillé tout de suite, écran « Choi
   page,
 }, info) => {
   const user = await createConfirmedUser('Awa');
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme: 'light', ui_language: 'fr' });
   const workspaceId = await workspaceIdOf(user);
   const end = Date.now() - 60_000;
