@@ -13,3 +13,14 @@ export {
   type SubscriptionAccess,
   type SubscriptionStatus,
 } from './access';
+// S24 : montants de formules et de crédits, mois de crédits.
+export { billingMonthAt, type BillingMonth } from './billing-month';
+export {
+  creditsAmountXaf,
+  isCfaFranc,
+  MAX_CREDITS_PER_PURCHASE,
+  sameCfaValue,
+  upgradeQuote,
+  type PlanPrice,
+  type UpgradeQuote,
+} from './plans';
