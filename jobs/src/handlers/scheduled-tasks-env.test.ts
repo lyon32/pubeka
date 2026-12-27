@@ -37,6 +37,14 @@ vi.mock('@pubeka/core', async (importOriginal) => {
   return {
     ...original,
     refreshExchangeRates: done('fx', {}),
+    settleCreditsSweep: done('settle', {
+      scanned: 0,
+      settled: 0,
+      expired: 0,
+      granted: 0,
+      more: false,
+      failed: {},
+    }),
     reconcilePublications: done('reconcile', {}),
     pauseLockedWorkspaces: done('pause', { workspaces: 0, paused: 0, failed: [] }),
     syncCampaignStats: done('stats', {}),
@@ -91,6 +99,7 @@ const MINIMAL: Record<string, { env: Record<string, string>; reaches: string }> 
   'campaign.reconcile': { env: META, reaches: 'reconcile' },
   'campaign.sync-stats.hourly': { env: META, reaches: 'stats' },
   'campaign.sync-status.poll': { env: META, reaches: 'status' },
+  'credits.settle': { env: SUPABASE, reaches: 'settle' },
   'fx.refresh': { env: SUPABASE, reaches: 'fx' },
   'media.cleanup': { env: MEDIA, reaches: 'cleanup' },
   'media.sweep': { env: MEDIA, reaches: 'sweep' },

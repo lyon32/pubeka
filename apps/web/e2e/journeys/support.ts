@@ -122,6 +122,29 @@ export async function workspaceIdOf(user: TestUser): Promise<string> {
   return id;
 }
 
+/**
+ * S24 : publier exige un essai ou une formule (sans abonnement, la limite de campagnes vaut 0). Donne à l'espace une formule payée en
+ * cours SI il n'a aucun abonnement (même écriture que `ensureSubscription` des tests d'intégration).
+ */
+export async function ensureSubscribed(workspaceId: string): Promise<void> {
+  const found = (await (
+    await serviceRest(`subscriptions?workspace_id=eq.${workspaceId}&select=id&limit=1`)
+  ).json()) as { id: string }[];
+  if (found.length > 0) return;
+  const day = 86_400_000;
+  const response = await serviceRest('subscriptions', {
+    method: 'POST',
+    body: JSON.stringify({
+      workspace_id: workspaceId,
+      plan_code: 'starter',
+      status: 'active',
+      period_start: new Date(Date.now() - 3 * day).toISOString(),
+      period_end: new Date(Date.now() + 27 * day).toISOString(),
+    }),
+  });
+  if (!response.ok) throw new Error('Abonnement de test non écrit.');
+}
+
 /** Un taux d'ESSAI récent (valeur de test, pas une donnée du produit), pour que les montants en FCFA s'affichent. */
 export async function ensureTestRate(): Promise<void> {
   const since = new Date(Date.now() - 12 * 3_600_000).toISOString();
@@ -155,6 +178,7 @@ export async function connectFakeMeta(
   options: { payment?: boolean; currency?: string } = {},
 ): Promise<string> {
   const workspaceId = await workspaceIdOf(user);
+  await ensureSubscribed(workspaceId);
   // Depuis le navigateur (qui résout `app.localhost` et porte la session), comme `patchMe`.
   const authorizeUrl = await page.evaluate(async (id) => {
     const response = await fetch(`/api/v1/workspaces/${id}/meta/connect`, {

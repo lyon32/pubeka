@@ -206,6 +206,47 @@ describe('EC-CAMP-01 — double clic', () => {
   });
 });
 
+describe('EC-CAMP-02 — le passage en publication échoue après la retenue du quota', () => {
+  it('la place retenue est rendue et l’erreur d’origine remonte (jamais masquée)', async () => {
+    const w = publishWorld();
+    const original = new Error('panne de la base');
+    const real = w.db.from.bind(w.db);
+    // Après `beforeSpend`, la première écriture sur la campagne est le passage en `publishing` : elle LÈVE.
+    Reflect.set(w.db, 'from', (table: string) => {
+      if (table === 'campaigns' && w.hooks.count('beforeSpend') > 0) throw original;
+      return real(table);
+    });
+    const error = await publishCampaign(
+      w.ctx,
+      w.campaignId,
+      { idempotencyKey: KEY_A, ...accept },
+      w.deps,
+    ).catch((e: unknown) => e);
+    expect(error).toBe(original);
+    expect(w.hooks.count('beforeSpend')).toBe(1);
+    expect(w.hooks.count('release')).toBe(1);
+    expect(w.jobs.jobs).toEqual([]);
+  });
+
+  it('un échec de la libération est journalisé et ne masque pas l’erreur d’origine', async () => {
+    const w = publishWorld();
+    const original = new Error('panne de la base');
+    const real = w.db.from.bind(w.db);
+    Reflect.set(w.db, 'from', (table: string) => {
+      if (table === 'campaigns' && w.hooks.count('beforeSpend') > 0) throw original;
+      return real(table);
+    });
+    const failing = { ...w.deps, release: () => Promise.reject(new Error('release en panne')) };
+    const error = await publishCampaign(
+      w.ctx,
+      w.campaignId,
+      { idempotencyKey: KEY_A, ...accept },
+      failing,
+    ).catch((e: unknown) => e);
+    expect(error).toBe(original);
+  });
+});
+
 describe('EC-CAMP-02 — quota atteint', () => {
   it('refuse en 402 campaign_quota_reached, garde le brouillon et ne lance rien', async () => {
     const w = publishWorld();

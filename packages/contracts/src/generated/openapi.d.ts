@@ -752,7 +752,7 @@ export interface paths {
          *
          *     Erreurs : `400 validation_failed` (liste fermée d'API_SPEC §4 : aucun code 422 générique ; SECURITY_NOTES écrit 422) pour EC-CAMP-08
          *     (clause non acceptée, champ `accept_liability`, `meta.reason: liability_required`) et EC-CAMP-04 (la fin devient antérieure au début,
-         *     `meta.suggested_start_date` et `meta.suggested_end_date`), `422 budget_too_low`, `402 campaign_quota_reached` (EC-CAMP-02), `402 page_limit_reached` (EC-CAMP-03,
+         *     `meta.suggested_start_date` et `meta.suggested_end_date`), `422 budget_too_low`, `402 campaign_quota_reached` (EC-CAMP-02 ; `meta` : `upgrade_to` = formule suivante `starter`, `pro`, `business` ou `null` si Business est pleine, `campaigns_used`, `campaigns_limit` ; sans essai ni formule `meta.reason` vaut `trial_not_started`, `campaigns_limit` vaut 0 et `upgrade_to` vaut `starter`), `402 page_limit_reached` (EC-CAMP-03,
          *     `meta.available_from` ; EC-CAMP-09), `410 gone` (EC-CAMP-06 : visuel expiré), `409 conflict` (`meta.reason` : `fx_changed` avec
          *     `meta.new_total` — EC-CAMP-05 ; `publication_in_progress` ; `invalid_transition`), `409 already_published`,
          *     `424 meta_not_connected`, `424 meta_token_expired`, `424 meta_payment_method_missing`. Une campagne refusée par Meta qui est republiée
@@ -1374,10 +1374,35 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Abonnement, période, soldes de crédits, quotas (propriétaire) */
+        /**
+         * Abonnement, essai, période, soldes de crédits, quotas, formules et prix (propriétaire)
+         * @description Propriétaire seulement ; permis même quand l'espace est verrouillé (c'est l'écran qui permet de s'abonner). Les crédits du mois sont réglés (expirés puis attribués) avant la lecture du solde. `plan` et `status` valent `null` sans essai ni formule ; `plan` vaut `trial` pendant l'essai. `credits_expire_at` : fin du mois de crédits en cours, `null` hors période. `trial.available` : le propriétaire n'a jamais utilisé son essai et l'espace n'a aucun abonnement. Le montant facturé reste `price.xaf` ; `local` est une aide d'affichage : `null` pour le FCFA CEMAC (XAF), quand la monnaie du client est le dollar ou inconnue, ou quand le taux manque ou a plus de 48 h ; en XOF, même montant sans taux (`converted` faux). `upgrade` : seulement pour une formule payée en cours, vers une formule plus chère (même date de fin de période). 403 role_insufficient hors propriétaire ; 404 not_found : espace inconnu ou autre espace.
+         */
         get: operations["getBilling"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/billing/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Démarrer l'essai (propriétaire, une seule fois par compte)
+         * @description Corps `{}` (tout autre champ : 400 validation_failed). Crée l'essai et attribue ses crédits. Rejeu pendant l'essai : 200 avec la même facturation, sans second effet (pas d'Idempotency-Key nécessaire). 403 trial_already_used : l'essai a déjà été utilisé par ce compte (autre espace, ou formule prise sans essai), ou l'espace a déjà un abonnement ; 403 role_insufficient hors propriétaire ; 403 workspace_read_only ou workspace_suspended.
+         */
+        post: operations["startTrial"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1393,7 +1418,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Mouvements de crédits */
+        /**
+         * Mouvements de crédits (propriétaire)
+         * @description Du plus récent au plus ancien, avec un curseur signé (un curseur falsifié donne 400 validation_failed). Permis même quand l'espace est verrouillé. Les crédits du mois sont réglés avant la lecture.
+         */
         get: operations["getLedger"];
         put?: never;
         post?: never;
@@ -1976,7 +2004,7 @@ export interface components {
             request_id: string;
             errors?: components["schemas"]["FieldError"][];
             retry_after_s?: number;
-            /** @description Données utiles (ex. credits_missing, upgrade_to) */
+            /** @description Données utiles (ex. credits_missing ; campaign_quota_reached : upgrade_to, campaigns_used, campaigns_limit, et reason = trial_not_started sans essai ni formule) */
             meta?: {
                 [key: string]: unknown;
             };
@@ -3032,24 +3060,76 @@ export interface components {
             type: "scene";
             instruction: string;
         };
-        Billing: {
+        PriceView: {
+            /** @description Montant facturé, en FCFA (entier) */
+            xaf: number;
+            /** @description Montant dans la monnaie d'affichage du client ; `null` quand il n'y a rien à montrer (XAF, dollar, monnaie inconnue, taux absent ou de plus de 48 h) */
+            local: {
+                /** @description Unités mineures de la monnaie */
+                amount_minor: number;
+                currency: string;
+                /** @description Faux pour le FCFA de l'Afrique de l'Ouest (XOF) : même valeur que le XAF, aucun taux utilisé */
+                converted: boolean;
+            } | null;
+        };
+        BillingPlan: {
             /** @enum {string} */
-            plan: "trial" | "starter" | "pro" | "business";
-            /** @enum {string} */
-            status: "trialing" | "active" | "grace" | "read_only" | "canceled";
-            /** Format: date-time */
-            period_start?: string;
-            /** Format: date-time */
-            period_end?: string;
-            /** Format: date-time */
-            grace_until?: string | null;
-            credits: {
-                monthly?: number;
-                bonus?: number;
-                purchased?: number;
-                total?: number;
+            code: "starter" | "pro" | "business";
+            price: components["schemas"]["PriceView"];
+            monthly_credits: number;
+            campaigns_per_period: number;
+            max_pages: number;
+            max_members: number;
+            features: {
+                [key: string]: boolean;
             };
-            quotas?: components["schemas"]["Quotas"];
+            /** @description Montée vers cette formule depuis la formule payée en cours ; `null` sinon */
+            upgrade: {
+                amount: components["schemas"]["PriceView"];
+                extra_credits: number;
+                /**
+                 * Format: date-time
+                 * @description La fin de période ne bouge pas
+                 */
+                period_end: string;
+            } | null;
+        };
+        Billing: {
+            /**
+             * @description `null` : ni essai ni formule
+             * @enum {string|null}
+             */
+            plan: "trial" | "starter" | "pro" | "business" | null;
+            /** @enum {string|null} */
+            status: "trialing" | "active" | "grace" | "read_only" | "canceled" | null;
+            /** Format: date-time */
+            period_start: string | null;
+            /** Format: date-time */
+            period_end: string | null;
+            /** Format: date-time */
+            grace_until: string | null;
+            trial: {
+                available: boolean;
+                campaigns: number;
+                visuals: number;
+                days: number;
+            };
+            credits: {
+                monthly: number;
+                bonus: number;
+                purchased: number;
+                total: number;
+            };
+            /**
+             * Format: date-time
+             * @description Fin du mois de crédits en cours
+             */
+            credits_expire_at: string | null;
+            credit_price: components["schemas"]["PriceView"];
+            quotas: components["schemas"]["Quotas"];
+            plans: components["schemas"]["BillingPlan"][];
+            /** @description Vrai dès qu'un montant est converti (mention de la source des taux) */
+            fx_attribution: boolean;
         };
         LedgerEntry: {
             id: number;
@@ -5439,6 +5519,39 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    startTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Essai en cours (démarré maintenant ou déjà démarré) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Billing"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getLedger: {
@@ -5464,7 +5577,11 @@ export interface operations {
                     "application/json": components["schemas"]["LedgerList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getCreditBalance: {

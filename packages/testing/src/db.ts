@@ -15,3 +15,10 @@ export async function queryTestDb<T extends Record<string, unknown>>(
     await client.end();
   }
 }
+
+/** Connexion SQL dédiée (un client `pg` ouvert) : pour les tests de concurrence qui doivent tenir une transaction ou un verrou. À fermer avec `end()`. */
+export async function openTestDbClient(): Promise<pg.Client> {
+  const client = new pg.Client({ connectionString: testEnv().dbUrl });
+  await client.connect();
+  return client;
+}

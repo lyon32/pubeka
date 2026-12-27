@@ -2,6 +2,7 @@ import 'server-only';
 // Services des routes « propositions » : passerelle IA (réelle ou fausse selon PUBEKA_FAKE_PROVIDERS) et réglage des modèles.
 // Les points d'accroche des quotas et des crédits (`beforeSpend`, `afterAccepted`) arrivent avec S24.
 import {
+  createCampaignQuotaHooks,
   createProposalDeps,
   createCampaignControlDeps,
   metaPublishAllowed,
@@ -11,6 +12,7 @@ import {
   type RejectionFixDeps,
   type PublishCampaignDeps,
 } from '@pubeka/core';
+import { createServiceClient } from '@pubeka/db';
 import { getEnv } from '@pubeka/shared';
 import type { ListCursorCodec } from '@pubeka/core';
 import { createCursorCodec } from '../../../../server/http/cursor-codec';
@@ -63,12 +65,21 @@ let publishDefault: PublishCampaignDeps | undefined;
 
 /**
  * Dépendances de la route `publish` : lancement de la tâche (Trigger.dev, ou `inline` en développement) et points d'accroche
- * du quota (S24 les remplira : `beforeSpend`, `afterAccepted`, `release`).
+ * du quota (S24 : `beforeSpend`, `afterAccepted`, `release`).
  */
 export function publishDeps(): PublishCampaignDeps {
   if (publishOverride !== undefined) return publishOverride;
   // Interrupteur de publication réelle (PUBEKA_META_PUBLISH) : exigé seulement quand Meta est RÉEL.
+  const env = getEnv();
   publishDefault ??= {
+    // Quota de campagnes (S24) : retenu au clic, rendu si la publication échoue, jamais pour une republication après refus.
+    ...createCampaignQuotaHooks(
+      createServiceClient({
+        url: env.SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL,
+        secretKey: env.SUPABASE_SECRET_KEY,
+      }),
+      () => new Date(),
+    ),
     jobs: createJobEnqueuer(),
     metaPublishEnabled: () => metaPublishAllowed(getEnv()),
   };

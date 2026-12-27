@@ -3,7 +3,12 @@
 // n'est une donnée du produit. Aucun appel à Meta : la file de tâches est remplacée par un enregistreur.
 import { randomUUID } from 'node:crypto';
 import type { PublishCampaignDeps } from '@pubeka/core';
-import { queryTestDb, testServiceClient, type SeededWorkspace } from '@pubeka/testing';
+import {
+  ensureSubscription,
+  queryTestDb,
+  testServiceClient,
+  type SeededWorkspace,
+} from '@pubeka/testing';
 import { expect } from 'vitest';
 import { call, connectWorkspace } from '../meta/int-support';
 import { GET as readinessRoute } from '../workspaces/[workspaceId]/campaigns/[campaignId]/readiness/route';
@@ -195,6 +200,8 @@ export async function publishableCampaign(
   await ensureTestFx();
   await setOwnerCountry(s, 'CM');
   const svc = testServiceClient();
+  // S24 : sans essai ni formule, publier est refusé (quota 0). Les tests qui veulent un autre état posent leur abonnement avant.
+  await ensureSubscription(s.workspace.id);
   // `connected` : la connexion, le compte et la Page viennent de la VRAIE route de connexion (fausse Meta), avec un vrai jeton chiffré.
   const pageId = options.connected === true ? await connectedPage(s) : await seedPage(s);
   const pageUpdate = await svc
@@ -290,6 +297,11 @@ export async function campaignRow(campaignId: string) {
 /** Campagne publiée jusqu'au bout (fausse Meta, tâche inline) : « envoyée à Meta », prête à être mise en pause. */
 export async function publishedCampaign(s: SeededWorkspace): Promise<PublishableCampaign> {
   const made = await publishableCampaign(s, { connected: true });
+  // Ces tests publient beaucoup de campagnes dans un même espace pour prouver AUTRE chose que le quota (lecture du statut, refus,
+  // pause…) : les places retenues par les campagnes précédentes sont libérées. Le quota lui-même est prouvé dans quota.int.test.ts.
+  await queryTestDb('delete from private.campaign_quota_uses where workspace_id = $1', [
+    s.workspace.id,
+  ]);
   const res = await publish(s, s.owner, made.campaign.id, { accept_liability: true });
   expect(res.status).toBe(202);
   expect((await campaignRow(made.campaign.id))?.status).toBe('in_review');

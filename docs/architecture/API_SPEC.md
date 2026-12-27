@@ -138,7 +138,7 @@ Liste fermée : tout nouveau code doit être ajouté à l'énumération `ErrorCo
 | `session_expired` | 401 | 10 min d'inactivité ou jeton expiré | Redirige, garde les saisies |
 | `webhook_signature_invalid` | 401 | Signature de webhook absente ou fausse | (aucun écran) |
 | `insufficient_credits` | 402 | Pas assez de crédits | Propose d'acheter des crédits (`meta.credits_missing`) |
-| `campaign_quota_reached` | 402 | Quota de campagnes de la période atteint | Propose la formule supérieure (`meta.upgrade_to`) |
+| `campaign_quota_reached` | 402 | Quota de campagnes de la période atteint | `meta` : `upgrade_to` (`starter`, `pro`, `business` ou `null`), `campaigns_used`, `campaigns_limit` ; sans essai ni formule `reason: 'trial_not_started'`. Propose la formule supérieure ou le démarrage de l'essai |
 | `page_limit_reached` | 402 | Trop de Pages actives pour la formule | Propose la formule supérieure |
 | `member_limit_reached` | 402 | Trop de membres pour la formule | Propose la formule supérieure |
 | `plan_feature_locked` | 402 | Fonction absente de la formule (ex. Optimiseur en Starter) | Propose la formule supérieure |
@@ -455,9 +455,10 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 
 | Méthode | Chemin | Rôle |
 |---|---|---|
-| GET | `{ws}/billing` | Abonnement, soldes, quotas |
+| GET | `{ws}/billing` | Abonnement, essai, soldes, quotas, formules et prix (propriétaire ; permis verrouillé) — S24 |
+| POST | `{ws}/billing/trial` | Démarrer l'essai, une fois par compte (propriétaire, corps `{}`, rejeu pendant l'essai = 200 sans second effet ; `403 trial_already_used`) — S24 |
 | GET | `{ws}/credits/balance` | Solde total de crédits (tout membre) |
-| GET | `{ws}/credits/ledger` | Mouvements de crédits |
+| GET | `{ws}/credits/ledger` | Mouvements de crédits, du plus récent au plus ancien, curseur signé (propriétaire ; permis verrouillé) |
 | POST 🔑 | `{ws}/checkout` | Session de paiement SasPay |
 | GET | `{ws}/payments` · `{ws}/payments/{id}` | Historique, état d'un paiement |
 | POST | `{ws}/payment-proofs` | Envoyer une preuve de paiement |

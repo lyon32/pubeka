@@ -4,7 +4,7 @@ export * from './account/me';
 export * from './public/public-info';
 export * from './workspaces/access';
 // Règle pure de l'accès (S19), ré-exportée pour que les tests de web la comparent à la règle SQL (web n'importe pas billing).
-export { effectiveAccess, workspaceAccess } from '@pubeka/billing';
+export { billingMonthAt, effectiveAccess, workspaceAccess } from '@pubeka/billing';
 export * from './workspaces/guards';
 export * from './workspaces/members';
 export * from './workspaces/plan-limits';
@@ -128,3 +128,9 @@ export * from './visuals/visual-library';
 export * from './visuals/edit-visual';
 export * from './media/credit-balance';
 export type { VisualView } from './visuals/editable';
+export * from './billing/billing-view';
+export * from './billing/ledger';
+export * from './billing/price';
+export * from './billing/trial';
+export * from './billing/campaign-quota';
+export * from './billing/settle-credits';

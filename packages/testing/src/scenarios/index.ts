@@ -61,6 +61,33 @@ export async function seedWorkspace(opts: SeedWorkspaceOptions = {}): Promise<Se
   return { workspace, owner, editor, viewer, stranger, strangerWorkspace };
 }
 
+/**
+ * S24 : publier exige un essai ou une formule (sans abonnement, la limite de campagnes vaut 0). Donne à l'espace une formule payée en
+ * cours (30 jours, commencée il y a 3 jours) SI il n'a aucun abonnement ; un abonnement déjà posé par le test n'est jamais touché.
+ */
+export async function ensureSubscription(
+  workspaceId: string,
+  plan: 'starter' | 'pro' | 'business' = 'starter',
+): Promise<void> {
+  const svc = testServiceClient();
+  const existing = await svc
+    .from('subscriptions')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .limit(1);
+  if (existing.error !== null) throw new Error(`abonnement : ${existing.error.message}`);
+  if (existing.data.length > 0) return;
+  const day = 86_400_000;
+  const { error } = await svc.from('subscriptions').insert({
+    workspace_id: workspaceId,
+    plan_code: plan,
+    status: 'active',
+    period_start: new Date(Date.now() - 3 * day).toISOString(),
+    period_end: new Date(Date.now() + 27 * day).toISOString(),
+  });
+  if (error !== null) throw new Error(`abonnement : ${error.message}`);
+}
+
 export interface SeedAdminOptions {
   aal?: 'aal1' | 'aal2';
   locked?: boolean;

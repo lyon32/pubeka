@@ -85,7 +85,7 @@ describeRoute('getWorkspace', {
       plan: 'trial',
       period_end: null,
       grace_until: null,
-      quotas: { members: 3, members_limit: 1, pages_limit: 1, campaigns_limit: 2 },
+      quotas: { members: 3, members_limit: 1, pages_limit: 1, campaigns_limit: 0 },
     });
   },
   unauthenticated: async () => {

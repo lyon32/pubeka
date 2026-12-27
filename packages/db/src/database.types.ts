@@ -2740,6 +2740,16 @@ export type Database = {
           workspace_id: string;
         }[];
       };
+      billing_settings: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          credit_price_xaf: number;
+          trial_campaigns: number;
+          trial_days: number;
+          trial_visuals: number;
+        }[];
+      };
+      campaign_quota_used: { Args: { p_at: string; p_workspace: string }; Returns: number };
       cancel_generation: {
         Args: { p_job: string; p_workspace: string };
         Returns: {
@@ -2844,6 +2854,16 @@ export type Database = {
           retry_after_s: number;
         }[];
       };
+      hold_campaign_quota: {
+        Args: { p_at: string; p_campaign: string; p_workspace: string };
+        Returns: {
+          allowed: boolean;
+          plan_code: string;
+          quota_limit: number;
+          status: Database['public']['Enums']['subscription_status'];
+          used: number;
+        }[];
+      };
       login_lock_status: {
         Args: { p_key: string; p_now?: string };
         Returns: {
@@ -2918,6 +2938,10 @@ export type Database = {
       };
       record_rejection_pattern: { Args: { p_now: string; p_pattern: string }; Returns: number };
       record_webhook_event: { Args: { p_event_id: string; p_provider: string }; Returns: boolean };
+      release_campaign_quota: {
+        Args: { p_campaign: string; p_workspace: string };
+        Returns: undefined;
+      };
       release_credits: { Args: { amount?: number; job: string }; Returns: number };
       release_cutout: {
         Args: { p_job: string; p_sha: string; p_workspace: string };
@@ -2948,6 +2972,14 @@ export type Database = {
         Returns: string;
       };
       set_queue_position: { Args: { p_job: string; p_position: number }; Returns: boolean };
+      settle_workspace_credits: {
+        Args: { p_at: string; p_workspace: string };
+        Returns: {
+          expired: number;
+          granted: number;
+        }[];
+      };
+      start_trial: { Args: { p_at: string; p_user: string; p_workspace: string }; Returns: string };
       store_attempt_result: { Args: { p_attempt: string; p_result: Json }; Returns: string };
       store_job_design: {
         Args: { p_design: Json; p_job: string; p_workspace: string };
@@ -3035,11 +3067,26 @@ export type Database = {
           workspace_id: string;
         }[];
       };
+      workspace_billing_period: {
+        Args: { p_at: string; p_workspace: string };
+        Returns: {
+          campaigns_limit: number;
+          monthly_credits: number;
+          period_end: string;
+          period_start: string;
+          plan_code: string;
+          status: Database['public']['Enums']['subscription_status'];
+        }[];
+      };
       workspaces_to_lock_pause: {
         Args: { p_limit: number; p_now: string };
         Returns: {
           workspace_id: string;
         }[];
+      };
+      workspaces_to_settle_credits: {
+        Args: { p_after?: string; p_at: string; p_limit: number };
+        Returns: string[];
       };
     };
     Enums: {

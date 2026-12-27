@@ -105,6 +105,20 @@ export function limitsFor(limits: Map<PlanCode, PlanLimits>, plan: PlanCode): Pl
   return found;
 }
 
+/**
+ * Limite de campagnes de la période (S24, décision 6) : celle de l'essai pendant l'essai, 0 sans essai ni formule (publier est alors
+ * refusé), sinon celle de la formule. Pages et membres gardent les limites de `limitsFor`.
+ */
+export function campaignsLimitOf(
+  sub: { status: SubscriptionStatus; limitsOf: PlanCode } | null,
+  limits: Map<PlanCode, PlanLimits>,
+  trialCampaigns: number,
+): number {
+  if (sub === null) return 0;
+  if (sub.status === 'trialing') return trialCampaigns;
+  return limitsFor(limits, sub.limitsOf).campaigns_per_period;
+}
+
 /** Limite de membres de la formule actuelle de l'espace (propriétaire compris). */
 export async function memberLimitOf(svc: ServiceClient, workspaceId: string): Promise<number> {
   const sub = (await subscriptionsOf(svc, [workspaceId])).get(workspaceId);

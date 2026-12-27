@@ -61,7 +61,8 @@ export async function failPublication(
     try {
       await hooks.release(row.id, row.workspace_id);
     } catch (releaseError) {
-      // Le quota reste retenu : à rattraper par S24 / S35. On le dit au journal sans masquer l'échec d'origine.
+      // Le quota reste retenu : la base reprend toute place abandonnée (campagne ni `held` ni `counted`) après 15 minutes (migration 0033,
+      // `hold_campaign_quota`). On le dit au journal sans masquer l'échec d'origine.
       logger.error('Quota non rendu après un échec de publication', {
         campaignId: row.id,
         err: releaseError,
