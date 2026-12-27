@@ -370,6 +370,14 @@ alter table private.campaign_quota_uses enable row level security;   -- aucune p
 revoke all on private.campaign_quota_uses from public, anon, authenticated;
 grant select, insert, update, delete on private.campaign_quota_uses to service_role;
 
+-- Place ABANDONNÉE (UN SEUL endroit pour la règle et pour le délai de 15 minutes) : voir private.quota_use_abandoned ci-dessous.
+create or replace function private.quota_use_abandoned(p_campaign uuid, p_workspace uuid, p_held_at timestamptz, p_at timestamptz)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select p_held_at <= p_at - interval '15 minutes'
+     and exists (select 1 from public.campaigns c
+                 where c.id = p_campaign and c.workspace_id = p_workspace and c.quota_state in ('none', 'released'))
+$$;
+
 -- Place ABANDONNÉE : ligne dont la campagne existe dans l'espace avec quota_state 'none' ou 'released' et retenue depuis 15 minutes ou plus
 -- (le hold a réussi mais le passage en 'held' ou la libération a échoué). Une campagne 'held' ou 'counted' n'est jamais abandonnée.
 -- Retient une place pour la campagne dans la période en cours, sous le verrou de l'espace.
@@ -387,13 +395,16 @@ begin
   if p_workspace is null or p_campaign is null or p_at is null then
     raise exception 'Espace, campagne et date obligatoires' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.campaigns c where c.id = p_campaign and c.workspace_id = p_workspace) then
+  perform pg_advisory_xact_lock(hashtextextended(p_workspace::text, 0));
+  -- Verrou de CLÉ sur la campagne, sous le verrou d'espace et AVANT de toucher une ligne du quota : une suppression en cours est attendue
+  -- (puis la campagne est introuvable), une suppression ultérieure attend la fin de ce hold et son déclencheur voit alors la ligne.
+  -- Ne bloque pas les UPDATE ordinaires de campaigns (qui ne prennent qu'un verrou « sans clé »).
+  perform 1 from public.campaigns c where c.id = p_campaign and c.workspace_id = p_workspace for key share;
+  if not found then
     raise exception 'Campagne introuvable dans cet espace' using errcode = 'P0002';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended(p_workspace::text, 0));
   delete from private.campaign_quota_uses u
-   where u.workspace_id = p_workspace and u.held_at <= p_at - interval '15 minutes'
-     and exists (select 1 from public.campaigns c where c.id = u.campaign_id and c.workspace_id = u.workspace_id and c.quota_state in ('none', 'released'));
+   where u.workspace_id = p_workspace and private.quota_use_abandoned(u.campaign_id, u.workspace_id, u.held_at, p_at);
   select * into per from private.billing_period(p_workspace, p_at);
   if per.period_start is null then
     return query select false, 0, 0, null::text, null::public.subscription_status;
@@ -442,15 +453,19 @@ create or replace function private.campaign_quota_used(p_workspace uuid, p_at ti
 returns int language sql stable security definer set search_path = '' as $$
   select coalesce((select count(*)::int from private.campaign_quota_uses u, private.billing_period(p_workspace, p_at) per
                    where u.workspace_id = p_workspace and u.period_start = per.period_start
-                     and not (u.held_at <= p_at - interval '15 minutes' and exists (
-                       select 1 from public.campaigns c where c.id = u.campaign_id and c.workspace_id = u.workspace_id
-                         and c.quota_state in ('none', 'released')))), 0)
+                     and not private.quota_use_abandoned(u.campaign_id, u.workspace_id, u.held_at, p_at)), 0)
 $$;
 
 -- Suppression d'une campagne 'none' ou 'released' : sa place part avec elle. 'held' ou 'counted' : la place RESTE prise (la campagne a été
--- ou est en cours de publication). Ordre des verrous : ce déclencheur tient la ligne de la campagne puis une ligne du quota, sans verrou
--- d'espace ; hold/release tiennent le verrou d'espace puis des lignes du quota et ne VERROUILLENT jamais la ligne d'une campagne (simple
--- lecture) : aucun cycle, donc aucun interblocage possible.
+-- ou est en cours de publication). Ordre des verrous :
+--   déclencheur (suppression) : ligne de la campagne (verrou exclusif de la suppression), puis UNE ligne du quota (la sienne) ; pas de verrou d'espace.
+--   hold : verrou d'espace, puis ligne de la campagne en FOR KEY SHARE (sa propre campagne, AVANT toute ligne du quota), puis lignes du quota
+--          (dont celles d'autres campagnes : places abandonnées) ; ne verrouille jamais la ligne d'une AUTRE campagne (simple lecture).
+--   release : verrou d'espace, puis une ligne du quota ; aucune ligne de campagne.
+-- Aucun cycle : une transaction qui attend une ligne de campagne (hold attendant une suppression) ne tient encore aucune ligne du quota, et
+-- le verrou d'espace qu'elle tient n'est demandé par aucune suppression ; le déclencheur n'attend qu'une ligne du quota tenue par un hold ou
+-- un release, lesquels n'attendent jamais une ligne de campagne autre que la leur, déjà verrouillée en premier. Les UPDATE ordinaires de
+-- campaigns (verrou « sans clé ») ne sont pas en conflit avec FOR KEY SHARE.
 create or replace function private.drop_quota_of_deleted_campaign()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -511,6 +526,7 @@ begin
     'private.hold_campaign_quota(uuid, uuid, timestamptz)',
     'private.release_campaign_quota(uuid, uuid)',
     'private.campaign_quota_used(uuid, timestamptz)',
+    'private.quota_use_abandoned(uuid, uuid, timestamptz, timestamptz)',
     'public.workspace_billing_period(uuid, timestamptz)',
     'public.settle_workspace_credits(uuid, timestamptz)',
     'public.workspaces_to_settle_credits(timestamptz, int, uuid)',

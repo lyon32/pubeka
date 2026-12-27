@@ -11,7 +11,7 @@ import {
   startTrial,
   workspaceBillingPeriod,
 } from '@pubeka/db';
-import { createTestUser, testServiceClient } from '@pubeka/testing';
+import { createTestUser, openTestDbClient, queryTestDb, testServiceClient } from '@pubeka/testing';
 import { describe, expect, it } from 'vitest';
 
 const svc = testServiceClient();
@@ -181,5 +181,144 @@ describe('EC-CAMP-02 deux quotas de campagne au même instant (vraie base)', () 
     expect(await campaignQuotaUsed(svc, workspaceId, at)).toBe(1);
     const period = await workspaceBillingPeriod(svc, workspaceId, at);
     expect(period?.campaignsLimit).toBe(2);
+  });
+});
+
+// --- 0033, dernier correctif : suppression d'une campagne contre hold, à deux connexions ---------------------------------------
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const lockKey = (workspaceId: string) =>
+  `select pg_advisory_xact_lock(hashtextextended('${workspaceId}', 0))`;
+const quotaRows = async (campaignId: string) =>
+  (
+    await queryTestDb('select 1 from private.campaign_quota_uses where campaign_id = $1', [
+      campaignId,
+    ])
+  ).length;
+
+describe('EC-CAMP-02 suppression d’une campagne contre hold (vraie base, deux connexions)', () => {
+  it('déterministe : la campagne est supprimée pendant que le hold attend le verrou de l’espace → not_found, aucune place créée', async () => {
+    const { workspaceId, ownerId } = await space('s24-del-hold');
+    await subscribe(workspaceId, 'starter');
+    const campaignId = await campaign(workspaceId, ownerId);
+    const holder = await openTestDbClient();
+    try {
+      await holder.query('begin');
+      await holder.query(lockKey(workspaceId)); // le verrou de l'espace est tenu : le hold attend
+      const pending = holdCampaignQuota(svc, {
+        workspaceId,
+        campaignId,
+        at: new Date().toISOString(),
+      }).then(
+        () => 'ok',
+        (e: unknown) => (e instanceof Error ? e.message : 'erreur'),
+      );
+      await sleep(400);
+      const del = await svc.from('campaigns').delete().eq('id', campaignId);
+      expect(del.error).toBeNull();
+      await holder.query('commit');
+      expect(await pending).not.toBe('ok');
+      expect(await quotaRows(campaignId)).toBe(0);
+    } finally {
+      await holder.query('rollback').catch(() => undefined);
+      await holder.end();
+    }
+  });
+
+  it('déterministe : une suppression en cours (non validée) est attendue par le hold, qui voit ensuite la campagne disparue', async () => {
+    const { workspaceId, ownerId } = await space('s24-del-hold2');
+    await subscribe(workspaceId, 'starter');
+    const campaignId = await campaign(workspaceId, ownerId);
+    const deleter = await openTestDbClient();
+    try {
+      await deleter.query('begin');
+      await deleter.query('delete from public.campaigns where id = $1', [campaignId]);
+      const pending = holdCampaignQuota(svc, {
+        workspaceId,
+        campaignId,
+        at: new Date().toISOString(),
+      }).then(
+        () => 'ok',
+        () => 'not_found',
+      );
+      await sleep(400);
+      await deleter.query('commit');
+      expect(await pending).toBe('not_found');
+      expect(await quotaRows(campaignId)).toBe(0);
+    } finally {
+      await deleter.query('rollback').catch(() => undefined);
+      await deleter.end();
+    }
+  });
+
+  it('course répétée dans les deux ordres : jamais de place pour une campagne disparue, aucun interblocage', async () => {
+    const { workspaceId, ownerId } = await space('s24-del-race');
+    await subscribe(workspaceId, 'pro');
+    for (let i = 0; i < 30; i++) {
+      const campaignId = await campaign(workspaceId, ownerId);
+      const at = new Date().toISOString();
+      const holdFirst = i % 2 === 0;
+      const hold = (async () => {
+        if (!holdFirst) await sleep(i % 4);
+        return holdCampaignQuota(svc, { workspaceId, campaignId, at }).then(
+          () => 'ok',
+          () => 'not_found',
+        );
+      })();
+      const del = (async () => {
+        if (holdFirst) await sleep(i % 4);
+        return svc.from('campaigns').delete().eq('id', campaignId);
+      })();
+      const [h, d] = await Promise.all([hold, del]);
+      expect(d.error).toBeNull();
+      expect(['ok', 'not_found']).toContain(h);
+      expect(await quotaRows(campaignId)).toBe(0);
+    }
+  });
+
+  it('un UPDATE ordinaire de la campagne ne bloque pas un hold, ni l’inverse (verrou de clé seulement)', async () => {
+    const { workspaceId, ownerId } = await space('s24-upd');
+    await subscribe(workspaceId, 'starter');
+    const campaignId = await campaign(workspaceId, ownerId);
+    const writer = await openTestDbClient();
+    try {
+      await writer.query('begin');
+      await writer.query("update public.campaigns set name = 'renommée' where id = $1", [
+        campaignId,
+      ]);
+      const hold = await holdCampaignQuota(svc, {
+        workspaceId,
+        campaignId,
+        at: new Date().toISOString(),
+      });
+      expect(hold.allowed).toBe(true);
+      await writer.query('commit');
+    } finally {
+      await writer.query('rollback').catch(() => undefined);
+      await writer.end();
+    }
+  });
+
+  it('récupération d’une place abandonnée à deux connexions : deux hold simultanés d’autres campagnes, une seule place reprise', async () => {
+    const { workspaceId, ownerId } = await space('s24-abandon');
+    await subscribe(workspaceId, 'starter'); // 2 places
+    const [c1, c2, c3, c4] = await Promise.all(
+      Array.from({ length: 4 }, () => campaign(workspaceId, ownerId)),
+    );
+    const t0 = new Date(Date.now() - 3_600_000).toISOString(); // il y a une heure
+    expect(
+      (await holdCampaignQuota(svc, { workspaceId, campaignId: c1 ?? '', at: t0 })).allowed,
+    ).toBe(true);
+    expect(
+      (await holdCampaignQuota(svc, { workspaceId, campaignId: c2 ?? '', at: t0 })).allowed,
+    ).toBe(true);
+    const now = new Date().toISOString();
+    const holds = await Promise.all([
+      holdCampaignQuota(svc, { workspaceId, campaignId: c3 ?? '', at: now }),
+      holdCampaignQuota(svc, { workspaceId, campaignId: c4 ?? '', at: now }),
+    ]);
+    expect(holds.every((h) => h.allowed)).toBe(true); // les deux places abandonnées sont reprises
+    expect(await campaignQuotaUsed(svc, workspaceId, now)).toBe(2);
+    expect(await quotaRows(c1 ?? '')).toBe(0);
+    expect(await quotaRows(c2 ?? '')).toBe(0);
   });
 });

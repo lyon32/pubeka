@@ -598,7 +598,7 @@ const PUBLIC_FNS = ['workspace_billing_period', 'settle_workspace_credits', 'wor
   'release_campaign_quota', 'campaign_quota_used', 'billing_settings'];
 const PRIVATE_FNS = ['billing_month', 'billing_month_start', 'trial_settings', 'billing_settings', 'billing_period', 'monthly_expiry_due',
   'monthly_grant_due', 'settle_credits', 'workspaces_to_settle_credits', 'start_trial', 'hold_campaign_quota', 'release_campaign_quota',
-  'campaign_quota_used', 'mark_trial_used', 'drop_quota_of_deleted_campaign', 'reserve_credits', 'release_credits'];
+  'campaign_quota_used', 'mark_trial_used', 'drop_quota_of_deleted_campaign', 'quota_use_abandoned', 'reserve_credits', 'release_credits'];
 await check('Droits : chaque fonction (public et private) est refusée à anon et authenticated, permise à service_role', async () => {
   const rows = await q(`select n.nspname s, p.proname f, has_function_privilege('anon', p.oid, 'execute') a,
       has_function_privilege('authenticated', p.oid, 'execute') u, has_function_privilege('service_role', p.oid, 'execute') sr,
