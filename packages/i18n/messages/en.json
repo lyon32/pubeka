@@ -155,7 +155,7 @@
     "current": {
       "label": "Your plan",
       "period": "Period: {start} to {end}",
-      "grace_until": "Grace period ends: {date}"
+      "grace_until": "Deadline: {date}"
     },
     "state": {
       "none": {

@@ -276,7 +276,7 @@ const CASES: Case[] = [
     title: { fr: 'Ton abonnement est arrivé à échéance', en: 'Your subscription has expired' },
     check: async (page, lang) => {
       await expect(
-        page.getByText(lang === 'fr' ? /Fin de la grâce : \d/ : /Grace period ends: \p{L}+ \d/u),
+        page.getByText(lang === 'fr' ? /Date limite : \d/ : /Deadline: \p{L}+ \d/u),
       ).toBeVisible();
       await expect(
         plan(page, 'Pro').getByRole('button', { name: lang === 'fr' ? 'Payer' : 'Pay' }),

@@ -155,7 +155,7 @@
     "current": {
       "label": "Ta formule",
       "period": "Période : du {start} au {end}",
-      "grace_until": "Fin de la grâce : {date}"
+      "grace_until": "Date limite : {date}"
     },
     "state": {
       "none": {

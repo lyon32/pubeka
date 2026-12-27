@@ -2,9 +2,12 @@
 // Ta formule : l'état en mots simples, la période, la fin de grâce, et l'unique action de l'écran quand elle existe : [Commencer mon essai].
 // Un essai déjà utilisé n'a plus de bouton d'essai : on renvoie vers les formules, plus bas sur la même page.
 import { Button, Card } from '@pubeka/ui';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { useContext } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
+import { formatDeadline } from '../shell/access-banner';
+import { SessionContext } from '../shell/session-context';
 import { useUiLocale } from '../campaigns/money';
 import { useStartTrial, type Billing } from './api';
 import {
@@ -31,12 +34,16 @@ export function StatusPanel({
   const locale = useUiLocale();
   const start = useStartTrial(workspaceId);
 
-  const dateOfState = formatLongDate(
-    lastUsableDay(
-      state === 'grace' ? (billing.grace_until ?? billing.period_end) : billing.period_end,
-    ),
-    locale,
+  // « Avant le » appelle l'échéance elle-même, dans le fuseau de la session, comme le bandeau de la coque (même fonction).
+  // Les autres dates de fin disent le dernier jour utilisable.
+  const timezone = useContext(SessionContext)?.timezone;
+  const graceDeadline = formatDeadline(
+    billing.grace_until ?? billing.period_end ?? '',
+    useLocale(),
+    timezone,
   );
+  const dateOfState =
+    state === 'grace' ? graceDeadline : formatLongDate(lastUsableDay(billing.period_end), locale);
   const showTrial = canStartTrial(billing, workspaceStatus);
   const used = start.error instanceof ApiError && start.error.code === 'trial_already_used';
   // Rien n'a démarré et l'essai a déjà servi : plus de bouton d'essai, le chemin est la liste des formules.
@@ -79,7 +86,7 @@ export function StatusPanel({
             <div className="flex flex-wrap gap-x-2">
               <dd className="text-warn font-semibold tabular-nums">
                 {t('current.grace_until', {
-                  date: formatLongDate(lastUsableDay(billing.grace_until), locale),
+                  date: graceDeadline,
                 })}
               </dd>
             </div>

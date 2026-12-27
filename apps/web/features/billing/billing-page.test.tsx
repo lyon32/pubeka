@@ -377,7 +377,7 @@ describe('grâce, lecture seule, suspension', () => {
     });
     renderPage({ workspaceStatus: 'grace' });
     expect(await screen.findByText('Ton abonnement est arrivé à échéance')).toBeTruthy();
-    expect(screen.getByText('Fin de la grâce : 14 février')).toBeTruthy();
+    expect(screen.getByText('Date limite : 15 février')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Payer' }).length).toBeGreaterThan(0);
   });
 

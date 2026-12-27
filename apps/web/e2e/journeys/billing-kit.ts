@@ -1,5 +1,6 @@
 // Aides des parcours de l'abonnement (S24) : données préparées dans la base LOCALE par l'API REST du service (jamais un vrai service),
 // console surveillée, capture et contrôles communs. Les dates sont relatives à maintenant.
+import { addCalendarMonth } from './calendar-month';
 import { expect, type Page } from '@playwright/test';
 import {
   axeAnalyze,
@@ -64,16 +65,7 @@ export async function setSubscription(workspaceId: string, spec: SubscriptionSpe
   const start = new Date(Date.now() - spec.startedDaysAgo * DAY);
   const end =
     spec.calendarMonth === true
-      ? new Date(
-          Date.UTC(
-            start.getUTCFullYear(),
-            start.getUTCMonth() + 1,
-            start.getUTCDate(),
-            start.getUTCHours(),
-            start.getUTCMinutes(),
-            start.getUTCSeconds(),
-          ),
-        )
+      ? addCalendarMonth(start)
       : new Date(Date.now() + spec.endsInDays * DAY);
   mustWrite(
     await serviceRest('subscriptions', {

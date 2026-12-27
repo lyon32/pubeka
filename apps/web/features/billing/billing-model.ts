@@ -49,7 +49,7 @@ export function canStartTrial(billing: Billing, workspaceStatus: WorkspaceStatus
 /**
  * Dernier jour utilisable d'une échéance, en UTC : l'échéance est une borne EXCLUSIVE (à minuit UTC du 24, le dernier jour utilisable
  * est le 23). On enlève une milliseconde puis on lit le jour : une échéance en milieu de journée reste ce jour-là. Toutes les dates de fin
- * de l'écran (carte, période, crédits du mois, montée, fin d'essai, grâce) passent par ici : le client lit une seule date.
+ * de l'écran (carte, période, crédits du mois, montée, fin d'essai) passent par ici : le client lit une seule date. La grâce fait exception : « Renouvelle avant le » est l'échéance elle-même (`formatDeadline`, comme le bandeau).
  */
 export function lastUsableDay(iso: string | null): string | null {
   if (iso === null) return null;
