@@ -145,6 +145,25 @@ describe('logger (CONVENTIONS §6.10)', () => {
     expect(JSON.stringify(redact(loop))).toContain('[trop profond]');
   });
 
+  it('un message énorme est coupé : le journal ne bloque jamais le serveur', () => {
+    const start = performance.now();
+    for (const text of ['a'.repeat(100_000), `a@${'b.'.repeat(45_000)}`, '&key'.repeat(25_000)]) {
+      const out = redact(new Error('meta_error', { cause: new Error(text) }));
+      expect(JSON.stringify(out).length).toBeLessThan(1_500);
+      expect(JSON.stringify(out)).toContain('[coupé]');
+    }
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  it('un jeton signé écrit seul, ou dans un en-tête, est masqué', () => {
+    const jwt = 'eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl';
+    expect(redact(new Error(`apikey: ${jwt} refusé`))).toEqual({
+      name: 'Error',
+      message: `apikey: ${REDACTED} refusé`,
+    });
+    expect(JSON.stringify(redact(new Error('apikey: abc123def')))).not.toContain('abc123def');
+  });
+
   it('ne masque pas les champs ordinaires', () => {
     expect(isSensitiveKey('workspace_id')).toBe(false);
     expect(isSensitiveKey('monkey')).toBe(false);

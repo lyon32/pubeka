@@ -31,15 +31,21 @@ export function isSensitiveKey(key: string): boolean {
 
 const MAX_DEPTH = 8;
 
+/** Longueur gardée d'un message d'erreur. Coupé AVANT les expressions ci-dessous : leur coût explose sur un texte très long. */
+const MAX_MESSAGE = 1_000;
+
 /** Jetons et adresses e-mail glissés dans le TEXTE d'une erreur (adresse appelée, en-tête) : jamais écrits. */
 const SENSITIVE_TEXT: readonly [RegExp, string][] = [
   [/([?&][\w-]*(?:token|secret|signature|key|password|proof)[\w-]*=)[^&\s"']+/gi, `$1${REDACTED}`],
+  [/\beyJ[\w-]+(?:\.[\w-]+)*/g, REDACTED],
+  [/\b(api[-_]?key\s*[:=]\s*)[^\s"',&[]+/gi, `$1${REDACTED}`],
   [/\bBearer\s+[^\s"',]+/gi, `Bearer ${REDACTED}`],
   [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, REDACTED],
 ];
 
 function redactText(text: string): string {
-  return SENSITIVE_TEXT.reduce((out, [pattern, by]) => out.replace(pattern, by), text);
+  const kept = text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE)}… [coupé]` : text;
+  return SENSITIVE_TEXT.reduce((out, [pattern, by]) => out.replace(pattern, by), kept);
 }
 
 /**
