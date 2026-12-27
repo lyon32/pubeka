@@ -13,6 +13,8 @@ import {
   parseCampaignMetaEnv,
   parseCampaignReconcileEnv,
   parseFxRefreshEnv,
+  parsePaymentJobEnv,
+  PAYMENT_JOB_ENV_NAMES,
 } from './job-env';
 
 const KEY_32 = Buffer.alloc(32, 7).toString('base64');
@@ -247,6 +249,72 @@ describe('campaign.explain-rejections : Supabase et la passerelle IA', () => {
         ...explain,
         NEXT_PUBLIC_APP_ENV: 'production',
         PUBEKA_FAKE_PROVIDERS: 'ai',
+      }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['PUBEKA_FAKE_PROVIDERS']);
+  });
+});
+
+describe('TR-SEC-05 : tâche des paiements en attente (Supabase et SasPay, rien d’autre)', () => {
+  const payment = {
+    ...supabase,
+    NEXT_PUBLIC_APP_ENV: 'preview',
+    SASPAY_API_URL: 'https://sandbox-api.saspay.me/api/v1',
+    SASPAY_SECRET_KEY: 'sk_test_factice',
+  };
+
+  it('liste exacte : aucun secret de Meta, de chiffrement ni de webhook', () => {
+    expect([...PAYMENT_JOB_ENV_NAMES].sort()).toEqual([
+      'NEXT_PUBLIC_APP_ENV',
+      'NEXT_PUBLIC_SUPABASE_URL',
+      'PUBEKA_FAKE_PROVIDERS',
+      'SASPAY_API_URL',
+      'SASPAY_SECRET_KEY',
+      'SUPABASE_SECRET_KEY',
+      'SUPABASE_URL',
+    ]);
+  });
+
+  it('démarre avec l’adresse de test et une clé de test hors production', () => {
+    expect(parsePaymentJobEnv(payment).SASPAY_API_URL).toBe(payment.SASPAY_API_URL);
+  });
+
+  it('démarre sans variable SasPay (faux SasPay)', () => {
+    const env = parsePaymentJobEnv({
+      ...supabase,
+      NEXT_PUBLIC_APP_ENV: 'development',
+      PUBEKA_FAKE_PROVIDERS: 'saspay',
+    });
+    expect(env.SASPAY_SECRET_KEY).toBeUndefined();
+  });
+
+  it('refuse l’adresse réelle hors production, sans écrire la valeur', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({ ...payment, SASPAY_API_URL: 'https://api.saspay.me/api/v1' }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['SASPAY_API_URL']);
+    expect(JSON.stringify(problems)).not.toContain('sk_test_');
+  });
+
+  it('refuse l’adresse de test en production et une clé de test en production', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({ ...payment, NEXT_PUBLIC_APP_ENV: 'production' }),
+    );
+    expect(problems.map((p) => p.name).sort()).toEqual(['SASPAY_API_URL', 'SASPAY_SECRET_KEY']);
+  });
+
+  it('refuse une clé sans adresse', () => {
+    expect(
+      problemsOf(() => parsePaymentJobEnv(without(payment, 'SASPAY_API_URL'))).map((p) => p.name),
+    ).toEqual(['SASPAY_API_URL']);
+  });
+
+  it('la fausse implémentation SasPay est refusée en production', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({
+        ...supabase,
+        NEXT_PUBLIC_APP_ENV: 'production',
+        PUBEKA_FAKE_PROVIDERS: 'saspay',
       }),
     );
     expect(problems.map((p) => p.name)).toEqual(['PUBEKA_FAKE_PROVIDERS']);

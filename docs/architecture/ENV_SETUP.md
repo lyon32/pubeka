@@ -91,9 +91,11 @@ Vérifié dans la documentation SasPay ✅ : authentification `Authorization: Be
 
 | Variable | Rôle | Lue par | Local | Forme |
 |---|---|---|---|---|
-| `SASPAY_API_URL` | Adresse de l'API | W J | ○ | `https://api.saspay.me/api/v1` |
-| `SASPAY_SECRET_KEY` | Clé secrète marchande. **`sk_live_` uniquement en production.** | W J | ○ | `sk_test_…` · `sk_live_…` |
+| `SASPAY_API_URL` | Adresse de l'API. **C'est elle, et non la clé, qui choisit l'environnement** : une clé `sk_test_` envoyée à l'adresse réelle débite du vrai argent ([introduction](https://docs.saspay.me/api-reference/introduction)). Hors production : **seulement** `https://sandbox-api.saspay.me/api/v1`. Production : **seulement** `https://api.saspay.me/api/v1`. | W J | ○ | `https://sandbox-api.saspay.me/api/v1` · `https://api.saspay.me/api/v1` |
+| `SASPAY_SECRET_KEY` | Clé secrète marchande. **`sk_test_` avec l'adresse de test hors production, `sk_live_` avec l'adresse réelle en production, jamais autrement.** | W J | ○ | `sk_test_…` · `sk_live_…` |
 | `SASPAY_WEBHOOK_SECRET` | Secret de signature des webhooks. **SasPay ne l'affiche qu'une seule fois**, à la création ou à la rotation : le copier immédiatement dans le coffre. | W | ○ | texte |
+
+**Garde d'adresse (TR-SEC-05)** : au démarrage, l'application et la tâche des paiements refusent, après lecture par `new URL`, toute adresse qui n'est pas **exactement** celle de l'environnement (http, adresse imitée, identifiants, port, chemin, paramètre ou barre finale refusés), une clé sans adresse, une adresse sans clé, `sk_test_` en production et `sk_live_` hors production. Le message nomme la variable, jamais sa valeur. Le client SasPay refait ce contrôle avant chaque appel. Aucune variable SasPay et `saspay` dans `PUBEKA_FAKE_PROVIDERS` restent permis hors production.
 
 ### 1.6 IA texte et lecture des sources
 
@@ -358,7 +360,7 @@ Par défaut `PUBEKA_FAKE_PROVIDERS=all` : aucune dépense, aucun compte externe.
 
 | Service | Mode à utiliser en local | Point d'attention |
 |---|---|---|
-| SasPay | clé `sk_test_` | Le webhook doit être créé dans **leur tableau de bord** avec l'adresse du tunnel ; copier le secret immédiatement (affiché une seule fois) |
+| SasPay | clé `sk_test_` **et** `SASPAY_API_URL=https://sandbox-api.saspay.me/api/v1` (l'adresse réelle est refusée au démarrage hors production) | Le webhook doit être créé dans **leur tableau de bord** avec l'adresse du tunnel ; copier le secret immédiatement (affiché une seule fois) |
 | Meta | application Meta en mode **Développement** | 🧪 Vérifier si Meta accepte `http://app.localhost:5173/api/v1/meta/callback` comme adresse de retour ; sinon utiliser l'adresse du tunnel |
 | fal, Higgsfield | vraies clés : **chaque génération coûte de l'argent** | Le budget de 15 $/mois par fournisseur s'applique aussi en développement |
 | Resend | clé de test, domaine de test Resend | — |

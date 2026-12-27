@@ -3,7 +3,14 @@
 // chaque variable à la main, c'est inutilement lourd et expose plus de secrets que nécessaire. Chaque tâche ne valide donc que ce
 // qu'elle lit, avec les MÊMES règles de forme que l'application (`ENV_FIELDS`). L'erreur nomme la variable fautive, jamais sa valeur.
 import { z } from 'zod';
-import { cleanEnvSource, ENV_FIELDS, envProblemsOf, EnvError, type EnvSource } from './env';
+import {
+  cleanEnvSource,
+  ENV_FIELDS,
+  envProblemsOf,
+  EnvError,
+  saspayEnvProblems,
+  type EnvSource,
+} from './env';
 
 function parseSubset<S extends z.ZodType>(
   schema: S,
@@ -146,4 +153,32 @@ export const MEDIA_JOB_ENV_NAMES = Object.keys(
 
 export function parseMediaJobEnv(source: EnvSource = process.env): MediaJobEnv {
   return parseSubset(mediaJobSchema, source, fakeProvidersProblems);
+}
+
+// ---- Tâche des paiements en attente (S25, EC-PAY-02) : Supabase et SasPay, aucun secret de Meta, de chiffrement ni de webhook ------
+// Mêmes règles croisées que l'application : l'adresse choisit l'environnement, une clé de test n'atteint jamais l'adresse réelle.
+
+const paymentJobSchema = z.object({
+  NEXT_PUBLIC_APP_ENV: ENV_FIELDS.NEXT_PUBLIC_APP_ENV,
+  NEXT_PUBLIC_SUPABASE_URL: ENV_FIELDS.NEXT_PUBLIC_SUPABASE_URL,
+  SUPABASE_URL: ENV_FIELDS.SUPABASE_URL,
+  SUPABASE_SECRET_KEY: ENV_FIELDS.SUPABASE_SECRET_KEY,
+  SASPAY_API_URL: ENV_FIELDS.SASPAY_API_URL,
+  SASPAY_SECRET_KEY: ENV_FIELDS.SASPAY_SECRET_KEY,
+  PUBEKA_FAKE_PROVIDERS: ENV_FIELDS.PUBEKA_FAKE_PROVIDERS,
+});
+export type PaymentJobEnv = z.infer<typeof paymentJobSchema>;
+export const PAYMENT_JOB_ENV_NAMES = Object.keys(
+  paymentJobSchema.shape,
+) as readonly (keyof PaymentJobEnv)[];
+
+export function parsePaymentJobEnv(source: EnvSource = process.env): PaymentJobEnv {
+  return parseSubset(paymentJobSchema, source, (env) => [
+    ...fakeProvidersProblems(env),
+    ...saspayEnvProblems({
+      appEnv: env.NEXT_PUBLIC_APP_ENV,
+      apiUrl: env.SASPAY_API_URL,
+      secretKey: env.SASPAY_SECRET_KEY,
+    }),
+  ]);
 }

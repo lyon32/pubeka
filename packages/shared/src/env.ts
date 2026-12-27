@@ -1,7 +1,7 @@
 // Seul point de lecture des variables d'environnement (ENV_SETUP §1.12, CONVENTIONS §6.10).
 // Quatre règles : 1. variable obligatoire absente ou mal formée → refus, avec son nom et
-// jamais sa valeur ; 2. PUBEKA_FAKE_PROVIDERS refusée en production ; 3. `sk_test_` refusée
-// en production et `sk_live_` hors production ; 4. tout NEXT_PUBLIC_ hors liste est refusé.
+// jamais sa valeur ; 2. PUBEKA_FAKE_PROVIDERS refusée en production ; 3. SasPay : adresse officielle
+// de l'environnement et clé assortie (`saspayEnvProblems`) ; 4. tout NEXT_PUBLIC_ hors liste est refusé.
 import { z } from 'zod';
 
 export const APP_ENVS = ['development', 'preview', 'production'] as const;
@@ -21,6 +21,66 @@ export const PUBLIC_ENV_NAMES = [
 ] as const;
 
 const FAKE_PROVIDERS = ['meta', 'saspay', 'media', 'ai', 'email'] as const;
+
+/**
+ * SasPay : c'est l'ADRESSE qui choisit l'environnement, pas la clé (docs.saspay.me/api-reference/introduction). Une clé `sk_test_`
+ * envoyée à l'adresse réelle débite du vrai argent : seules ces deux adresses existent, comparées exactement après `new URL`.
+ */
+export const SASPAY_SANDBOX_URL = 'https://sandbox-api.saspay.me/api/v1';
+export const SASPAY_LIVE_URL = 'https://api.saspay.me/api/v1';
+
+export interface SaspayEnvInput {
+  readonly appEnv: string;
+  readonly apiUrl: string | undefined;
+  readonly secretKey: string | undefined;
+}
+
+/**
+ * Règles croisées de SasPay (TR-SEC-05), sans jamais citer une valeur reçue. Hors production : seule l'adresse de test et `sk_test_`.
+ * Production : seule l'adresse réelle et `sk_live_`. Une clé sans adresse, ou l'inverse, est refusée.
+ */
+export function saspayEnvProblems(
+  input: SaspayEnvInput,
+): readonly { name: string; reason: string }[] {
+  const { apiUrl, secretKey } = input;
+  if (apiUrl === undefined && secretKey === undefined) return [];
+  const problems: { name: string; reason: string }[] = [];
+  const isProduction = input.appEnv === 'production';
+  if (secretKey === undefined) {
+    problems.push({ name: 'SASPAY_SECRET_KEY', reason: 'obligatoire avec SASPAY_API_URL' });
+  } else if (isProduction && secretKey.startsWith('sk_test_')) {
+    problems.push({ name: 'SASPAY_SECRET_KEY', reason: 'clé de test interdite en production' });
+  } else if (!isProduction && secretKey.startsWith('sk_live_')) {
+    problems.push({
+      name: 'SASPAY_SECRET_KEY',
+      reason: 'clé de production interdite hors production',
+    });
+  }
+  if (apiUrl === undefined) {
+    problems.push({ name: 'SASPAY_API_URL', reason: 'obligatoire avec SASPAY_SECRET_KEY' });
+  } else if (!isExactUrl(apiUrl, isProduction ? SASPAY_LIVE_URL : SASPAY_SANDBOX_URL)) {
+    problems.push({
+      name: 'SASPAY_API_URL',
+      reason: `adresse non autorisée ici : seule ${isProduction ? SASPAY_LIVE_URL : SASPAY_SANDBOX_URL} est acceptée`,
+    });
+  }
+  return problems;
+}
+
+/** Vrai si `value`, une fois lue par `new URL`, est exactement `expected` (https, sans identifiants, port, paramètre ni fragment). */
+export function isExactUrl(value: string, expected: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.username === '' &&
+      parsed.password === '' &&
+      parsed.href === expected
+    );
+  } catch {
+    return false;
+  }
+}
 
 const url = z.url({ protocol: /^https?$/ });
 const text = z.string().min(1);
@@ -156,12 +216,12 @@ const EnvSchema = z.object(ENV_FIELDS).superRefine((env, ctx) => {
   if (isProduction && env.PUBEKA_JOB_DISPATCH === 'inline') {
     fail('PUBEKA_JOB_DISPATCH', 'inline interdit en production');
   }
-  const saspayKey = env.SASPAY_SECRET_KEY;
-  if (isProduction && saspayKey?.startsWith('sk_test_') === true) {
-    fail('SASPAY_SECRET_KEY', 'clé de test interdite en production');
-  }
-  if (!isProduction && saspayKey?.startsWith('sk_live_') === true) {
-    fail('SASPAY_SECRET_KEY', 'clé de production interdite hors production');
+  for (const p of saspayEnvProblems({
+    appEnv: env.NEXT_PUBLIC_APP_ENV,
+    apiUrl: env.SASPAY_API_URL,
+    secretKey: env.SASPAY_SECRET_KEY,
+  })) {
+    fail(p.name, p.reason);
   }
 });
 

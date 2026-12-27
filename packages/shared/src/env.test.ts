@@ -3,6 +3,8 @@ import { EnvError, parseEnv, type EnvSource } from './env';
 
 // Valeurs factices, de la seule forme attendue (aucun vrai secret).
 const KEY_32 = Buffer.alloc(32, 7).toString('base64');
+const SASPAY_SANDBOX = 'https://sandbox-api.saspay.me/api/v1';
+const SASPAY_LIVE = 'https://api.saspay.me/api/v1';
 
 function validEnv(overrides: EnvSource = {}): EnvSource {
   return {
@@ -113,6 +115,7 @@ describe('parseEnv (ENV_SETUP §1.12)', () => {
         NEXT_PUBLIC_APP_ENV: 'production',
         PUBEKA_JOB_DISPATCH: 'trigger',
         TRIGGER_SECRET_KEY: 'tr_prod_factice',
+        SASPAY_API_URL: SASPAY_LIVE,
         SASPAY_SECRET_KEY: 'sk_test_factice',
       }),
     );
@@ -120,23 +123,97 @@ describe('parseEnv (ENV_SETUP §1.12)', () => {
   });
 
   it('règle 3 : refuse une clé sk_live_ hors production', () => {
-    const problems = problemsOf(validEnv({ SASPAY_SECRET_KEY: 'sk_live_factice' }));
+    const problems = problemsOf(
+      validEnv({ SASPAY_API_URL: SASPAY_SANDBOX, SASPAY_SECRET_KEY: 'sk_live_factice' }),
+    );
     expect(problems.map((p) => p.name)).toEqual(['SASPAY_SECRET_KEY']);
   });
 
-  it('règle 3 : accepte sk_live_ en production et sk_test_ en préversion', () => {
+  it('règle 3 : accepte sk_live_ en production et sk_test_ en préversion, avec la bonne adresse', () => {
     const prod = validEnv({
       NEXT_PUBLIC_APP_ENV: 'production',
       PUBEKA_JOB_DISPATCH: 'trigger',
       TRIGGER_SECRET_KEY: 'tr_prod_factice',
+      SASPAY_API_URL: SASPAY_LIVE,
       SASPAY_SECRET_KEY: 'sk_live_factice',
     });
     expect(parseEnv(prod).SASPAY_SECRET_KEY).toBe('sk_live_factice');
     const preview = validEnv({
       NEXT_PUBLIC_APP_ENV: 'preview',
+      SASPAY_API_URL: SASPAY_SANDBOX,
       SASPAY_SECRET_KEY: 'sk_test_factice',
     });
     expect(parseEnv(preview).SASPAY_SECRET_KEY).toBe('sk_test_factice');
+  });
+
+  describe('TR-SEC-05 : garde d’adresse SasPay (l’adresse choisit l’environnement, pas la clé)', () => {
+    const dev = (url: string | undefined, key: string | undefined): EnvSource =>
+      validEnv({ SASPAY_API_URL: url, SASPAY_SECRET_KEY: key });
+    const prod = (url: string | undefined, key: string | undefined): EnvSource =>
+      validEnv({
+        NEXT_PUBLIC_APP_ENV: 'production',
+        PUBEKA_JOB_DISPATCH: 'trigger',
+        TRIGGER_SECRET_KEY: 'tr_prod_factice',
+        SASPAY_API_URL: url,
+        SASPAY_SECRET_KEY: key,
+      });
+
+    it('refuse l’adresse réelle hors production, même avec une clé de test', () => {
+      expect(problemsOf(dev(SASPAY_LIVE, 'sk_test_factice')).map((p) => p.name)).toEqual([
+        'SASPAY_API_URL',
+      ]);
+    });
+
+    it('refuse l’adresse de test en production, même avec une clé réelle', () => {
+      expect(problemsOf(prod(SASPAY_SANDBOX, 'sk_live_factice')).map((p) => p.name)).toEqual([
+        'SASPAY_API_URL',
+      ]);
+    });
+
+    it.each([
+      ['http', 'http://sandbox-api.saspay.me/api/v1'],
+      ['adresse imitée', 'https://sandbox-api.saspay.me.evil.example/api/v1'],
+      ['adresse imitée (préfixe)', 'https://evil-sandbox-api.saspay.me/api/v1'],
+      ['identifiants dans l’adresse', 'https://api.saspay.me@sandbox-api.saspay.me/api/v1'],
+      ['mot de passe dans l’adresse', 'https://u:p@sandbox-api.saspay.me/api/v1'],
+      ['autre port', 'https://sandbox-api.saspay.me:8443/api/v1'],
+      ['autre chemin', 'https://sandbox-api.saspay.me/api/v2'],
+      ['paramètre', 'https://sandbox-api.saspay.me/api/v1?x=1'],
+      ['fragment', 'https://sandbox-api.saspay.me/api/v1#x'],
+      ['barre finale', 'https://sandbox-api.saspay.me/api/v1/'],
+    ])('refuse une adresse de test non exacte : %s', (_nom, adresse) => {
+      expect(problemsOf(dev(adresse, 'sk_test_factice')).map((p) => p.name)).toEqual([
+        'SASPAY_API_URL',
+      ]);
+    });
+
+    it('accepte la casse du nom de domaine et le port par défaut (comparaison après new URL)', () => {
+      expect(
+        problemsOf(dev('HTTPS://SANDBOX-API.SASPAY.ME:443/api/v1', 'sk_test_factice')),
+      ).toEqual([]);
+    });
+
+    it('refuse une clé sans adresse et une adresse sans clé', () => {
+      expect(problemsOf(dev(undefined, 'sk_test_factice')).map((p) => p.name)).toEqual([
+        'SASPAY_API_URL',
+      ]);
+      expect(problemsOf(dev(SASPAY_SANDBOX, undefined)).map((p) => p.name)).toEqual([
+        'SASPAY_SECRET_KEY',
+      ]);
+    });
+
+    it('accepte un environnement sans aucune variable SasPay, avec ou sans faux fournisseur', () => {
+      expect(problemsOf(dev(undefined, undefined))).toEqual([]);
+      expect(problemsOf(validEnv({ PUBEKA_FAKE_PROVIDERS: 'saspay' }))).toEqual([]);
+      expect(problemsOf(validEnv({ PUBEKA_FAKE_PROVIDERS: 'all' }))).toEqual([]);
+    });
+
+    it('n’écrit jamais la valeur reçue dans le message', () => {
+      const secret = 'https://u:motdepasse-secret@sandbox-api.saspay.me/api/v1';
+      const message = JSON.stringify(problemsOf(dev(secret, 'sk_test_cle-secrete-xyz')));
+      expect(message).not.toContain('motdepasse-secret');
+      expect(message).not.toContain('cle-secrete-xyz');
+    });
   });
 
   it('règle 4 (TR-SEC-03) : refuse une variable NEXT_PUBLIC_ hors de la liste publique', () => {
