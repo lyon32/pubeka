@@ -45,10 +45,41 @@ export interface PublishFailure {
   uncertain?: boolean;
   /** Monnaie du compte publicitaire refusée par Meta (kind `currency_unsupported`). */
   currency?: string;
+  /** Quota refusé (kind `quota`) : essai pas démarré, ou campagnes de la période épuisées, avec la formule à proposer (`upgrade_to`). */
+  quota?: QuotaFailure;
   /** Visuel IA refusé (kind `visual_unusable`) : rendu absent, ou texte qui déborde de sa zone. */
   defect?: 'render_missing' | 'text_overflow';
   /** Le visuel IA en cause, pour renvoyer vers son texte à corriger. */
   visualId?: string;
+}
+
+export type QuotaPlan = 'starter' | 'pro' | 'business';
+
+export interface QuotaFailure {
+  /** `trial_not_started` : ni essai ni formule ; `reached` : les campagnes de la période sont toutes publiées. */
+  reason: 'trial_not_started' | 'reached';
+  /** Campagnes de la période et leur limite, lues dans `meta` (jamais déduites). */
+  used: number | null;
+  limit: number | null;
+  /** Formule à proposer d'après le serveur ; `null` : aucune. */
+  upgradeTo: QuotaPlan | null;
+}
+
+function count(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+function quotaPlan(value: unknown): QuotaPlan | null {
+  return value === 'starter' || value === 'pro' || value === 'business' ? value : null;
+}
+
+function quotaOf(meta: Record<string, unknown>): QuotaFailure {
+  return {
+    reason: meta.reason === 'trial_not_started' ? 'trial_not_started' : 'reached',
+    used: count(meta.campaigns_used),
+    limit: count(meta.campaigns_limit),
+    upgradeTo: quotaPlan(meta.upgrade_to),
+  };
 }
 
 function text(value: unknown): string | undefined {
@@ -112,7 +143,7 @@ function failureOf(
     case 'meta_not_connected':
       return { kind: 'not_connected' };
     case 'campaign_quota_reached':
-      return { kind: 'quota' };
+      return { kind: 'quota', quota: quotaOf(meta) };
     case 'page_limit_reached': {
       const from = meta.available_from;
       return { kind: 'page_limit', availableFrom: typeof from === 'string' ? from : null };

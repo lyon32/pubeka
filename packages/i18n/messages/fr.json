@@ -133,6 +133,138 @@
       "more": "Il en reste : clique encore sur « Reprendre mes pubs »."
     }
   },
+  "billing": {
+    "title": "Abonnement",
+    "body": "Ta formule, tes crédits et tes limites.",
+    "loading": "Chargement de ton abonnement…",
+    "load_error_title": "Ton abonnement ne s’affiche pas",
+    "load_error_body": "Vérifie ton téléphone, puis appuie sur Réessayer.",
+    "owner_only_title": "Seul le propriétaire gère l’abonnement",
+    "owner_only_body": "Demande au propriétaire de l’espace de choisir une formule ou d’acheter des crédits.",
+    "soon": "Bientôt disponible",
+    "pay": "Payer",
+    "change": "Changer de formule",
+    "buy_credits": "Acheter des crédits",
+    "plan": {
+      "trial": "Essai gratuit",
+      "starter": "Starter",
+      "pro": "Pro",
+      "business": "Business",
+      "none": "Aucune formule"
+    },
+    "current": {
+      "label": "Ta formule",
+      "period": "Période : du {start} au {end}",
+      "grace_until": "Fin de la grâce : {date}"
+    },
+    "state": {
+      "none": {
+        "title": "Aucune formule pour le moment",
+        "body": "Commence ton essai gratuit pour créer et publier ta première campagne."
+      },
+      "trial": {
+        "title": "Essai gratuit en cours",
+        "body": "Il se termine le {date}."
+      },
+      "trial_ended": {
+        "title": "Ton essai est terminé",
+        "body": "Choisis une formule pour publier à nouveau."
+      },
+      "active": {
+        "title": "Formule active",
+        "body": "Elle court jusqu’au {date}."
+      },
+      "grace": {
+        "title": "Ton abonnement est arrivé à échéance",
+        "body": "Renouvelle avant le {date} pour garder ton accès. Tu peux encore tout consulter et acheter des crédits."
+      },
+      "read_only": {
+        "title": "Ton espace est en lecture seule",
+        "body": "Tu peux tout consulter, mais plus rien modifier."
+      },
+      "suspended": {
+        "title": "Ton espace est suspendu",
+        "body": "Pubeka a suspendu cet espace. Écris au support pour savoir pourquoi."
+      },
+      "canceled": {
+        "title": "Ton abonnement est terminé",
+        "body": "Choisis une formule pour retrouver tes campagnes."
+      }
+    },
+    "trial": {
+      "summary": "{campaigns, plural, one {# campagne} other {# campagnes}}, {visuals, plural, one {# visuel} other {# visuels}}, {days, plural, one {# jour} other {# jours}}. Aucune carte demandée.",
+      "start": "Commencer mon essai",
+      "starting": "Démarrage…",
+      "error": "Ton essai n’a pas démarré. Vérifie ton téléphone, puis réessaie.",
+      "used_title": "Ton essai a déjà été utilisé",
+      "used_body": "Choisis une formule pour continuer à créer tes pubs.",
+      "choose": "Choisir une formule"
+    },
+    "credits": {
+      "title": "Crédits",
+      "total": "Crédits disponibles",
+      "monthly": "Du mois",
+      "monthly_note": "Expirent le {date}",
+      "bonus": "Offerts",
+      "bonus_note": "Offerts par Pubeka",
+      "purchased": "Achetés",
+      "purchased_note": "N’expirent jamais",
+      "price": "Prix d’un crédit : {price}"
+    },
+    "limits": {
+      "title": "Tes limites",
+      "campaigns": "Campagnes",
+      "pages": "Pages",
+      "members": "Membres",
+      "used": "{used} sur {limit}",
+      "full": "Limite atteinte"
+    },
+    "plans": {
+      "title": "Les formules",
+      "per_month": "par mois",
+      "current": "Ta formule",
+      "credits": "{count, plural, one {# crédit} other {# crédits}} par mois",
+      "campaigns": "{count, plural, one {# campagne} other {# campagnes}} par mois",
+      "pages": "{count, plural, one {# Page} other {# Pages}}",
+      "members": "{count, plural, one {# membre} other {# membres}}",
+      "feature": {
+        "optimizer": "Conseils de l’Optimiseur",
+        "comparative_stats": "Statistiques comparées",
+        "pdf_export": "Export PDF",
+        "competitor_analysis": "Analyse de la concurrence"
+      },
+      "upgrade": "Tu paies la différence : {amount}, tu reçois {credits, plural, one {# crédit} other {# crédits}} de plus, même date de fin ({date}).",
+      "approx": "≈ {amount}",
+      "billed": "Facturé : {amount}"
+    },
+    "ledger": {
+      "title": "Mouvements de crédits",
+      "empty_title": "Aucun mouvement pour le moment",
+      "empty_body": "Tes crédits apparaîtront ici dès que tu auras commencé ton essai ou acheté des crédits.",
+      "more": "Voir plus",
+      "loading_more": "Chargement…",
+      "error": "Les mouvements ne s’affichent pas. Vérifie ton téléphone, puis appuie sur Réessayer.",
+      "kind": {
+        "grant_monthly": "Crédits du mois reçus",
+        "purchase": "Crédits achetés",
+        "reserve": "Crédits mis de côté pour un visuel",
+        "consume": "Crédits utilisés",
+        "release": "Crédits rendus",
+        "expire": "Crédits expirés",
+        "admin_grant": "Crédits ajoutés par Pubeka",
+        "admin_revoke": "Crédits retirés par Pubeka",
+        "referral": "Crédits de parrainage",
+        "trial": "Crédits de l’essai"
+      },
+      "bucket": {
+        "monthly": "Du mois",
+        "bonus": "Offerts",
+        "purchased": "Achetés"
+      },
+      "gain": "{count, plural, one {Plus # crédit} other {Plus # crédits}}",
+      "loss": "{count, plural, one {Moins # crédit} other {Moins # crédits}}"
+    }
+  },
   "dashboard": {
     "greeting": {
       "bonjour": "Bonjour",
@@ -168,8 +300,15 @@
     },
     "trial": {
       "title": "Ton essai gratuit commence",
-      "body": "1 campagne, 3 visuels, 7 jours. Aucune carte demandée.",
-      "cta": "Commencer"
+      "cta": "Commencer",
+      "loading": "Chargement de ton essai…",
+      "error": "Ton essai ne s’affiche pas. Vérifie ton téléphone, puis appuie sur Réessayer.",
+      "member_title": "Ton espace est prêt",
+      "member_body": "Le propriétaire gère l’abonnement. Continue la configuration.",
+      "running_title": "Ton essai est en cours",
+      "running_body": "Continue la configuration.",
+      "plan_title": "Ton espace a déjà une formule",
+      "plan_body": "Continue la configuration."
     },
     "meta": {
       "title": "Connecte ton compte Meta",
@@ -1053,9 +1192,13 @@
             "action": "Connecter"
           },
           "quota": {
-            "title": "Tu as publié toutes les campagnes de ta formule.",
-            "body": "Ta campagne reste en brouillon. Passe à une formule supérieure pour la publier.",
-            "action": "Voir les formules"
+            "title": "Tu as publié {count, plural, one {ta campagne} other {tes # campagnes}} de ce mois",
+            "body": "Ta campagne reste en brouillon. Passe à {plan} pour la publier.",
+            "body_none": "Ta campagne reste en brouillon.",
+            "action": "Passer à {plan}",
+            "trial_title": "Démarre ton essai gratuit ou choisis une formule",
+            "trial_body": "Ta campagne reste en brouillon, rien n’est perdu.",
+            "trial_action": "Voir l’abonnement"
           },
           "page_limit": {
             "title": "Cette Page n’est pas dans ta formule.",

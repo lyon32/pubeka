@@ -47,3 +47,38 @@ describe('Publication : visuel inutilisable', () => {
     });
   });
 });
+
+describe('Publication : quota de campagnes (S24)', () => {
+  it('campaign_quota_reached : formule à proposer et chiffres lus dans meta', () => {
+    expect(
+      failureFrom(
+        problem('campaign_quota_reached', 402, {
+          upgrade_to: 'pro',
+          campaigns_used: 2,
+          campaigns_limit: 2,
+        }),
+      ),
+    ).toEqual({
+      kind: 'quota',
+      quota: { reason: 'reached', used: 2, limit: 2, upgradeTo: 'pro' },
+    });
+  });
+
+  it('trial_not_started : ni essai ni formule ; upgrade_to null ou inconnu : aucune formule', () => {
+    expect(
+      failureFrom(
+        problem('campaign_quota_reached', 402, {
+          reason: 'trial_not_started',
+          upgrade_to: 'starter',
+        }),
+      ).quota,
+    ).toMatchObject({ reason: 'trial_not_started', upgradeTo: 'starter' });
+    expect(
+      failureFrom(problem('campaign_quota_reached', 402, { upgrade_to: null })).quota?.upgradeTo,
+    ).toBeNull();
+    expect(
+      failureFrom(problem('campaign_quota_reached', 402, { upgrade_to: 'platinum' })).quota
+        ?.upgradeTo,
+    ).toBeNull();
+  });
+});

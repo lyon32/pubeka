@@ -762,11 +762,48 @@ describe('Étape Publier — chaque erreur (APPFLOW §8.6)', () => {
     ).toBeVisible();
   });
 
-  it('quota atteint : brouillon gardé et lien vers les formules', async () => {
-    await failWith(problem('campaign_quota_reached', 402, { upgrade_to: 'business' }));
+  it('quota atteint : « Tu as publié tes 2 campagnes de ce mois » et « Passer à Pro » d’après upgrade_to (S24)', async () => {
+    await failWith(
+      problem('campaign_quota_reached', 402, {
+        upgrade_to: 'pro',
+        campaigns_used: 2,
+        campaigns_limit: 2,
+      }),
+    );
     const alert = await screen.findByRole('alert');
-    dom(within(alert).getByText('Tu as publié toutes les campagnes de ta formule.')).toBeVisible();
-    dom(within(alert).getByRole('link', { name: 'Voir les formules' })).toHaveAttribute(
+    dom(within(alert).getByText('Tu as publié tes 2 campagnes de ce mois')).toBeVisible();
+    dom(within(alert).getByText(/Ta campagne reste en brouillon\./)).toBeVisible();
+    dom(within(alert).getByRole('link', { name: 'Passer à Pro' })).toHaveAttribute(
+      'href',
+      '/abonnement',
+    );
+  });
+
+  it('quota atteint sans formule au-dessus (upgrade_to null) : aucune formule proposée, brouillon gardé (S24)', async () => {
+    await failWith(
+      problem('campaign_quota_reached', 402, {
+        upgrade_to: null,
+        campaigns_used: 15,
+        campaigns_limit: 15,
+      }),
+    );
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Tu as publié tes 15 campagnes de ce mois')).toBeVisible();
+    expect(within(alert).queryByRole('link')).toBeNull();
+  });
+
+  it('essai pas démarré : « Démarre ton essai gratuit ou choisis une formule » et lien vers /abonnement (S24)', async () => {
+    await failWith(
+      problem('campaign_quota_reached', 402, {
+        reason: 'trial_not_started',
+        upgrade_to: 'starter',
+        campaigns_used: 0,
+        campaigns_limit: 0,
+      }),
+    );
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Démarre ton essai gratuit ou choisis une formule')).toBeVisible();
+    dom(within(alert).getByRole('link', { name: 'Voir l’abonnement' })).toHaveAttribute(
       'href',
       '/abonnement',
     );
