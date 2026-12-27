@@ -1,5 +1,6 @@
 // Le client SasPay, vrai ou faux, à partir de l'environnement (ENV_SETUP §1.1, §1.5). Aucun secret n'est lu ici autrement que par le
 // paramètre `env` (déjà validé par `getEnv`, dont la garde d'adresse : l'adresse choisit l'environnement, TR-SEC-05).
+import { randomBytes } from 'node:crypto';
 import { createSaspayClient, FakeSaspay, type SaspayPort } from '@pubeka/billing';
 import { AppError } from '@pubeka/contracts';
 import type { Env } from '@pubeka/shared';
@@ -17,7 +18,8 @@ let sharedFake: FakeSaspay | undefined;
 
 /** Le faux SasPay du processus (le même pour toutes les requêtes) : les tests et le parcours P4 le pilotent depuis ici. */
 export function sharedFakeSaspay(): FakeSaspay {
-  sharedFake ??= new FakeSaspay();
+  // Préfixe aléatoire par processus : une base qui garde les paiements d'une exécution à l'autre ne reçoit jamais deux fois le même identifiant.
+  sharedFake ??= new FakeSaspay({ idPrefix: `${randomBytes(3).toString('hex')}_` });
   return sharedFake;
 }
 

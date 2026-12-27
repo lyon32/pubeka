@@ -1,10 +1,10 @@
 import { FakeSaspay, SaspayError, type SaspayPort } from '@pubeka/billing';
 import { describe, expect, it } from 'vitest';
 import type { ServiceCtx } from '../context';
-import { FakeClient } from '../fake-client.test-helper';
+import { FakeClient, type FakeResponse } from '../fake-client.test-helper';
 import { NOW, ok } from '../meta/meta.test-helper';
 import { confirmation, PAY, payRow, testDeps, WORKSPACE } from './payment.test-helper';
-import { sweepPayments } from './payment-sweep';
+import { PENDING_LIMIT, sweepPayments } from './payment-sweep';
 
 const ctxOf = (svc: FakeClient): ServiceCtx => ({
   requestId: 'req_TEST',
@@ -24,6 +24,16 @@ const input = {
 const ago = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
 const HOUR = 3_600_000;
 
+/** Copie les méthodes d'une instance dans un objet simple. */
+function bindAll(fake: FakeSaspay): SaspayPort {
+  return {
+    createCheckout: (i) => fake.createCheckout(i),
+    getCheckoutStatus: (id) => fake.getCheckoutStatus(id),
+    verifyTransaction: (id) => fake.verifyTransaction(id),
+    cancelCheckout: (id) => fake.cancelCheckout(id),
+  };
+}
+
 /** Ordre des lectures d'une passe : webhooks, en attente, fermés (proches puis lointains), reçus, alertes. */
 const NONE = ok([]);
 function pass(steps: {
@@ -34,10 +44,10 @@ function pass(steps: {
   receipts?: unknown[];
   alerts?: unknown[];
 }) {
-  const stage = (rows: unknown[] | undefined, after: unknown[] = []) => [ok(rows ?? []), ...after];
+  const stage = (rows: unknown[] | undefined, after: FakeResponse[] = []) => [ok(rows ?? []), ...after];
   return {
     ...steps,
-    replies: (between: Record<string, ReturnType<typeof ok>[]> = {}) => [
+    replies: (between: Record<string, FakeResponse[]> = {}): FakeResponse[] => [
       ...stage(steps.webhooks, between.webhooks),
       ...stage(steps.pending, between.pending),
       ...stage(steps.closedNear, between.closedNear),
@@ -170,11 +180,56 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
       cancelCheckout: () => Promise.reject(new SaspayError('uncertain', 'coupure')),
     };
     const svc = new FakeClient().reply(
-      ...pass({ pending: [pendingRow({ created_at: ago(25 * HOUR) })] }).replies(),
+      // La cause de l'échec est notée comme relue (réponse du marquage) : elle ne repasse pas en tête avant une minute.
+      ...pass({ pending: [pendingRow({ created_at: ago(25 * HOUR) })] }).replies({
+        pending: [ok(true)],
+      }),
     );
     const report = await sweepPayments(ctxOf(svc), testDeps(broken));
     expect(report.failed).toEqual({ 'payment_provider_error:uncertain': 1 });
     expect(names(svc)).not.toContain('rpc:expire_payment');
+  });
+
+  it('une session que SasPay ne connaît plus ne revient pas à chaque passe : à 24 h la ligne est fermée (annulation « introuvable »)', async () => {
+    const gone: SaspayPort = {
+      ...bindAll(new FakeSaspay({ now: () => NOW })),
+      cancelCheckout: () => Promise.reject(new SaspayError('not_found', 'inconnue', 404)),
+    };
+    const svc = new FakeClient().reply(
+      ...pass({ pending: [pendingRow({ created_at: ago(25 * HOUR) })] }).replies({
+        pending: [ok(true)],
+      }),
+    );
+    const report = await sweepPayments(ctxOf(svc), testDeps(gone));
+    expect(report).toMatchObject({ cancelled: 1, failed: {} });
+    expect(names(svc)).toContain('rpc:expire_payment');
+  });
+
+  it('un lot plein : la page suivante est lue après le dernier identifiant vu (un paiement qui échoue toujours ne bloque pas les autres)', async () => {
+    const fake = new FakeSaspay({ now: () => NOW });
+    const { checkoutId } = await fake.createCheckout(input);
+    fake.pay(checkoutId, 'success');
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const recent = Array.from({ length: PENDING_LIMIT }, (_, n) =>
+      pendingRow({ id: id(n + 1), provider_checkout_id: null, created_at: ago(3 * 60_000) }),
+    );
+    const svc = new FakeClient().reply(
+      ok([]),
+      ok(recent),
+      ok([pendingRow({ id: id(99), provider_checkout_id: checkoutId })]),
+      payRow('pending', checkoutId),
+      ok(true),
+      confirmation(),
+      ok(true),
+      ...pass({}).replies().slice(2),
+    );
+    const report = await sweepPayments(ctxOf(svc), testDeps(fake));
+    expect(report).toMatchObject({ reviewed: 1, settled: 1 });
+    const reviews = svc.calls.filter((c) => c.target === 'rpc:payments_to_review');
+    expect(reviews).toHaveLength(2);
+    expect(reviews[1]?.ops.find(([op]) => op === 'args')?.[1]).toMatchObject({
+      p_after: id(PENDING_LIMIT),
+    });
   });
 
   it('argent reçu APRÈS la fermeture : un paiement expiré chez nous est relu (72 h) et confirmé', async () => {
@@ -319,7 +374,14 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
           pendingRow({ provider_checkout_id: a.checkoutId }),
           pendingRow({ id: '66666666-6666-4666-8666-666666666666', provider_checkout_id: b.checkoutId }),
         ],
-      }).replies({ pending: [payRow('pending', a.checkoutId), payRow('pending', b.checkoutId), ok(true)] }),
+      }).replies({
+        pending: [
+          payRow('pending', a.checkoutId),
+          ok(true),
+          payRow('pending', b.checkoutId),
+          ok(true),
+        ],
+      }),
     );
     const report = await sweepPayments(ctxOf(svc), testDeps(limited));
     expect(report.failed).toEqual({ 'payment_provider_error:unavailable': 1 });
@@ -335,7 +397,7 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
           pendingRow({ provider_checkout_id: a.checkoutId }),
           pendingRow({ id: '66666666-6666-4666-8666-666666666666', provider_checkout_id: b.checkoutId }),
         ],
-      }).replies({ pending: [payRow('pending', a.checkoutId)] }),
+      }).replies({ pending: [payRow('pending', a.checkoutId), ok(true)] }),
     );
     const limitedReport = await sweepPayments(ctxOf(svc2), testDeps(tooMany));
     expect(limitedReport.failed).toEqual({ 'payment_provider_error:rate_limited': 1 });

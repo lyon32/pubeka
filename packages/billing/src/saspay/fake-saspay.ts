@@ -44,6 +44,11 @@ export interface FakeSaspayOptions {
   /** Frais en millièmes du montant, à la charge du client en `ADD_ON` (25 = 2,5 %). */
   readonly feeRatePerThousand?: number;
   readonly checkoutBaseUrl?: string;
+  /**
+   * Préfixe des identifiants de session et de transaction. Le vrai SasPay ne répète jamais un identifiant ; une base de test qui garde les
+   * paiements d'une exécution à l'autre l'exige (index unique sur l'identifiant de session). Vide par défaut : ids déterministes.
+   */
+  readonly idPrefix?: string;
 }
 
 export interface FakeWebhook {
@@ -67,6 +72,7 @@ export class FakeSaspay implements SaspayPort {
   private readonly now: () => Date;
   private readonly feeRate: number;
   private readonly baseUrl: string;
+  private readonly idPrefix: string;
   private counter = 0;
   private nextCreate: 'created' | 'lost' | { rejected: string } | undefined;
   private brokenReads = 0;
@@ -75,6 +81,7 @@ export class FakeSaspay implements SaspayPort {
     this.now = options.now ?? (() => new Date());
     this.feeRate = options.feeRatePerThousand ?? 25;
     this.baseUrl = options.checkoutBaseUrl ?? 'https://pay.saspay.test';
+    this.idPrefix = options.idPrefix ?? '';
   }
 
   // ---- pilotage -----------------------------------------------------------------------------------------------------------------
@@ -114,7 +121,7 @@ export class FakeSaspay implements SaspayPort {
     const fee = this.ignoreAddOn ? 0 : Math.round((requested * this.feeRate) / 1000);
     this.counter += 1;
     const transaction: FakeTransaction = {
-      id: `fake_tx_${String(this.counter)}`,
+      id: `fake_tx_${this.idPrefix}${String(this.counter)}`,
       status: outcome === 'success' ? 'SUCCESS' : outcome === 'failed' ? 'FAILED' : 'PENDING',
       requestedAmount: requested,
       debitedAmount: options.debitedAmountXaf ?? requested + fee,
@@ -245,7 +252,7 @@ export class FakeSaspay implements SaspayPort {
 
   private open(input: CreateCheckoutInput): FakeSession {
     this.counter += 1;
-    const id = `fake_cs_${String(this.counter)}`;
+    const id = `fake_cs_${this.idPrefix}${String(this.counter)}`;
     const session: FakeSession = {
       id,
       url: `${this.baseUrl}/checkout/${id}`,

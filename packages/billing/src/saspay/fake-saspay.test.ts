@@ -223,4 +223,22 @@ describe('TESTING §6 : faux SasPay pilotable', () => {
     expect(fake.calls.map((c) => c.operation)).toEqual(['createCheckout', 'getCheckoutStatus']);
     expect(JSON.stringify(fake.calls)).not.toContain('awa@example.com');
   });
+
+  it('un préfixe d’identifiants garde les sessions et transactions de deux instances distinctes (base de test qui garde les paiements)', async () => {
+    const a = new FakeSaspay({ idPrefix: 'aa_' });
+    const b = new FakeSaspay({ idPrefix: 'bb_' });
+    const input = {
+      amountXaf: 5000,
+      description: 'x',
+      customerEmail: 'a@b.c',
+      customerName: 'A',
+      returnUrl: 'https://app.test/r',
+    };
+    const sa = await a.createCheckout(input);
+    const sb = await b.createCheckout(input);
+    expect(sa.checkoutId).toBe('fake_cs_aa_1');
+    expect(sb.checkoutId).not.toBe(sa.checkoutId);
+    a.pay(sa.checkoutId, 'success');
+    expect(a.session(sa.checkoutId)?.transactionId).toBe('fake_tx_aa_2');
+  });
 });

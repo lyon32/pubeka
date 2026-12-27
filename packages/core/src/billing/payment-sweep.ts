@@ -7,13 +7,16 @@
 //   4. les reçus et alertes « non partis » (jamais marqués) : on les renvoie, avec la même clé d'idempotence.
 // Un échec n'arrête pas les autres ; une limite de débit de SasPay (429) arrête les lectures de la passe. Le bilan ne contient que des
 // nombres et des codes : jamais un identifiant, un e-mail ni un numéro de téléphone.
+import { SaspayError } from '@pubeka/billing';
 import { AppError } from '@pubeka/contracts';
 import {
   expirePayment,
   finishSaspayWebhook,
+  markPaymentChecked,
   paymentsToReview,
   saspayWebhooksToRetry,
   unwrap,
+  type PaymentToReview,
 } from '@pubeka/db';
 import type { ServiceCtx } from '../context';
 import { onPaymentConfirmed, providerError } from './on-payment-confirmed';
@@ -36,7 +39,9 @@ export const CLOSED_NEAR_MS = 36 * HOUR;
 /** Un webhook qui ne correspond à aucun paiement après autant de passes est abandonné (journal : un nombre, pas un identifiant). */
 export const WEBHOOK_MAX_ATTEMPTS = 50;
 /** Lots : au plus ~(40 + 20 + 20) relectures de 1 à 2 appels = bien moins que les 300 requêtes par minute de SasPay. */
-export const PENDING_LIMIT = 40;
+export const PENDING_LIMIT = 30;
+/** Pages de paiements en attente lues par passe (par identifiant, après le dernier vu) : un paiement qui échoue toujours ne bloque pas les suivants. */
+export const PENDING_PAGES = 3;
 export const CLOSED_LIMIT = 20;
 export const WEBHOOK_LIMIT = 20;
 export const NOTICE_LIMIT = 20;
@@ -134,47 +139,65 @@ async function retryWebhooks(run: Run): Promise<void> {
 async function reviewPending(run: Run): Promise<void> {
   const { ctx, deps, report } = run;
   const now = ctx.now();
-  const rows = await paymentsToReview(ctx.svc, {
-    before: new Date(now.getTime() - MIN_AGE_MS).toISOString(),
-    limit: PENDING_LIMIT,
-  });
-  report.more ||= rows.length === PENDING_LIMIT;
-  for (const row of rows) {
-    if (!run.saspayOpen) return;
-    await attempt(run, async () => {
-      const age = now.getTime() - Date.parse(row.createdAt);
-      if (row.checkoutId === null) {
-        // Aucune session n'a jamais été attachée : personne n'a pu payer. On libère la place.
-        if (age >= NO_SESSION_DELAY_MS) {
-          await expirePayment(ctx.svc, row.paymentId, now.toISOString());
-          report.expiredWithoutSession += 1;
-        }
-        return;
-      }
-      const due =
-        age >= SESSION_LIFETIME_MS ||
-        (row.checkoutExpiresAt !== null && Date.parse(row.checkoutExpiresAt) <= now.getTime());
-      if (due) {
-        // ANNULER chez SasPay d'abord : un client ne doit pas pouvoir payer une session que nous avons fermée.
-        let cancelled: boolean;
-        try {
-          cancelled = (await deps.saspay.cancelCheckout(row.checkoutId)).cancelled;
-        } catch (error) {
-          throw providerError(error);
-        }
-        if (cancelled) {
-          await expirePayment(ctx.svc, row.paymentId, now.toISOString());
-          report.cancelled += 1;
-          return;
-        }
-        // Refusée : la session n'est plus en attente (payée, expirée, annulée). On relit au lieu d'expirer à l'aveugle.
-      }
-      const review = await onPaymentConfirmed(ctx, deps, row.paymentId);
-      report.reviewed += 1;
-      if (review.state === 'settled') report.settled += 1;
-      if (review.state === 'closed') report.closed += 1;
+  const before = new Date(now.getTime() - MIN_AGE_MS).toISOString();
+  let after: string | undefined;
+  for (let page = 0; page < PENDING_PAGES && run.saspayOpen; page += 1) {
+    const rows = await paymentsToReview(ctx.svc, {
+      before,
+      limit: PENDING_LIMIT,
+      ...(after === undefined ? {} : { after }),
     });
+    for (const row of rows) {
+      if (!run.saspayOpen) return;
+      const failedBefore = Object.values(report.failed).reduce((sum, n) => sum + n, 0);
+      await attempt(run, () => reviewOne(run, row, now));
+      if (Object.values(report.failed).reduce((sum, n) => sum + n, 0) > failedBefore) {
+        // Un paiement qui échoue (SasPay ne le connaît pas, panne…) est noté comme relu : il ne repasse pas en tête avant la prochaine minute.
+        await markPaymentChecked(ctx.svc, row.paymentId, now.toISOString()).catch(() => false);
+      }
+    }
+    const last = rows[rows.length - 1];
+    if (rows.length < PENDING_LIMIT || last === undefined) return;
+    after = last.paymentId;
+    report.more = page === PENDING_PAGES - 1;
   }
+}
+
+async function reviewOne(run: Run, row: PaymentToReview, now: Date): Promise<void> {
+  const { ctx, deps, report } = run;
+  const age = now.getTime() - Date.parse(row.createdAt);
+  if (row.checkoutId === null) {
+    // Aucune session n'a jamais été attachée : personne n'a pu payer. On libère la place.
+    if (age >= NO_SESSION_DELAY_MS) {
+      await expirePayment(ctx.svc, row.paymentId, now.toISOString());
+      report.expiredWithoutSession += 1;
+    }
+    return;
+  }
+  const due =
+    age >= SESSION_LIFETIME_MS ||
+    (row.checkoutExpiresAt !== null && Date.parse(row.checkoutExpiresAt) <= now.getTime());
+  if (due) {
+    // ANNULER chez SasPay d'abord : un client ne doit pas pouvoir payer une session que nous avons fermée.
+    let cancelled: boolean;
+    try {
+      cancelled = (await deps.saspay.cancelCheckout(row.checkoutId)).cancelled;
+    } catch (error) {
+      // Une session que SasPay ne connaît pas ne peut plus être payée : on ferme la ligne (sinon elle reviendrait à chaque passe).
+      if (error instanceof SaspayError && error.kind === 'not_found') cancelled = true;
+      else throw providerError(error);
+    }
+    if (cancelled) {
+      await expirePayment(ctx.svc, row.paymentId, now.toISOString());
+      report.cancelled += 1;
+      return;
+    }
+    // Refusée : la session n'est plus en attente (payée, expirée, annulée). On relit au lieu d'expirer à l'aveugle.
+  }
+  const review = await onPaymentConfirmed(ctx, deps, row.paymentId);
+  report.reviewed += 1;
+  if (review.state === 'settled') report.settled += 1;
+  if (review.state === 'closed') report.closed += 1;
 }
 
 async function rereadClosed(run: Run): Promise<void> {

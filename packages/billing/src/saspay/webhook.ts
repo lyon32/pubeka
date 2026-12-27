@@ -79,10 +79,11 @@ export function parseSaspayWebhook(rawBody: string): SaspayWebhookSignal | undef
   const parsed = WebhookSchema.safeParse(json);
   if (!parsed.success) return undefined;
   const { event, data } = parsed.data;
+  const amountXaf = wholeAmount(data?.amount);
   return {
     event,
     ...(data?.id === undefined ? {} : { transactionId: data.id }),
     ...(data?.reference === undefined ? {} : { reference: data.reference }),
-    ...(wholeAmount(data?.amount) === undefined ? {} : { amountXaf: wholeAmount(data?.amount) }),
+    ...(amountXaf === undefined ? {} : { amountXaf }),
   };
 }
