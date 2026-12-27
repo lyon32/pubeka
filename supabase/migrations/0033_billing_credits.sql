@@ -161,6 +161,8 @@ $$;
 -- Règle l'espace à l'instant p_at : (a) expire le solde mensuel échu, puis (b) attribue le mois en cours. Idempotente.
 -- Le verrou est celui de reserve_credits (réentrant dans la même transaction). Pas de contrainte unique sur grant_monthly : un
 -- passage à la formule supérieure (S25) ajoutera une autre ligne de même échéance, le verrou suffit.
+-- ATTENTION S25 : lors d'une montée de formule, régler le mois (settle_credits) AVANT d'inscrire les crédits en plus. Sinon la garde
+-- « une ligne grant_monthly a déjà cette échéance » croit le mois déjà attribué et la formule ne reçoit jamais ses crédits de base.
 create or replace function private.settle_credits(p_workspace uuid, p_at timestamptz)
 returns table (expired int, granted int)
 language plpgsql security definer set search_path = '' as $$
@@ -359,6 +361,8 @@ create table private.campaign_quota_uses (
   campaign_id  uuid primary key,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   period_start timestamptz not null,
+  -- Âge de la place : repart de zéro à CHAQUE hold accordé (y compris « déjà retenue »). Heure du paramètre p_at, jamais now().
+  held_at      timestamptz not null default now(),
   created_at   timestamptz not null default now()
 );
 create index campaign_quota_uses_period_idx on private.campaign_quota_uses (workspace_id, period_start);
@@ -366,7 +370,10 @@ alter table private.campaign_quota_uses enable row level security;   -- aucune p
 revoke all on private.campaign_quota_uses from public, anon, authenticated;
 grant select, insert, update, delete on private.campaign_quota_uses to service_role;
 
+-- Place ABANDONNÉE : ligne dont la campagne existe dans l'espace avec quota_state 'none' ou 'released' et retenue depuis 15 minutes ou plus
+-- (le hold a réussi mais le passage en 'held' ou la libération a échoué). Une campagne 'held' ou 'counted' n'est jamais abandonnée.
 -- Retient une place pour la campagne dans la période en cours, sous le verrou de l'espace.
+-- Avant de compter, efface les places abandonnées de l'espace.
 -- Déjà retenue dans cette période : allowed sans second décompte. Retenue dans une période passée : déplacée si la limite le permet.
 create or replace function private.hold_campaign_quota(p_workspace uuid, p_campaign uuid, p_at timestamptz)
 returns table (allowed boolean, used int, quota_limit int, plan_code text, status public.subscription_status)
@@ -384,6 +391,9 @@ begin
     raise exception 'Campagne introuvable dans cet espace' using errcode = 'P0002';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(p_workspace::text, 0));
+  delete from private.campaign_quota_uses u
+   where u.workspace_id = p_workspace and u.held_at <= p_at - interval '15 minutes'
+     and exists (select 1 from public.campaigns c where c.id = u.campaign_id and c.workspace_id = u.workspace_id and c.quota_state in ('none', 'released'));
   select * into per from private.billing_period(p_workspace, p_at);
   if per.period_start is null then
     return query select false, 0, 0, null::text, null::public.subscription_status;
@@ -394,6 +404,7 @@ begin
   select u.period_start into v_row_start from private.campaign_quota_uses u
     where u.campaign_id = p_campaign and u.workspace_id = p_workspace;
   if v_row_start is not null and v_row_start = per.period_start then
+    update private.campaign_quota_uses u set held_at = p_at where u.campaign_id = p_campaign;   -- l'âge repart de zéro
     return query select true, v_used, per.campaigns_limit, per.plan_code, per.status;
     return;
   end if;
@@ -402,9 +413,9 @@ begin
     return;
   end if;
   if v_row_start is not null then
-    update private.campaign_quota_uses u set period_start = per.period_start where u.campaign_id = p_campaign;
+    update private.campaign_quota_uses u set period_start = per.period_start, held_at = p_at where u.campaign_id = p_campaign;
   else
-    insert into private.campaign_quota_uses (campaign_id, workspace_id, period_start) values (p_campaign, p_workspace, per.period_start);
+    insert into private.campaign_quota_uses (campaign_id, workspace_id, period_start, held_at) values (p_campaign, p_workspace, per.period_start, p_at);
   end if;
   return query select true, v_used + 1, per.campaigns_limit, per.plan_code, per.status;
 end $$;
@@ -426,12 +437,31 @@ begin
   delete from private.campaign_quota_uses u where u.campaign_id = p_campaign and u.workspace_id = p_workspace;
 end $$;
 
--- Places retenues dans la période en cours (0 hors période).
+-- Places retenues dans la période en cours (0 hors période), sans les places abandonnées.
 create or replace function private.campaign_quota_used(p_workspace uuid, p_at timestamptz)
 returns int language sql stable security definer set search_path = '' as $$
   select coalesce((select count(*)::int from private.campaign_quota_uses u, private.billing_period(p_workspace, p_at) per
-                   where u.workspace_id = p_workspace and u.period_start = per.period_start), 0)
+                   where u.workspace_id = p_workspace and u.period_start = per.period_start
+                     and not (u.held_at <= p_at - interval '15 minutes' and exists (
+                       select 1 from public.campaigns c where c.id = u.campaign_id and c.workspace_id = u.workspace_id
+                         and c.quota_state in ('none', 'released')))), 0)
 $$;
+
+-- Suppression d'une campagne 'none' ou 'released' : sa place part avec elle. 'held' ou 'counted' : la place RESTE prise (la campagne a été
+-- ou est en cours de publication). Ordre des verrous : ce déclencheur tient la ligne de la campagne puis une ligne du quota, sans verrou
+-- d'espace ; hold/release tiennent le verrou d'espace puis des lignes du quota et ne VERROUILLENT jamais la ligne d'une campagne (simple
+-- lecture) : aucun cycle, donc aucun interblocage possible.
+create or replace function private.drop_quota_of_deleted_campaign()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if old.quota_state in ('none', 'released') then
+    delete from private.campaign_quota_uses u where u.campaign_id = old.id;
+  end if;
+  return null;
+end $$;
+create trigger t_campaigns_drop_quota after delete on public.campaigns
+  for each row execute function private.drop_quota_of_deleted_campaign();
+revoke all on function private.drop_quota_of_deleted_campaign() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- H. Enrobages publics (PostgREST n'expose que public) : security invoker, service_role seulement

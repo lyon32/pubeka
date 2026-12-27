@@ -404,6 +404,7 @@ await check('EC-CAMP-02 : essai = 1 campagne ; la deuxième est refusée ; rejou
   const sp = await space(); await trial(sp, AT);
   const c1 = await campaign(sp), c2 = await campaign(sp);
   const a = await hold(sp, c1, '2027-05-11T00:00:00Z');
+  await db.query(`update public.campaigns set quota_state='held' where id=$1`, [c1]);   // comme le serveur : « held » juste après le hold
   const again = await hold(sp, c1, '2027-05-11T01:00:00Z');
   const b = await hold(sp, c2, '2027-05-11T02:00:00Z');
   return a.allowed && a.used === 1 && a.quota_limit === 1 && a.status === 'trialing'
@@ -433,7 +434,9 @@ await check('EC-CAMP-02 : la période d’un nouveau mois remet le compte à zé
   await subscribe(sp, { plan: 'starter', start: '2027-01-01T00:00:00Z', end: '2027-12-01T00:00:00Z' });
   const [c1, c2, c3] = [await campaign(sp), await campaign(sp), await campaign(sp)];
   await hold(sp, c1, '2027-01-10T00:00:00Z'); await hold(sp, c2, '2027-01-11T00:00:00Z');
+  await db.query(`update public.campaigns set quota_state='held' where id in ($1,$2)`, [c1, c2]);
   const feb = await hold(sp, c3, '2027-02-10T00:00:00Z');         // nouveau mois : 0 utilisé
+  await db.query(`update public.campaigns set quota_state='held' where id=$1`, [c3]);
   const moved = await hold(sp, c1, '2027-02-11T00:00:00Z');       // c1 vient de janvier : déplacée vers février (2e place)
   const refused = await hold(sp, c2, '2027-02-12T00:00:00Z');     // février est plein : refusé, la ligne de janvier reste
   const rowC2 = await one(`select period_start from private.campaign_quota_uses where campaign_id=$1`, [c2]);
@@ -446,6 +449,8 @@ await check('EC-CAMP-02 : supprimer une campagne ne rend PAS le quota ; la campa
   await subscribe(sp, { plan: 'starter', start: '2027-01-01T00:00:00Z', end: '2027-12-01T00:00:00Z' });
   const [c1, c2] = [await campaign(sp), await campaign(sp)];
   await hold(sp, c1, '2027-02-10T00:00:00Z'); await hold(sp, c2, '2027-02-10T00:00:00Z');
+  await db.query(`update public.campaigns set quota_state='held' where id=$2 or id=$1`, [c1, c2]);
+  await db.query(`update public.campaigns set quota_state='held' where id=$1`, [c1]);   // publication en cours : la place reste prise
   await db.query(`delete from public.campaigns where id=$1`, [c1]);
   const kept = (await svc(`select public.campaign_quota_used($1,$2::timestamptz) n`, [sp.ws, '2027-02-20T00:00:00Z']))[0].n === 2;
   const other = await space(); await subscribe(other, { plan: 'pro', start: '2027-01-01T00:00:00Z', end: '2027-12-01T00:00:00Z' });
@@ -487,6 +492,79 @@ await check('EC-CAMP-02 : release normal : « released » (posé avant), brouill
   out.push((await q(`select 1 from private.campaign_quota_uses where campaign_id=$1`, [gone])).length === 0);
   return out.every(Boolean);
 });
+const rowOf = async (c) => (await q(`select held_at from private.campaign_quota_uses where campaign_id=$1`, [c]))[0];
+const setState = (c, st) => db.query(`update public.campaigns set quota_state=$2 where id=$1`, [c, st]);
+const STARTER = { plan: 'starter', start: '2027-01-01T00:00:00Z', end: '2027-12-01T00:00:00Z' };
+await check('EC-CAMP-02 : une place ABANDONNÉE (campagne none ou released, retenue depuis 15 min ou plus) est récupérée par le hold suivant', async () => {
+  const sp = await space(); await subscribe(sp, STARTER);
+  const [c1, c2, c3] = [await campaign(sp), await campaign(sp), await campaign(sp)];
+  await hold(sp, c1, '2027-02-10T10:00:00Z'); await hold(sp, c2, '2027-02-10T10:00:00Z'); await setState(c2, 'released');
+  const r = await hold(sp, c3, '2027-02-10T10:20:00Z');
+  return r.allowed && r.used === 1 && !(await rowOf(c1)) && !(await rowOf(c2)) && !!(await rowOf(c3));
+});
+await check('EC-CAMP-02 : une place RÉCENTE (moins de 15 min) est gardée, à la seconde près', async () => {
+  const sp = await space(); await subscribe(sp, STARTER);
+  const [c1, c2, c3] = [await campaign(sp), await campaign(sp), await campaign(sp)];
+  await hold(sp, c1, '2027-02-10T10:00:00Z'); await hold(sp, c2, '2027-02-10T10:00:00Z');
+  const early = await hold(sp, c3, '2027-02-10T10:14:59Z');
+  const edge = await hold(sp, c3, '2027-02-10T10:15:00Z');
+  return !early.allowed && early.used === 2 && edge.allowed && edge.used === 1;
+});
+await check('EC-CAMP-02 : une place « held » ou « counted » n’est jamais récupérée, même très ancienne', async () => {
+  const sp = await space(); await subscribe(sp, STARTER);
+  const [c1, c2, c3] = [await campaign(sp), await campaign(sp), await campaign(sp)];
+  await hold(sp, c1, '2027-02-10T10:00:00Z'); await hold(sp, c2, '2027-02-10T10:00:00Z');
+  await setState(c1, 'held'); await setState(c2, 'counted');
+  const r = await hold(sp, c3, '2027-02-20T10:00:00Z');
+  return !r.allowed && r.used === 2 && !!(await rowOf(c1)) && !!(await rowOf(c2));
+});
+await check('EC-CAMP-02 : campaign_quota_used ne compte pas une place abandonnée', async () => {
+  const sp = await space(); await subscribe(sp, STARTER);
+  const c1 = await campaign(sp), c2 = await campaign(sp);
+  await hold(sp, c1, '2027-02-10T10:00:00Z'); await hold(sp, c2, '2027-02-10T10:00:00Z'); await setState(c2, 'held');
+  const used = async (at) => (await svc(`select public.campaign_quota_used($1,$2::timestamptz) n`, [sp.ws, at]))[0].n;
+  return (await used('2027-02-10T10:14:00Z')) === 2 && (await used('2027-02-10T10:15:00Z')) === 1;
+});
+await check('EC-CAMP-02 : une campagne « released » republiée repart de zéro : un autre hold ne lui vole pas la place avant « held »', async () => {
+  const sp = await space(); await subscribe(sp, STARTER);
+  const [c1, c2, c3] = [await campaign(sp), await campaign(sp), await campaign(sp)];
+  await hold(sp, c1, '2027-02-10T10:00:00Z'); await setState(c1, 'released');
+  const again = await hold(sp, c1, '2027-02-10T10:20:00Z');       // ligne ancienne : récupérée puis retenue à neuf
+  const other = await hold(sp, c2, '2027-02-10T10:21:00Z');
+  const third = await hold(sp, c3, '2027-02-10T10:22:00Z');
+  return again.allowed && other.allowed && other.used === 2 && !third.allowed && !!(await rowOf(c1));
+});
+await check('EC-CAMP-02 : un hold « déjà retenue » rafraîchit l’âge de la place (jamais effacée entre le hold et « held »)', async () => {
+  const sp = await space(); await subscribe(sp, STARTER);
+  const [c1, c2, c3] = [await campaign(sp), await campaign(sp), await campaign(sp)];
+  await hold(sp, c1, '2027-02-10T10:00:00Z');
+  const refreshed = await hold(sp, c1, '2027-02-10T10:14:00Z');
+  const other = await hold(sp, c2, '2027-02-10T10:20:00Z');
+  const third = await hold(sp, c3, '2027-02-10T10:21:00Z');
+  return refreshed.allowed && other.allowed && other.used === 2 && !third.allowed;
+});
+await check('EC-CAMP-02 : supprimer un brouillon (none) ou une campagne released rend la place ; held et counted la gardent', async () => {
+  const sp = await space(); await subscribe(sp, { plan: 'pro', start: '2027-01-01T00:00:00Z', end: '2027-12-01T00:00:00Z' });
+  const got = {};
+  for (const st of ['none', 'released', 'held', 'counted']) {
+    const c = await campaign(sp);
+    await hold(sp, c, '2027-02-10T10:00:00Z'); await setState(c, st);
+    await db.query(`delete from public.campaigns where id=$1`, [c]);
+    got[st] = (await q(`select 1 from private.campaign_quota_uses where campaign_id=$1`, [c])).length;
+  }
+  return got.none === 0 && got.released === 0 && got.held === 1 && got.counted === 1;
+});
+await check('EC-PAY-13 : transfert de propriété : le nouveau propriétaire garde son propre essai pour un autre espace, l’ancien ne récupère pas le sien', async () => {
+  const a = await space(); const b = await space();
+  await trial(a, AT);
+  await db.query(`insert into public.workspace_members (workspace_id,profile_id,role,invited_by) values ($1,$2,'editor',$3)`, [a.ws, b.owner, a.owner]);
+  await svc(`select public.transfer_ownership($1,$2,$3)`, [a.ws, b.owner, a.owner]);
+  const onTransferred = await trial(a, '2027-06-01T00:00:00Z', b.owner, a.ws);          // l'espace transféré a déjà eu son essai
+  const second = (await one(`insert into public.workspaces (name, owner_id) values ('Ancien', $1) returning id`, [a.owner])).id;
+  const oldOwner = await trial(a, '2027-06-01T00:00:00Z', a.owner, second);              // l'ancien propriétaire a consommé son essai
+  const newOwner = await trial(b, '2027-06-01T00:00:00Z');                               // le nouveau a le sien intact
+  return onTransferred === 'trial_already_used' && oldOwner === 'trial_already_used' && newOwner === 'started';
+});
 await check('EC-CAMP-02 : la ligne du quota disparaît avec l’espace supprimé (cascade) mais pas avec la campagne (pas de clé vers campaigns)', async () => {
   const fk = await q(`select confrelid::regclass::text t from pg_constraint where conrelid='private.campaign_quota_uses'::regclass and contype='f'`);
   return fk.length === 1 && fk[0].t === 'workspaces';
@@ -520,14 +598,14 @@ const PUBLIC_FNS = ['workspace_billing_period', 'settle_workspace_credits', 'wor
   'release_campaign_quota', 'campaign_quota_used', 'billing_settings'];
 const PRIVATE_FNS = ['billing_month', 'billing_month_start', 'trial_settings', 'billing_settings', 'billing_period', 'monthly_expiry_due',
   'monthly_grant_due', 'settle_credits', 'workspaces_to_settle_credits', 'start_trial', 'hold_campaign_quota', 'release_campaign_quota',
-  'campaign_quota_used', 'mark_trial_used', 'reserve_credits', 'release_credits'];
+  'campaign_quota_used', 'mark_trial_used', 'drop_quota_of_deleted_campaign', 'reserve_credits', 'release_credits'];
 await check('Droits : chaque fonction (public et private) est refusée à anon et authenticated, permise à service_role', async () => {
   const rows = await q(`select n.nspname s, p.proname f, has_function_privilege('anon', p.oid, 'execute') a,
       has_function_privilege('authenticated', p.oid, 'execute') u, has_function_privilege('service_role', p.oid, 'execute') sr,
       p.prosecdef sd, p.proconfig cfg
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where (n.nspname = 'public' and p.proname = any($1)) or (n.nspname = 'private' and p.proname = any($2))`, [PUBLIC_FNS, PRIVATE_FNS]);
-  const withoutTrigger = rows.filter((r) => r.f !== 'mark_trial_used');
+  const withoutTrigger = rows.filter((r) => !['mark_trial_used', 'drop_quota_of_deleted_campaign'].includes(r.f));
   return rows.length === PUBLIC_FNS.length + PRIVATE_FNS.length
     && rows.every((r) => !r.a && !r.u)
     && withoutTrigger.every((r) => r.sr)

@@ -114,7 +114,7 @@ Légende : `||--||` exactement un · `||--o|` zéro ou un · `||--|{` un ou plus
 | Espace → registre des crédits | 1 – N | Solde = somme ; ajout seul | `credit_ledger` |
 | Espace → crédits du mois | 1 – N | Une ligne `grant_monthly` par mois, échéance = fin du mois depuis la date de souscription (31/01 → 28/02 → 31/03, EC-PAY-09) ; expire en fin de mois ; bonus et achetés n'expirent jamais | `credit_ledger` (fonctions `settle_credits`, `reserve_credits`, migration 0033) |
 | Propriétaire → essai | 1 – 0..1 | Un essai par compte (EC-PAY-13) : `profiles.trial_used` posé à toute création d'abonnement | `start_trial`, déclencheur `t_subscriptions_trial_used` |
-| Campagne → quota | 1 – 0..1 | Une ligne par campagne et par période (pas un compteur) ; supprimer la campagne ne rend pas la place | `private.campaign_quota_uses` (aucune clé vers `campaigns`) |
+| Campagne → quota | 1 – 0..1 | Une ligne par campagne et par période (pas un compteur) ; place abandonnée (campagne none ou released, retenue depuis 15 min) récupérée au hold suivant et à la suppression de la campagne ; held ou counted : la place reste prise | `private.campaign_quota_uses` (aucune clé vers `campaigns`) |
 | Génération → mouvements de crédits | 1 – N | Réserve → consommation **ou** libération, jamais les deux | `credit_ledger.generation_job_id` |
 | Connexion Meta → jeton | 1 – 1 | Jeton chiffré, schéma `private` | `private.meta_tokens.connection_id` |
 | Connexion Meta → comptes publicitaires | 1 – N | Compte changeable librement | `ad_accounts`, unique (espace, id Meta) |
@@ -312,6 +312,7 @@ RLS : activée · 0 politique(s) · schéma non exposé par l’API
 | campaign_id | uuid | non |  |
 | workspace_id | uuid | non |  |
 | period_start | timestamp with time zone | non |  |
+| held_at | timestamp with time zone | non | now() |
 | created_at | timestamp with time zone | non | now() |
 
 | Contrainte | Définition |
@@ -319,6 +320,7 @@ RLS : activée · 0 politique(s) · schéma non exposé par l’API
 | Clé étrangère | `FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE` |
 | n | `NOT NULL campaign_id` |
 | n | `NOT NULL created_at` |
+| n | `NOT NULL held_at` |
 | n | `NOT NULL period_start` |
 | n | `NOT NULL workspace_id` |
 | Clé primaire | `PRIMARY KEY (campaign_id)` |
