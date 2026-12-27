@@ -12,7 +12,7 @@
 // Tout montant, budget et date est relu depuis la base : rien ne vient du navigateur (SECURITY_NOTES §3.2).
 import { AppError, type FieldError } from '@pubeka/contracts';
 import { assertMetaPublishEnabled } from './publish-switch';
-import { calendarDateIn } from '@pubeka/shared';
+import { calendarDateIn, createLogger } from '@pubeka/shared';
 import type { MemberCtx } from '../../context';
 import { assertRole, assertWritable } from '../../workspaces/guards';
 import { checkCampaignFields } from '../campaign-fields';
@@ -102,6 +102,8 @@ interface Fields {
   geo: ReturnType<typeof readGeo>;
   targeting: ReturnType<typeof readTargeting>;
 }
+const logger = createLogger({ base: { module: 'publish-campaign' } });
+
 const readCopy = (row: PublishRow) => readJson(copySchema, row.copy, {});
 const readGeo = (row: PublishRow) => readJson(geoSchema, row.geo, {});
 const readTargeting = (row: PublishRow) => readJson(targetingSchema, row.targeting, {});
@@ -343,24 +345,41 @@ export async function publishCampaign(
   if (holding && deps.beforeSpend !== undefined) await deps.beforeSpend(campaignId, workspaceId);
 
   const attempt = row.publish_attempt + 1;
-  const started = await applyTransition(
-    ctx.svc,
-    row,
-    'publish',
-    {
-      start_date: start,
-      editable: false,
-      publish_attempt: attempt,
-      publish_ref: publishRef(campaignId, attempt),
-      publish_idempotency_key: input.idempotencyKey,
-      publish_phase: 'none',
-      publish_started_at: ctx.now().toISOString(),
-      publish_error: null,
-      quota_state: holding ? 'held' : row.quota_state,
-      ...(input.copy === undefined ? {} : { copy: input.copy }),
-    },
-    { version: row.version },
-  );
+  let started: PublishRow | null;
+  try {
+    started = await applyTransition(
+      ctx.svc,
+      row,
+      'publish',
+      {
+        start_date: start,
+        editable: false,
+        publish_attempt: attempt,
+        publish_ref: publishRef(campaignId, attempt),
+        publish_idempotency_key: input.idempotencyKey,
+        publish_phase: 'none',
+        publish_started_at: ctx.now().toISOString(),
+        publish_error: null,
+        quota_state: holding ? 'held' : row.quota_state,
+        ...(input.copy === undefined ? {} : { copy: input.copy }),
+      },
+      { version: row.version },
+    );
+  } catch (error) {
+    // L'écriture a échoué APRÈS la retenue du quota : la place est rendue, puis l'erreur d'origine remonte. Un échec de la libération
+    // est journalisé (la base reprend de toute façon une place abandonnée après 15 minutes) et ne masque jamais l'erreur d'origine.
+    if (holding && deps.release !== undefined) {
+      try {
+        await deps.release(campaignId, workspaceId);
+      } catch (releaseError) {
+        logger.error('Quota non rendu après un échec du passage en publication', {
+          campaignId,
+          err: releaseError,
+        });
+      }
+    }
+    throw error;
+  }
   if (started === null) {
     // Un autre clic ou une modification a gagné : ce qu'on avait retenu est rendu.
     if (holding && deps.release !== undefined) await deps.release(campaignId, workspaceId);

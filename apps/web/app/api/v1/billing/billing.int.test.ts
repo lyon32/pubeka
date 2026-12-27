@@ -533,3 +533,23 @@ describe('idempotence : la clé n’est pas nécessaire pour l’essai', () => {
     expect(await ledger(s)).toHaveLength(1);
   });
 });
+
+describe('SECURITY_NOTES §2.1 et §2.5 : suspension et lecture seule de l’administration', () => {
+  it('suspendu : le propriétaire LIT sa facturation et son registre (lectures), mais ne démarre pas l’essai (403 workspace_suspended)', async () => {
+    const s = await seedWorkspace({ status: 'suspended' });
+    expect((await getBilling(s, s.owner)).status).toBe(200);
+    expect((await getLedger(s, s.owner)).status).toBe(200);
+    const res = await postTrial(s, s.owner);
+    expect(res.status).toBe(403);
+    expect(await codeOf(res)).toBe('workspace_suspended');
+    expect(await ledger(s)).toEqual([]);
+  });
+  it('lecture seule : lectures permises, essai refusé (403 workspace_read_only)', async () => {
+    const s = await seedWorkspace({ status: 'read_only' });
+    expect((await getBilling(s, s.owner)).status).toBe(200);
+    expect((await getLedger(s, s.owner)).status).toBe(200);
+    const res = await postTrial(s, s.owner);
+    expect(res.status).toBe(403);
+    expect(await codeOf(res)).toBe('workspace_read_only');
+  });
+});

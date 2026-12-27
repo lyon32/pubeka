@@ -48,7 +48,7 @@ Un utilisateur peut être membre de **plusieurs** espaces, avec un rôle différ
 | `read_only` | décision de l'administration | lecture seule, **sauf** les actions marquées ✱ dans les tableaux |
 | `suspended` | décision de l'administration | lecture des campagnes et statistiques, **mise en pause** et **support** seulement ; **pas de paiement** tant que la suspension dure (✅ décision 4) ; tout le reste `403 workspace_suspended` |
 
-✱ = toujours permis en lecture seule, en grâce et verrouillé (la pause et le support aussi en suspension ; le paiement et la preuve de paiement **jamais** en suspension, option `writable: 'not_suspended'`) : **mettre en pause** une campagne (envoyé directement à Meta, pour que le client arrête de dépenser), **payer**, **envoyer une preuve de paiement**, **écrire au support**, **gérer son profil**.
+✱ = toujours permis en lecture seule, en grâce et verrouillé (la pause et le support aussi en suspension ; le paiement et la preuve de paiement **jamais** en suspension, option `writable: 'not_suspended'`) : **mettre en pause** une campagne (envoyé directement à Meta, pour que le client arrête de dépenser), **payer**, **envoyer une preuve de paiement**, **écrire au support**, **gérer son profil**, et, pour le propriétaire seulement, **voir son abonnement, ses soldes et ses mouvements de crédits** (`GET …/billing`, `GET …/credits/ledger`, `allowLocked: true` : l'écran qui permet de s'abonner doit pouvoir les lire ; ce sont des lectures, donc aussi permises en suspension). Démarrer l'essai (`POST …/billing/trial`) n'est PAS ✱ : `writable: true`, espace actif seulement.
 
 ### 2.1 bis Modèle de l'accès (décision de la personne 26/10/2026) et pause automatique (S19b)
 

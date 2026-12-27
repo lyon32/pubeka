@@ -755,7 +755,7 @@ paths:
 
         Erreurs : `400 validation_failed` (liste fermée d'API_SPEC §4 : aucun code 422 générique ; SECURITY_NOTES écrit 422) pour EC-CAMP-08
         (clause non acceptée, champ `accept_liability`, `meta.reason: liability_required`) et EC-CAMP-04 (la fin devient antérieure au début,
-        `meta.suggested_start_date` et `meta.suggested_end_date`), `422 budget_too_low`, `402 campaign_quota_reached` (EC-CAMP-02), `402 page_limit_reached` (EC-CAMP-03,
+        `meta.suggested_start_date` et `meta.suggested_end_date`), `422 budget_too_low`, `402 campaign_quota_reached` (EC-CAMP-02 ; `meta` : `upgrade_to` = formule suivante `starter`, `pro`, `business` ou `null` si Business est pleine, `campaigns_used`, `campaigns_limit` ; sans essai ni formule `meta.reason` vaut `trial_not_started`, `campaigns_limit` vaut 0 et `upgrade_to` vaut `starter`), `402 page_limit_reached` (EC-CAMP-03,
         `meta.available_from` ; EC-CAMP-09), `410 gone` (EC-CAMP-06 : visuel expiré), `409 conflict` (`meta.reason` : `fx_changed` avec
         `meta.new_total` — EC-CAMP-05 ; `publication_in_progress` ; `invalid_transition`), `409 already_published`,
         `424 meta_not_connected`, `424 meta_token_expired`, `424 meta_payment_method_missing`. Une campagne refusée par Meta qui est republiée
@@ -1811,7 +1811,7 @@ components:
         request_id: { type: string, description: Identifiant à communiquer au support (Sentry) }
         errors: { type: array, items: { $ref: '#/components/schemas/FieldError' } }
         retry_after_s: { type: integer }
-        meta: { type: object, additionalProperties: true, description: 'Données utiles (ex. credits_missing, upgrade_to)' }
+        meta: { type: object, additionalProperties: true, description: 'Données utiles (ex. credits_missing ; campaign_quota_reached : upgrade_to, campaigns_used, campaigns_limit, et reason = trial_not_started sans essai ni formule)' }
       additionalProperties: false
     FieldError:
       type: object

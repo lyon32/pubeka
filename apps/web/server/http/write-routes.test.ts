@@ -78,6 +78,7 @@ const CLASSES: Record<string, Kind> = {
   [`POST ${WS}/visuals/{visualId}/edit`]: 'writable',
   [`POST ${WS}/visuals/{visualId}/formats`]: 'writable',
   // Argent, support, notifications (S24 à S29)
+  [`POST ${WS}/billing/trial`]: 'writable',
   [`POST ${WS}/checkout`]: 'not_suspended',
   [`POST ${WS}/payment-proofs`]: 'not_suspended',
   [`POST ${WS}/recommendations/{recommendationId}/{decision}`]: 'writable',
@@ -305,6 +306,8 @@ const JOBS: Record<string, string> = {
     'miroir de Meta (statuts, statistiques) : les campagnes continuent chez Meta en lecture seule',
   'campaign-explain':
     'travail du système : ignore les espaces en lecture seule ou suspendus (S19, loadWorkspaceAccess)',
+  'credits-settle':
+    'S24 : règle les crédits du mois de chaque espace (expire puis attribue selon l’abonnement) ; ne dépense rien, jamais de crédit hors de la formule',
   'fx-refresh': 'taux de change, aucun espace',
   'media-submit':
     'lancée par la route generations (writable) ou la bascule (writable) ; ne dépense que ce que la route a réservé, une seule fois (claim_attempt)',
@@ -335,6 +338,9 @@ describe('TR-PAY-07 : tâches de fond', () => {
 // verrouillage, et la gestion du compte (routes sans espace, hors de ce contrôle). Toute autre route d'espace doit refuser.
 const LOCKED_OK = new Set([
   `GET ${WS}`,
+  // S24, SECURITY_NOTES §2.5 ✱ « Voir abonnement, soldes, mouvements de crédits » : le propriétaire lit sa facturation pour s'abonner.
+  `GET ${WS}/billing`,
+  `GET ${WS}/credits/ledger`,
   `POST ${CAMPAIGN}/pause`,
   `POST ${WS}/campaigns/pause-all`,
   `POST ${WS}/checkout`,
