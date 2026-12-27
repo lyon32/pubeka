@@ -26,7 +26,7 @@ export const POST = api(
     if (out.status === 200) return { status: 200, body: out.body };
     // Une tâche non mise en file ne fait JAMAIS échouer la réponse : `media.sweep` reprend les tentatives restées `prepared`.
     const report = await launchGeneration(mediaJobs(), out.created, ctx.workspace.id, (error) => {
-      logger.warn('Modification de scène : envoi non mis en file, la reprise s’en charge', {
+      logger.warn('Modification de scène : lancement non abouti (voir la cause), la reprise s’en charge', {
         requestId: ctx.requestId,
         err: error,
       });

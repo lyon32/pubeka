@@ -426,10 +426,6 @@ function isNotFound(error: unknown): boolean {
   return status === 404 || code === '404';
 }
 
-function isBadRequest(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'status' in error && error.status === 400;
-}
-
 async function download(
   svc: ServiceClient,
   bucket: 'sources' | 'visuals' | 'brand',
@@ -478,11 +474,15 @@ export function createGenerationStorage(svc: ServiceClient): GenerationStorage {
     readVisual: (path) => download(svc, 'visuals', path),
     readBrand: (path) => download(svc, 'brand', path),
     async existsVisual(path) {
-      const { data, error } = await svc.storage.from('visuals').exists(path);
-      // storage-js 2.x : un objet ABSENT rend { data: false, error } (400 ou 404). Ce n'est pas une panne.
-      if (!data && error !== null && (isNotFound(error) || isBadRequest(error))) return false;
+      // La LISTE du dossier, pas `exists()` : celui-ci (HEAD, sans corps) rend 400 pour un objet absent comme pour une requête
+      // refusée, et un détourage pris à tort pour « absent » serait repayé. Ici : liste vide = absent, erreur = panne.
+      const cut = path.lastIndexOf('/');
+      const name = path.slice(cut + 1);
+      const { data, error } = await svc.storage
+        .from('visuals')
+        .list(path.slice(0, cut), { search: name, limit: 100 });
       if (error !== null) throw new AppError('internal_error', { cause: error });
-      return data;
+      return data.some((f) => f.id !== null && f.name === name);
     },
     async listJobFiles(workspaceId, jobId) {
       const { data, error } = await svc.storage

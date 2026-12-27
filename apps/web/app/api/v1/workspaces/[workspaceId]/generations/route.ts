@@ -27,7 +27,7 @@ export const POST = api(
     const { deps } = mediaRuntime();
     const created = await createGeneration(ctx, deps, body, idempotencyKeyOf(headers));
     const report = await launchGeneration(mediaJobs(), created, ctx.workspace.id, (error) => {
-        logger.warn('Génération : envoi non mis en file, la reprise s’en charge', {
+        logger.warn('Génération : lancement non abouti (voir la cause), la reprise s’en charge', {
           requestId: ctx.requestId,
           err: error,
         });

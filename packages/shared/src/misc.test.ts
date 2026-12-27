@@ -107,6 +107,44 @@ describe('logger (CONVENTIONS §6.10)', () => {
     expect(JSON.stringify(redact(deep))).toContain('[trop profond]');
   });
 
+  it('écrit la cause d’une erreur enveloppée : c’est elle qui dit ce qui est en panne', () => {
+    const base = Object.assign(new Error('connexion refusée'), { code: 'ECONNREFUSED' });
+    const wrapped = new Error('internal_error', { cause: new Error('stockage', { cause: base }) });
+    expect(redact(wrapped)).toEqual({
+      name: 'Error',
+      message: 'internal_error',
+      cause: {
+        name: 'Error',
+        message: 'stockage',
+        cause: { name: 'Error', message: 'connexion refusée', code: 'ECONNREFUSED' },
+      },
+    });
+  });
+
+  it('cause qui n’est pas une Error (refus de la base) : message et code, jamais le détail ni les valeurs', () => {
+    const cause = { message: 'duplicate key', code: '23505', details: 'Key (x)=(awa) exists' };
+    expect(redact(new Error('internal_error', { cause }))).toEqual({
+      name: 'Error',
+      message: 'internal_error',
+      cause: { message: 'duplicate key', code: '23505' },
+    });
+    expect(redact(new Error('a', { cause: 'texte libre' }))).toEqual({
+      name: 'Error',
+      message: 'a',
+    });
+  });
+
+  it('une cause ne fait sortir ni jeton ni adresse e-mail, et une boucle s’arrête', () => {
+    const cause = new Error(
+      'GET https://x.test/o?access_token=EAAsecret1&token=abc.def Bearer zzz.yyy awa@exemple.test',
+    );
+    const text = JSON.stringify(redact(new Error('meta_error', { cause })));
+    expect(text).not.toMatch(/EAAsecret1|abc\.def|zzz\.yyy|awa@exemple/);
+    const loop = new Error('boucle');
+    loop.cause = loop;
+    expect(JSON.stringify(redact(loop))).toContain('[trop profond]');
+  });
+
   it('ne masque pas les champs ordinaires', () => {
     expect(isSensitiveKey('workspace_id')).toBe(false);
     expect(isSensitiveKey('monkey')).toBe(false);
