@@ -28,7 +28,7 @@ export const MENU_ITEMS: readonly NavItem[] = [
 ];
 
 export const ACCOUNT_ITEMS: readonly NavItem[] = [
-  { href: '/abonnement', key: 'billing', icon: CreditCard, soon: true }, // S24
+  { href: '/abonnement', key: 'billing', icon: CreditCard },
   { href: '/reglages/profil', key: 'settings', icon: Settings },
   { href: '/support', key: 'help', icon: LifeBuoy, soon: true }, // S28
 ];

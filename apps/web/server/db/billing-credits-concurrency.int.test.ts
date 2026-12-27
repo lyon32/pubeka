@@ -186,6 +186,25 @@ describe('EC-CAMP-02 deux quotas de campagne au même instant (vraie base)', () 
 
 // --- 0033, dernier correctif : suppression d'une campagne contre hold, à deux connexions ---------------------------------------
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const backendPid = async (client: Awaited<ReturnType<typeof openTestDbClient>>) =>
+  Number((await client.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]?.pid);
+/**
+ * Attend, en le lisant dans la base, qu'une autre connexion soit bloquée par la transaction de `blockerPid` (pg_blocking_pids).
+ * Remplace un délai fixe : on ne suppose plus que l'attente a commencé, on l'observe ; si elle n'arrive jamais, le test échoue ici.
+ */
+async function waitUntilBlockedBy(blockerPid: number): Promise<void> {
+  for (let i = 0; i < 100; i += 1) {
+    const rows = await queryTestDb<{ n: number }>(
+      'select count(*)::int as n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))',
+      [blockerPid],
+    );
+    if (Number(rows[0]?.n) > 0) return;
+    await sleep(50);
+  }
+  throw new Error(
+    `aucune connexion n'est bloquée par la transaction ${String(blockerPid)} après 5 s`,
+  );
+}
 const lockKey = (workspaceId: string) =>
   `select pg_advisory_xact_lock(hashtextextended('${workspaceId}', 0))`;
 const quotaRows = async (campaignId: string) =>
@@ -212,7 +231,7 @@ describe('EC-CAMP-02 suppression d’une campagne contre hold (vraie base, deux 
         () => 'ok',
         (e: unknown) => (e instanceof Error ? e.message : 'erreur'),
       );
-      await sleep(400);
+      await waitUntilBlockedBy(await backendPid(holder));
       const del = await svc.from('campaigns').delete().eq('id', campaignId);
       expect(del.error).toBeNull();
       await holder.query('commit');
@@ -240,7 +259,7 @@ describe('EC-CAMP-02 suppression d’une campagne contre hold (vraie base, deux 
         () => 'ok',
         () => 'not_found',
       );
-      await sleep(400);
+      await waitUntilBlockedBy(await backendPid(deleter));
       await deleter.query('commit');
       expect(await pending).toBe('not_found');
       expect(await quotaRows(campaignId)).toBe(0);

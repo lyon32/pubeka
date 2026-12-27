@@ -133,6 +133,138 @@
       "more": "Some remain: click “Resume my ads” again."
     }
   },
+  "billing": {
+    "title": "Subscription",
+    "body": "Your plan, credits and limits.",
+    "loading": "Loading your subscription…",
+    "load_error_title": "Your subscription is not loading",
+    "load_error_body": "Check your connection, then tap Retry.",
+    "owner_only_title": "Only the owner manages the subscription",
+    "owner_only_body": "Ask the workspace owner to choose a plan or buy credits.",
+    "soon": "Coming soon",
+    "pay": "Pay",
+    "change": "Change plan",
+    "buy_credits": "Buy credits",
+    "plan": {
+      "trial": "Free trial",
+      "starter": "Starter",
+      "pro": "Pro",
+      "business": "Business",
+      "none": "No plan"
+    },
+    "current": {
+      "label": "Your plan",
+      "period": "Period: {start} to {end}",
+      "grace_until": "Deadline: {date}"
+    },
+    "state": {
+      "none": {
+        "title": "No plan yet",
+        "body": "Start your free trial to create and publish your first campaign."
+      },
+      "trial": {
+        "title": "Free trial running",
+        "body": "It ends on {date}."
+      },
+      "trial_ended": {
+        "title": "Your trial has ended",
+        "body": "Choose a plan to publish again."
+      },
+      "active": {
+        "title": "Plan active",
+        "body": "It runs until {date}."
+      },
+      "grace": {
+        "title": "Your subscription has expired",
+        "body": "Renew before {date} to keep your access. You can still view everything and buy credits."
+      },
+      "read_only": {
+        "title": "Your workspace is read-only",
+        "body": "You can view everything, but not change anything."
+      },
+      "suspended": {
+        "title": "Your workspace is suspended",
+        "body": "Pubeka has suspended this workspace. Write to support to find out why."
+      },
+      "canceled": {
+        "title": "Your subscription has ended",
+        "body": "Choose a plan to get your campaigns back."
+      }
+    },
+    "trial": {
+      "summary": "{campaigns, plural, one {# campaign} other {# campaigns}}, {visuals, plural, one {# visual} other {# visuals}}, {days, plural, one {# day} other {# days}}. No card needed.",
+      "start": "Start my trial",
+      "starting": "Starting…",
+      "error": "Your trial did not start. Check your connection, then try again.",
+      "used_title": "Your trial has already been used",
+      "used_body": "Choose a plan to keep creating your ads.",
+      "choose": "Choose a plan"
+    },
+    "credits": {
+      "title": "Credits",
+      "total": "Credits available",
+      "monthly": "This month",
+      "monthly_note": "Expire on {date}",
+      "bonus": "Free",
+      "bonus_note": "Given by Pubeka",
+      "purchased": "Bought",
+      "purchased_note": "Never expire",
+      "price": "Price of one credit: {price}"
+    },
+    "limits": {
+      "title": "Your limits",
+      "campaigns": "Campaigns",
+      "pages": "Pages",
+      "members": "Members",
+      "used": "{used} of {limit}",
+      "full": "Limit reached"
+    },
+    "plans": {
+      "title": "Plans",
+      "per_month": "per month",
+      "current": "Your plan",
+      "credits": "{count, plural, one {# credit} other {# credits}} per month",
+      "campaigns": "{count, plural, one {# campaign} other {# campaigns}} per month",
+      "pages": "{count, plural, one {# Page} other {# Pages}}",
+      "members": "{count, plural, one {# member} other {# members}}",
+      "feature": {
+        "optimizer": "Optimizer advice",
+        "comparative_stats": "Comparative stats",
+        "pdf_export": "PDF export",
+        "competitor_analysis": "Competitor analysis"
+      },
+      "upgrade": "You pay the difference: {amount}. You get {credits, plural, one {# more credit} other {# more credits}}. Same end date ({date}).",
+      "approx": "≈ {amount}",
+      "billed": "Billed: {amount}"
+    },
+    "ledger": {
+      "title": "Credit movements",
+      "empty_title": "No movements yet",
+      "empty_body": "Your credits will show up here once you start your trial or buy credits.",
+      "more": "Show more",
+      "loading_more": "Loading…",
+      "error": "The movements are not loading. Check your connection, then tap Retry.",
+      "kind": {
+        "grant_monthly": "Monthly credits received",
+        "purchase": "Credits bought",
+        "reserve": "Credits set aside for a visual",
+        "consume": "Credits used",
+        "release": "Credits returned",
+        "expire": "Credits expired",
+        "admin_grant": "Credits added by Pubeka",
+        "admin_revoke": "Credits removed by Pubeka",
+        "referral": "Referral credits",
+        "trial": "Trial credits"
+      },
+      "bucket": {
+        "monthly": "This month",
+        "bonus": "Free",
+        "purchased": "Bought"
+      },
+      "gain": "{count, plural, one {Plus # credit} other {Plus # credits}}",
+      "loss": "{count, plural, one {Minus # credit} other {Minus # credits}}"
+    }
+  },
   "dashboard": {
     "greeting": {
       "bonjour": "Bonjour",
@@ -168,8 +300,15 @@
     },
     "trial": {
       "title": "Your free trial starts now",
-      "body": "1 campaign, 3 visuals, 7 days. No card required.",
-      "cta": "Start"
+      "cta": "Start",
+      "loading": "Loading your trial…",
+      "error": "Your trial is not loading. Check your connection, then tap Retry.",
+      "member_title": "Your workspace is ready",
+      "member_body": "The owner manages the subscription. Keep going with the setup.",
+      "running_title": "Your trial is running",
+      "running_body": "Keep going with the setup.",
+      "plan_title": "Your workspace already has a plan",
+      "plan_body": "Keep going with the setup."
     },
     "meta": {
       "title": "Connect your Meta account",
@@ -1053,9 +1192,14 @@
             "action": "Connect"
           },
           "quota": {
-            "title": "You have published all the campaigns in your plan.",
-            "body": "Your campaign stays a draft. Move to a higher plan to publish it.",
-            "action": "See plans"
+            "title": "You have published {count, plural, one {your campaign} other {all # of your campaigns}} this month",
+            "body": "Your campaign stays a draft. Move to {plan} to publish it.",
+            "body_none": "Your campaign stays a draft.",
+            "action": "Move to {plan}",
+            "trial_title": "Start your free trial or choose a plan",
+            "trial_body": "Your campaign stays a draft, nothing is lost.",
+            "trial_action": "See subscription",
+            "title_nocount": "You have published all your campaigns this month"
           },
           "page_limit": {
             "title": "This Page is not in your plan.",

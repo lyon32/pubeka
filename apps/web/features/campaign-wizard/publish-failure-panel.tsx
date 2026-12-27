@@ -54,6 +54,7 @@ const LINKS: Partial<Record<KeyedKind, string>> = {
 export function FailurePanel(props: FailurePanelProps): ReactNode {
   const { failure } = props;
   const t = useTranslations('campaign.wizard.publish.errors');
+  const billing = useTranslations('billing');
   const locale = useLocale();
   const ui: UiLocale = locale === 'en' ? 'en' : 'fr';
 
@@ -123,26 +124,50 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
     total === null
       ? ''
       : `${formatLocalMoney(total.amount_minor, total.currency, minorUnits(total.currency), ui)} · ${formatUsdApprox(total.usd_cents, ui)}`;
+  const quota = failure.quota ?? null;
+  const quotaCount = quota === null ? null : (quota.limit ?? quota.used);
+  const quotaPlanName =
+    quota?.upgradeTo === null || quota === null ? '' : billing(`plan.${quota.upgradeTo}`);
+  const quotaAction =
+    quota === null
+      ? null
+      : quota.reason === 'trial_not_started'
+        ? t('quota.trial_action')
+        : quota.upgradeTo === null
+          ? null
+          : t('quota.action', { plan: quotaPlanName });
   const body =
-    kind === 'visual_unusable'
-      ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.body`)
-      : kind === 'page_limit'
-        ? failure.availableFrom === null || failure.availableFrom === undefined
-          ? t('page_limit.body_nodate')
-          : t('page_limit.body', { date: formatDate(failure.availableFrom, ui) })
-        : kind === 'total_changed'
-          ? total === null
-            ? t('total_changed.body_nofx')
-            : t('total_changed.body', { amount })
-          : t(`${kind}.body`);
+    kind === 'quota' && quota !== null
+      ? quota.reason === 'trial_not_started'
+        ? t('quota.trial_body')
+        : quota.upgradeTo === null
+          ? t('quota.body_none')
+          : t('quota.body', { plan: quotaPlanName })
+      : kind === 'visual_unusable'
+        ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.body`)
+        : kind === 'page_limit'
+          ? failure.availableFrom === null || failure.availableFrom === undefined
+            ? t('page_limit.body_nodate')
+            : t('page_limit.body', { date: formatDate(failure.availableFrom, ui) })
+          : kind === 'total_changed'
+            ? total === null
+              ? t('total_changed.body_nofx')
+              : t('total_changed.body', { amount })
+            : t(`${kind}.body`);
   const link = LINKS[kind];
 
   const title =
-    kind === 'visual_unusable'
-      ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.title`)
-      : kind === 'currency_unsupported'
-        ? t('currency_unsupported.title', { currency: failure.currency ?? '' })
-        : t(`${kind}.title`);
+    kind === 'quota' && quota !== null
+      ? quota.reason === 'trial_not_started'
+        ? t('quota.trial_title')
+        : quotaCount === null
+          ? t('quota.title_nocount')
+          : t('quota.title', { count: quotaCount })
+      : kind === 'visual_unusable'
+        ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.title`)
+        : kind === 'currency_unsupported'
+          ? t('currency_unsupported.title', { currency: failure.currency ?? '' })
+          : t(`${kind}.title`);
 
   return (
     <Card role="alert" className="flex flex-col gap-3">
@@ -186,7 +211,17 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
             {t('unverified.action')}
           </Link>
         ) : null}
-        {link === undefined || kind === 'publish_disabled' ? null : (
+        {link === undefined || kind === 'publish_disabled' ? null : kind === 'quota' ? (
+          // Quota : « Voir l'abonnement » sans essai ; « Passer à <formule> » d'après le serveur ; aucune formule proposée sinon.
+          quotaAction === null ? null : (
+            <Link
+              href={link}
+              className={cn(buttonVariants({ variant: 'primary' }), 'w-full sm:w-auto')}
+            >
+              {quotaAction}
+            </Link>
+          )
+        ) : (
           <Link
             href={link}
             className={cn(buttonVariants({ variant: 'primary' }), 'w-full sm:w-auto')}

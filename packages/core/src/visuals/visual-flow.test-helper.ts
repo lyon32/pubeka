@@ -1,8 +1,26 @@
 // Un visuel livré (scène + produit détouré + calques) pour les tests de modification.
-import { fakeCutoutPng } from '../generations/fake-images';
+import { renderVisual } from '@pubeka/media';
+import { fakeCutoutPng, fakeScenePng } from '../generations/fake-images';
 import { create, deliverAndCollect, submitAll } from '../generations/generation-flow.test-helper';
 import { setup, standardModel, WS } from '../generations/memory-generation.test-helper';
 import { fakeDesignDeps } from './fake-design-deps';
+
+/**
+ * Premier rendu d'un processus de test, fait avant les tests. Le premier rendu paie une fois l'initialisation de Satori
+ * (WebAssembly de mise en page, décompression des polices) et de sharp ; sur un poste chargé, ce coût unique multiplié
+ * dépassait à lui seul la part du délai de 5 s du premier test de chaque fichier (mesure : voir docs/suivi/S24.md).
+ */
+export async function warmRenderer(): Promise<void> {
+  await renderVisual({
+    scene: fakeScenePng(),
+    cutout: fakeCutoutPng(),
+    placement: { x: 0.5, y: 0.55, scale: 0.8, shadow: 'soft' },
+    layoutId: 'hero_bottom_band',
+    format: '4:5',
+    layers: [{ role: 'headline', text: 'Test' }],
+    brand: { primaryHex: '#1B4D3E' },
+  });
+}
 
 export const CACHE = `${WS}/cutouts/${'c'.repeat(64)}.png`;
 

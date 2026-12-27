@@ -1,7 +1,7 @@
 import { AppError } from '@pubeka/contracts';
 import type * as Media from '@pubeka/media';
 import { renderVisual } from '@pubeka/media';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { collectResult } from '../generations/collect-result';
 import { deliver, submitAll } from '../generations/generation-flow.test-helper';
 import { OTHER_WS, WS } from '../generations/memory-generation.test-helper';
@@ -10,7 +10,7 @@ import { classifyEdit } from './classify-edit';
 import { applyLayerEdit } from './edit';
 import { createVisualFormat } from './formats';
 import { startSceneEdit } from './scene-edit';
-import { deliveredVisual } from './visual-flow.test-helper';
+import { deliveredVisual, warmRenderer } from './visual-flow.test-helper';
 import { readLayers, readRenderPaths, readVisualSpec } from './visual-spec';
 
 // Le vrai rendu par défaut ; un test qui ne vérifie que la LOGIQUE le remplace par un rendu factice (`fakeRender`).
@@ -18,6 +18,9 @@ vi.mock('@pubeka/media', async (original) => {
   const real = await original<typeof Media>();
   return { ...real, renderVisual: vi.fn(real.renderVisual) };
 });
+
+// Le premier rendu du processus paie l'initialisation de Satori et de sharp : on la fait ici, hors du délai des tests.
+beforeAll(warmRenderer);
 
 /** Rendu factice : le « fichier » contient le format et les calques reçus, donc on peut lire quel texte il porte. */
 const fakeRender: typeof renderVisual = ({ format, layers }) =>

@@ -1,10 +1,13 @@
 import { AppError } from '@pubeka/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { OTHER_WS } from '../generations/memory-generation.test-helper';
 import { createVisualFormat } from './formats';
 import { editVisual, visualEditRequestSchema } from './edit-visual';
 import { getVisualView } from './visual-library';
-import { deliveredVisual } from './visual-flow.test-helper';
+import { deliveredVisual, warmRenderer } from './visual-flow.test-helper';
+
+// Le premier rendu du processus paie l'initialisation de Satori et de sharp : on la fait ici, hors du délai des tests.
+beforeAll(warmRenderer);
 
 const code = async (p: Promise<unknown>) => {
   try {

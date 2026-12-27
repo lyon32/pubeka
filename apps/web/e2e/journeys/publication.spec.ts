@@ -184,8 +184,11 @@ const ERRORS: {
     name: 'quota atteint',
     capture: 'publier-erreur-quota',
     status: 402,
-    body: { code: 'campaign_quota_reached', meta: { upgrade_to: 'business' } },
-    text: 'Tu as publié toutes les campagnes de ta formule.',
+    body: {
+      code: 'campaign_quota_reached',
+      meta: { upgrade_to: 'business', campaigns_used: 5, campaigns_limit: 5 },
+    },
+    text: 'Tu as publié tes 5 campagnes de ce mois',
   },
   {
     name: 'Page hors formule',
