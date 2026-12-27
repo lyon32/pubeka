@@ -7,9 +7,10 @@ import {
   type AccessSubscription,
   type StoredWorkspaceStatus,
 } from '@pubeka/billing';
-import { one, unwrap } from '@pubeka/db';
+import { billingSettings, one, unwrap } from '@pubeka/db';
 import type { Ctx, MemberRole, WorkspaceAccess } from '../context';
 import {
+  campaignsLimitOf,
   DEFAULT_LIMITS_PLAN,
   limitsFor,
   planLimits,
@@ -64,6 +65,10 @@ export async function toWorkspaces(ctx: Ctx, refs: readonly WorkspaceRef[]): Pro
   }
   const subscriptions = await subscriptionsOf(ctx.svc, ids);
   const limits = await planLimits(ctx.svc);
+  // Limite de campagnes de l'essai : lue seulement si un espace est en essai (réglage `trial`, jamais inventé).
+  const trialCampaigns = [...subscriptions.values()].some((s) => s.status === 'trialing')
+    ? (await billingSettings(ctx.svc)).trialCampaigns
+    : 0;
   return refs.map((ref) => {
     const sub = subscriptions.get(ref.id);
     const plan = limitsFor(limits, sub?.limitsOf ?? DEFAULT_LIMITS_PLAN);
@@ -88,7 +93,11 @@ export async function toWorkspaces(ctx: Ctx, refs: readonly WorkspaceRef[]): Pro
         members: counts.get(ref.id) ?? 0,
         members_limit: plan.max_members,
         pages_limit: plan.max_pages,
-        campaigns_limit: plan.campaigns_per_period,
+        campaigns_limit: campaignsLimitOf(
+          sub?.status ? { status: sub.status, limitsOf: sub.limitsOf } : null,
+          limits,
+          trialCampaigns,
+        ),
       },
     };
   });

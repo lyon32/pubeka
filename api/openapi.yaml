@@ -1282,21 +1282,46 @@ paths:
     get:
       tags: [ Facturation et crédits ]
       operationId: getBilling
-      summary: Abonnement, période, soldes de crédits, quotas (propriétaire)
+      summary: Abonnement, essai, période, soldes de crédits, quotas, formules et prix (propriétaire)
+      description: "Propriétaire seulement ; permis même quand l'espace est verrouillé (c'est l'écran qui permet de s'abonner). Les crédits du mois sont réglés (expirés puis attribués) avant la lecture du solde. `plan` et `status` valent `null` sans essai ni formule ; `plan` vaut `trial` pendant l'essai. `credits_expire_at` : fin du mois de crédits en cours, `null` hors période. `trial.available` : le propriétaire n'a jamais utilisé son essai et l'espace n'a aucun abonnement. Le montant facturé reste `price.xaf` ; `local` est une aide d'affichage : `null` pour le FCFA CEMAC (XAF), quand la monnaie du client est le dollar ou inconnue, ou quand le taux manque ou a plus de 48 h ; en XOF, même montant sans taux (`converted` faux). `upgrade` : seulement pour une formule payée en cours, vers une formule plus chère (même date de fin de période). 403 role_insufficient hors propriétaire ; 404 not_found : espace inconnu ou autre espace."
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Billing' } } } }
-        '403': { $ref: '#/components/responses/Forbidden' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /workspaces/{workspaceId}/billing/trial:
+    parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
+    post:
+      tags: [ Facturation et crédits ]
+      operationId: startTrial
+      summary: Démarrer l'essai (propriétaire, une seule fois par compte)
+      description: "Corps `{}` (tout autre champ : 400 validation_failed). Crée l'essai et attribue ses crédits. Rejeu pendant l'essai : 200 avec la même facturation, sans second effet (pas d'Idempotency-Key nécessaire). 403 trial_already_used : l'essai a déjà été utilisé par ce compte (autre espace, ou formule prise sans essai), ou l'espace a déjà un abonnement ; 403 role_insufficient hors propriétaire ; 403 workspace_read_only ou workspace_suspended."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { description: Essai en cours (démarré maintenant ou déjà démarré), content: { application/json: { schema: { $ref: '#/components/schemas/Billing' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/credits/ledger:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
     get:
       tags: [ Facturation et crédits ]
       operationId: getLedger
-      summary: Mouvements de crédits
+      summary: Mouvements de crédits (propriétaire)
+      description: "Du plus récent au plus ancien, avec un curseur signé (un curseur falsifié donne 400 validation_failed). Permis même quand l'espace est verrouillé. Les crédits du mois sont réglés avant la lecture."
       parameters: [ { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/LedgerList' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/credits/balance:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
     get:
@@ -2768,17 +2793,64 @@ components:
             instruction: { type: string }
 
     # ---------- Facturation
+    PriceView:
+      type: object
+      required: [ xaf, local ]
+      properties:
+        xaf: { type: integer, minimum: 0, description: "Montant facturé, en FCFA (entier)" }
+        local:
+          type: [ object, 'null' ]
+          description: "Montant dans la monnaie d'affichage du client ; `null` quand il n'y a rien à montrer (XAF, dollar, monnaie inconnue, taux absent ou de plus de 48 h)"
+          required: [ amount_minor, currency, converted ]
+          properties:
+            amount_minor: { type: integer, minimum: 0, description: "Unités mineures de la monnaie" }
+            currency: { type: string, pattern: '^[A-Z]{3}$' }
+            converted: { type: boolean, description: "Faux pour le FCFA de l'Afrique de l'Ouest (XOF) : même valeur que le XAF, aucun taux utilisé" }
+    BillingPlan:
+      type: object
+      required: [ code, price, monthly_credits, campaigns_per_period, max_pages, max_members, features, upgrade ]
+      properties:
+        code: { type: string, enum: [ starter, pro, business ] }
+        price: { $ref: '#/components/schemas/PriceView' }
+        monthly_credits: { type: integer }
+        campaigns_per_period: { type: integer }
+        max_pages: { type: integer }
+        max_members: { type: integer }
+        features: { type: object, additionalProperties: { type: boolean } }
+        upgrade:
+          type: [ object, 'null' ]
+          description: "Montée vers cette formule depuis la formule payée en cours ; `null` sinon"
+          required: [ amount, extra_credits, period_end ]
+          properties:
+            amount: { $ref: '#/components/schemas/PriceView' }
+            extra_credits: { type: integer }
+            period_end: { type: string, format: date-time, description: "La fin de période ne bouge pas" }
     Billing:
       type: object
-      required: [ plan, status, credits ]
+      required: [ plan, status, period_start, period_end, grace_until, trial, credits, credits_expire_at, credit_price, quotas, plans, fx_attribution ]
       properties:
-        plan: { type: string, enum: [ trial, starter, pro, business ] }
-        status: { type: string, enum: [ trialing, active, grace, read_only, canceled ] }
-        period_start: { type: string, format: date-time }
-        period_end: { type: string, format: date-time }
+        plan: { type: [ string, 'null' ], enum: [ trial, starter, pro, business, null ], description: "`null` : ni essai ni formule" }
+        status: { type: [ string, 'null' ], enum: [ trialing, active, grace, read_only, canceled, null ] }
+        period_start: { type: [ string, 'null' ], format: date-time }
+        period_end: { type: [ string, 'null' ], format: date-time }
         grace_until: { type: [ string, 'null' ], format: date-time }
-        credits: { type: object, properties: { monthly: { type: integer }, bonus: { type: integer }, purchased: { type: integer }, total: { type: integer } } }
+        trial:
+          type: object
+          required: [ available, campaigns, visuals, days ]
+          properties:
+            available: { type: boolean }
+            campaigns: { type: integer }
+            visuals: { type: integer }
+            days: { type: integer }
+        credits:
+          type: object
+          required: [ monthly, bonus, purchased, total ]
+          properties: { monthly: { type: integer }, bonus: { type: integer }, purchased: { type: integer }, total: { type: integer } }
+        credits_expire_at: { type: [ string, 'null' ], format: date-time, description: "Fin du mois de crédits en cours" }
+        credit_price: { $ref: '#/components/schemas/PriceView' }
         quotas: { $ref: '#/components/schemas/Quotas' }
+        plans: { type: array, items: { $ref: '#/components/schemas/BillingPlan' } }
+        fx_attribution: { type: boolean, description: "Vrai dès qu'un montant est converti (mention de la source des taux)" }
     LedgerEntry:
       type: object
       required: [ id, bucket, kind, amount, created_at ]

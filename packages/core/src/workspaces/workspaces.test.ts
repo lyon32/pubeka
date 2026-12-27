@@ -224,7 +224,8 @@ describe('listWorkspaces', () => {
         plan: 'trial',
         period_end: null,
         grace_until: null,
-        quotas: { members: 1, members_limit: 1, pages_limit: 1, campaigns_limit: 2 },
+        // S24 (décision 6) : sans essai ni formule, publier est refusé, donc la limite de campagnes vaut 0.
+        quotas: { members: 1, members_limit: 1, pages_limit: 1, campaigns_limit: 0 },
       },
       {
         id: WS2,
@@ -324,6 +325,11 @@ describe('getWorkspace / renameWorkspace', () => {
           error: null,
         },
         PLANS,
+        // Réglages lus seulement pour un espace en essai (limite de campagnes de l'essai).
+        {
+          data: [{ credit_price_xaf: 1000, trial_campaigns: 1, trial_visuals: 3, trial_days: 7 }],
+          error: null,
+        },
       );
       expect((await getWorkspace(ctx(db, svc))).status_cause).toBe(cause);
     },
@@ -338,6 +344,35 @@ describe('getWorkspace / renameWorkspace', () => {
     const view = await getWorkspace(ctx(db, svc));
     expect(view.status).toBe('active');
     expect(view.status_cause).toBeNull();
+  });
+
+  it('S24 : pendant l’essai, la limite de campagnes est celle de l’essai (réglage), pas celle de la formule', async () => {
+    const db = new FakeClient().reply(
+      { data: { id: WS, name: 'B', status: 'active' }, error: null },
+      { data: [{ workspace_id: WS }], error: null },
+    );
+    const svc = new FakeClient().reply(
+      {
+        data: [
+          {
+            workspace_id: WS,
+            plan_code: 'starter',
+            status: 'trialing',
+            period_end: '2026-10-20T09:00:00Z',
+            grace_until: null,
+          },
+        ],
+        error: null,
+      },
+      PLANS,
+      {
+        data: [{ credit_price_xaf: 1000, trial_campaigns: 1, trial_visuals: 3, trial_days: 7 }],
+        error: null,
+      },
+    );
+    const view = await getWorkspace(ctx(db, svc));
+    expect(view.plan).toBe('trial');
+    expect(view.quotas.campaigns_limit).toBe(1);
   });
 
   it('renomme (propriétaire) puis relit l’espace', async () => {
