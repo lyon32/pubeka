@@ -246,24 +246,24 @@ describe('EC-PAY-03 cinq demandes simultanées (vraie base)', () => {
     expect(rows.data).toHaveLength(1);
   });
 
-  it('une formule et une montée demandées en même temps : une seule passe, l’autre est à remplacer', async () => {
+  it('deux montées différentes demandées en même temps : une seule passe, l’autre est à remplacer', async () => {
     const { workspaceId } = await space('s25-reserve-mixed');
     await subscribe(workspaceId, 'starter');
     const at = new Date().toISOString();
     const [a, b] = await Promise.all([
       reserveCheckout(svc, {
         workspaceId,
-        purpose: 'subscription',
-        planCode: 'starter',
-        amountXaf: 5000,
+        purpose: 'upgrade',
+        planCode: 'pro',
+        amountXaf: 7000,
         idempotencyKey: randomUUID(),
         at,
       }),
       reserveCheckout(svc, {
         workspaceId,
         purpose: 'upgrade',
-        planCode: 'pro',
-        amountXaf: 7000,
+        planCode: 'business',
+        amountXaf: 20000,
         idempotencyKey: randomUUID(),
         at,
       }),
@@ -275,6 +275,21 @@ describe('EC-PAY-03 cinq demandes simultanées (vraie base)', () => {
       .eq('workspace_id', workspaceId)
       .eq('status', 'pending');
     expect(rows.data).toHaveLength(1);
+  });
+
+  it('une formule demandée pendant une période payée est refusée (aucun paiement d’avance)', async () => {
+    const { workspaceId } = await space('s25-reserve-refused');
+    await subscribe(workspaceId, 'starter');
+    const r = await reserveCheckout(svc, {
+      workspaceId,
+      purpose: 'subscription',
+      planCode: 'starter',
+      amountXaf: 5000,
+      idempotencyKey: randomUUID(),
+      at: new Date().toISOString(),
+    });
+    expect(r.outcome).toBe('refused');
+    expect(r.reason).toBe('period_in_progress');
   });
 
   it('crédits et formule en attente en même temps : permis', async () => {

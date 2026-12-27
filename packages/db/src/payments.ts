@@ -22,7 +22,7 @@ export interface CheckoutReservation {
   /** `created` : à envoyer à SasPay puis `attachCheckout`. `existing` : même demande (adresse nulle = session en cours de création).
    *  `replace` : `paymentId` est l'ANCIENNE demande, à annuler chez SasPay puis `expirePayment`, puis redemander. */
   outcome: ReserveCheckoutOutcome;
-  /** Seulement si `refused` : workspace_not_found, key_conflict, invalid_plan, invalid_credits, amount_mismatch, plan_in_progress, no_subscription, not_higher_plan. */
+  /** Seulement si `refused` : workspace_not_found, key_conflict, invalid_plan, invalid_credits, amount_mismatch, period_in_progress, upgrade_period_too_long, no_subscription, not_higher_plan. */
   reason: string | null;
   paymentId: string | null;
   status: PaymentStatus | null;
@@ -158,14 +158,8 @@ const CONFIRM_OUTCOMES: readonly string[] = ['applied', 'already_succeeded', 'ma
 function isConfirmOutcome(v: string): v is ConfirmOutcome {
   return CONFIRM_OUTCOMES.includes(v);
 }
-export type ConfirmEffect = 'subscribed' | 'renewed' | 'upgraded' | 'credits_purchased' | 'none';
-const CONFIRM_EFFECTS: readonly string[] = [
-  'subscribed',
-  'renewed',
-  'upgraded',
-  'credits_purchased',
-  'none',
-];
+export type ConfirmEffect = 'subscribed' | 'upgraded' | 'credits_purchased' | 'none';
+const CONFIRM_EFFECTS: readonly string[] = ['subscribed', 'upgraded', 'credits_purchased', 'none'];
 function isConfirmEffect(v: string): v is ConfirmEffect {
   return CONFIRM_EFFECTS.includes(v);
 }
@@ -175,7 +169,7 @@ export interface PaymentConfirmation {
   /** Vrai au premier passage seulement (c'est lui qui envoie le reçu ou l'alerte). */
   changed: boolean;
   /** Si `manual` : workspace_missing, currency_mismatch, amount_mismatch, debited_invalid, transaction_mismatch, transaction_already_used,
-   *  other_plan_in_progress, upgrade_without_subscription, upgrade_after_period_end, upgrade_stale, upgrade_not_higher. */
+   *  period_in_progress, upgrade_period_too_long, upgrade_without_subscription, upgrade_after_period_end, upgrade_stale, upgrade_not_higher. */
   reason: string | null;
   workspaceId: string | null;
   status: PaymentStatus | null;

@@ -281,18 +281,45 @@ await check('TR-PAY-08 : reserve_credits et release_credits respectent deux éch
   const back = (await svc(`select private.release_credits($1) n`, [job]))[0].n;
   return tooMany === false && expired.length === 1 && expired[0].amount === -3 && ten === true && back === 10 && (await bal(sp.ws, 'monthly')) + (await bal(sp.ws, 'bonus')) === 10;
 });
-await check('TR-PAY-08 : même formule en cours = même ligne, period_start gardé, un mois de plus depuis l’ancre (31/01 → 28/02 → 31/03 → 30/04)', async () => {
+await check('TR-PAY-08 (aucun paiement d’avance) : pendant une période payée, `subscription` est refusée pour TOUTE formule, la même comprise', async () => {
   const sp = await space();
-  await sub(sp.ws, 'starter', T('2027-01-31T10:00:00Z'), T('2027-02-28T10:00:00Z'));
-  const first = await lastSub(sp.ws);
-  const a = await pending(sp.ws, 'subscription', 'starter', null, 5000, T('2027-02-10T10:00:00Z'));
-  const ra = await confirm(a, { amount: 5000, at: T('2027-02-10T10:05:00Z') });
-  const afterA = await lastSub(sp.ws);
-  const b = await pending(sp.ws, 'subscription', 'starter', null, 5000, T('2027-02-11T10:00:00Z'));
-  const rb = await confirm(b, { amount: 5000, at: T('2027-02-11T10:05:00Z') });
-  const afterB = await lastSub(sp.ws);
-  return ra.effect === 'renewed' && afterA.id === first.id && iso(afterA.period_start) === T('2027-01-31T10:00:00Z') && iso(afterA.period_end) === T('2027-03-31T10:00:00Z')
-    && rb.effect === 'renewed' && iso(afterB.period_end) === T('2027-04-30T10:00:00Z') && (await subCount(sp.ws)) === 1;
+  await sub(sp.ws, 'pro', T('2027-01-06T10:00:00Z'), T('2027-02-06T10:00:00Z'));
+  const at = T('2027-01-20T10:00:00Z');
+  const same = await reserve(sp.ws, 'subscription', 'pro', null, 12000, at);
+  const lower = await reserve(sp.ws, 'subscription', 'starter', null, 5000, at);
+  const higher = await reserve(sp.ws, 'subscription', 'business', null, 25000, at);
+  const n = Number((await one(`select count(*) n from public.payments where workspace_id=$1`, [sp.ws])).n);
+  return same.reason === 'period_in_progress' && lower.reason === 'period_in_progress' && higher.reason === 'period_in_progress' && n === 0;
+});
+await check('TR-PAY-08 (aucun paiement d’avance) : l’essai en cours n’est pas une période payée, payer reste permis', async () => {
+  const sp = await space();
+  await svc(`select public.start_trial($1,$2,$3)`, [sp.ws, sp.owner, T('2027-01-06T10:00:00Z')]);
+  const r = await reserve(sp.ws, 'subscription', 'starter', null, 5000, T('2027-01-07T10:00:00Z'));
+  return r.outcome === 'created';
+});
+await check('TR-PAY-08 (aucun paiement d’avance) : une `subscription` confirmée alors qu’une période payée est en cours (course) = manual, rien écrasé, aucune ligne ajoutée', async () => {
+  const same = await space();
+  const idSame = await pending(same.ws, 'subscription', 'pro', null, 12000, T('2027-02-10T10:00:00Z'));
+  await sub(same.ws, 'pro', T('2027-02-10T10:01:00Z'), T('2027-03-10T10:01:00Z'));
+  const r = await confirm(idSame, { amount: 12000, at: T('2027-02-10T10:05:00Z') });
+  const s = await lastSub(same.ws);
+  return r.outcome === 'manual' && r.reason === 'period_in_progress' && r.effect === 'none' && iso(s.period_end) === T('2027-03-10T10:01:00Z')
+    && (await subCount(same.ws)) === 1 && (await pay(idSame)).status === 'manual' && (await bal(same.ws)) === 0;
+});
+await check('EC-PAY-09 : période née un 31 (31/01 → 28/02, 31/03 → 30/04, 30/01 → 28/02, 29/02 en année bissextile) : le mois civil est complet et la montée n’est jamais bloquée', async () => {
+  for (const [start, end] of [['2027-01-31T10:00:00Z', '2027-02-28T10:00:00Z'], ['2027-03-31T10:00:00Z', '2027-04-30T10:00:00Z'],
+    ['2027-01-30T10:00:00Z', '2027-02-28T10:00:00Z'], ['2028-01-31T10:00:00Z', '2028-02-29T10:00:00Z'], ['2027-05-31T23:59:00Z', '2027-06-30T23:59:00Z']]) {
+    const sp = await space();
+    const id = await pending(sp.ws, 'subscription', 'starter', null, 5000, T(start));
+    const r = await confirm(id, { amount: 5000, at: T(start) });
+    if (iso(r.period_end) !== T(end)) return false;
+    for (const at of [start, T(ms(start) + 10 * 86400e3), T(ms(end) - 1000)]) {
+      const up = await reserve(sp.ws, 'upgrade', 'pro', null, 7000, T(at));
+      if (up.outcome !== 'created') return false;
+      await svc(`select public.expire_payment($1,$2)`, [up.payment_id, T(at)]);
+    }
+  }
+  return true;
 });
 await check('TR-PAY-08 : après la fin (délai de grâce compris), le nouveau mois part du jour du paiement, formule moins chère ou plus chère', async () => {
   const cheaper = await space();
@@ -315,17 +342,15 @@ await check('EC-PAY-06 : autre formule payée au plein prix alors qu’une péri
   const before = await lastSub(sp.ws);
   const r = await confirm(id, { amount: 12000, at: T('2027-02-10T10:05:00Z') });
   const after = await lastSub(sp.ws);
-  return r.outcome === 'manual' && r.reason === 'other_plan_in_progress' && after.id === before.id && after.plan_code === 'starter'
+  return r.outcome === 'manual' && r.reason === 'period_in_progress' && after.id === before.id && after.plan_code === 'starter'
     && iso(after.period_end) === T('2027-03-10T10:01:00Z') && (await pay(id)).status === 'manual' && (await subCount(sp.ws)) === 1;
 });
-await check('EC-PAY-07 : rien ne se programme ; pendant une période payée, une autre formule au plein prix est refusée à la demande', async () => {
+await check('EC-PAY-07 : rien ne se programme : aucune colonne de programmation, et aucune autre formule n’est acceptée pendant la période', async () => {
   const sp = await space();
   await sub(sp.ws, 'pro', T('2027-01-06T10:00:00Z'), T('2027-02-06T10:00:00Z'));
   const lower = await reserve(sp.ws, 'subscription', 'starter', null, 5000, T('2027-01-20T10:00:00Z'));
-  const higher = await reserve(sp.ws, 'subscription', 'business', null, 25000, T('2027-01-20T10:00:00Z'));
-  const same = await reserve(sp.ws, 'subscription', 'pro', null, 12000, T('2027-01-20T10:00:00Z'));
   const cols = await q(`select column_name from information_schema.columns where table_schema='public' and table_name in ('payments','subscriptions') and column_name ~* '(sched|next_plan|pending_plan|downgrade)'`);
-  return lower.reason === 'plan_in_progress' && higher.reason === 'plan_in_progress' && same.outcome === 'created' && cols.length === 0;
+  return lower.reason === 'period_in_progress' && cols.length === 0;
 });
 await check('EC-PAY-07 : après la fin de sa période, le client choisit librement une formule moins chère (aucune formule inférieure n’est jamais retenue)', async () => {
   const sp = await space();
@@ -362,16 +387,16 @@ await check('TR-PAY-08 : montée sans règlement préalable du mois : le mois es
   await confirm(id, { amount: 7000, at: T('2027-01-23T10:05:00Z') });
   return (await bal(sp.ws)) === 15 && (await ledgerOf(sp.ws, 'grant_monthly')).length === 2;
 });
-await check('TR-PAY-08 : après la montée, le mois suivant renouvelé coûte 12 000 F et donne 15 crédits', async () => {
+await check('TR-PAY-08 : après la montée puis la fin de la période, le mois suivant coûte 12 000 F, part du jour du paiement et donne 15 crédits', async () => {
   const sp = await awa();
   const up = await pending(sp.ws, 'upgrade', 'pro', null, 7000, T('2027-01-23T10:00:00Z'));
   await confirm(up, { amount: 7000, at: T('2027-01-23T10:05:00Z') });
-  const ren = await reserve(sp.ws, 'subscription', 'pro', null, 12000, T('2027-01-30T10:00:00Z'));
-  const r = await confirm(ren.payment_id, { amount: 12000, at: T('2027-01-30T10:05:00Z') });
-  const before = await bal(sp.ws);
-  await settle(sp.ws, T('2027-02-07T10:00:00Z'));
+  const early = await reserve(sp.ws, 'subscription', 'pro', null, 12000, T('2027-01-30T10:00:00Z'));
+  const ren = await reserve(sp.ws, 'subscription', 'pro', null, 12000, T('2027-02-07T10:00:00Z'));
+  const r = await confirm(ren.payment_id, { amount: 12000, at: T('2027-02-07T10:05:00Z') });
   const s = await lastSub(sp.ws);
-  return ren.outcome === 'created' && r.effect === 'renewed' && iso(s.period_end) === T('2027-03-06T10:00:00Z') && before === 11 && (await bal(sp.ws)) === 15;
+  return early.reason === 'period_in_progress' && ren.outcome === 'created' && r.effect === 'subscribed' && iso(s.period_start) === T('2027-02-07T10:05:00Z')
+    && iso(s.period_end) === T('2027-03-07T10:05:00Z') && (await bal(sp.ws)) === 15 && (await subCount(sp.ws)) === 2;
 });
 await check('EC-PAY-06 : montée payée APRÈS la fin de l’abonnement = manual, rien n’est activé, aucun crédit (décision de la personne)', async () => {
   const sp = await space();
@@ -402,14 +427,18 @@ await check('EC-PAY-06 : montée dont la formule de départ ou la fin de périod
   const s = await lastSub(sp.ws);
   return r.outcome === 'manual' && r.reason === 'upgrade_stale' && s.plan_code === 'starter';
 });
-await check('TR-PAY-08 (à trancher, voir docs/suivi/S25.md) : période de 2 mois payés d’avance puis montée = Pro sur toute la période, fin inchangée, +5 crédits une seule fois', async () => {
+await check('TR-PAY-08 (protection) : fin d’abonnement au-delà du mois en cours (donnée ancienne, don de l’administration) = montée refusée à la demande et manual à la confirmation', async () => {
   const sp = await space();
   await sub(sp.ws, 'starter', T('2027-01-06T10:00:00Z'), T('2027-03-06T10:00:00Z'));
-  const id = await pending(sp.ws, 'upgrade', 'pro', null, 7000, T('2027-01-23T10:00:00Z'));
-  await confirm(id, { amount: 7000, at: T('2027-01-23T10:05:00Z') });
+  const refused = await reserve(sp.ws, 'upgrade', 'pro', null, 7000, T('2027-01-23T10:00:00Z'));
+  // Demande née avant que la fin soit repoussée : la confirmation refuse aussi.
+  const id = randomUUID();
+  await db.query(`insert into public.payments (id,workspace_id,purpose,plan_code,amount_xaf,idempotency_key,from_plan_code,from_period_end)
+    values ($1,$2,'upgrade','pro',7000,gen_random_uuid(),'starter',$3)`, [id, sp.ws, T('2027-03-06T10:00:00Z')]);
+  const r = await confirm(id, { amount: 7000, at: T('2027-01-23T10:05:00Z') });
   const s = await lastSub(sp.ws);
-  const feb = await settle(sp.ws, T('2027-02-07T10:00:00Z'));
-  return s.plan_code === 'pro' && iso(s.period_end) === T('2027-03-06T10:00:00Z') && feb[0].granted === 15;
+  return refused.reason === 'upgrade_period_too_long' && r.outcome === 'manual' && r.reason === 'upgrade_period_too_long'
+    && s.plan_code === 'starter' && (await ledgerOf(sp.ws, 'grant_monthly')).length === 0;
 });
 
 // ---- Relecture, notifications, webhooks ----------------------------------------------------------------------------------

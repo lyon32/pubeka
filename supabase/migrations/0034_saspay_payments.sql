@@ -134,7 +134,7 @@ end $$;
 --   'existing' : demande identique déjà connue (même clé, ou même objet en attente) : même ligne
 --   'replace'  : une AUTRE demande est en attente (ou sa session a expiré) : payment_id = l'ancienne ; le serveur l'annule chez SasPay
 --                (si SasPay répond « déjà payée », il relit au lieu de remplacer), appelle expire_payment, puis redemande
---   'refused'  : reason = workspace_not_found | key_conflict | invalid_plan | invalid_credits | amount_mismatch | plan_in_progress |
+--   'refused'  : reason = workspace_not_found | key_conflict | invalid_plan | invalid_credits | amount_mismatch | period_in_progress | upgrade_period_too_long |
 --                no_subscription | not_higher_plan
 create or replace function private.reserve_checkout(
   p_workspace uuid, p_purpose public.payment_purpose, p_amount_xaf bigint, p_idempotency_key uuid, p_at timestamptz,
@@ -152,6 +152,7 @@ declare
   v_expected bigint;
   v_price int;
   v_new uuid;
+  v_month_end timestamptz;
   v_from_plan text;
   v_from_end timestamptz;
 begin
@@ -216,15 +217,22 @@ begin
       return;
     end if;
     if p_purpose = 'subscription' then
-      -- Pendant une période payée, on ne paie que le mois suivant de la MÊME formule (ou on monte). Après la fin : toute formule.
-      if v_in_progress and s.plan_code <> p_plan_code then
-        return query select 'refused', 'plan_in_progress', null::uuid, null::public.payment_status, null::text, null::text, null::timestamptz;
+      -- Aucun paiement d'avance : pendant une période payée, aucune formule (la même comprise) ; on peut seulement monter.
+      -- L'essai en cours n'est pas une période payée (v_in_progress ne le compte pas). Après la fin : toute formule.
+      if v_in_progress then
+        return query select 'refused', 'period_in_progress', null::uuid, null::public.payment_status, null::text, null::text, null::timestamptz;
         return;
       end if;
       v_expected := tgt.price_xaf;
     else
       if not v_in_progress then
         return query select 'refused', 'no_subscription', null::uuid, null::public.payment_status, null::text, null::text, null::timestamptz;
+        return;
+      end if;
+      -- Protection : une fin au-delà du mois en cours (donnée ancienne, don de l'administration) vendrait plusieurs mois pour UNE différence.
+      select mm.month_end into v_month_end from private.billing_month(s.period_start, p_at) mm;
+      if s.period_end > v_month_end then
+        return query select 'refused', 'upgrade_period_too_long', null::uuid, null::public.payment_status, null::text, null::text, null::timestamptz;
         return;
       end if;
       select pl.price_xaf into cur from public.plans pl where pl.code = s.plan_code;
@@ -374,15 +382,14 @@ $$;
 -- Entrées : ce que le serveur a RELU chez SasPay (verify) : jamais le corps d'un webhook.
 -- Sortie : outcome = 'applied' | 'already_succeeded' | 'manual' | 'not_found' ; changed = la ligne vient de changer (premier passage) ;
 --   reason (si manual) = workspace_missing | currency_mismatch | amount_mismatch | debited_invalid | transaction_mismatch |
---   transaction_already_used | other_plan_in_progress | upgrade_without_subscription | upgrade_after_period_end | upgrade_stale |
+--   transaction_already_used | period_in_progress | upgrade_period_too_long | upgrade_without_subscription | upgrade_after_period_end | upgrade_stale |
 --   upgrade_not_higher ;
---   effect = 'subscribed' | 'renewed' | 'upgraded' | 'credits_purchased' | 'none'.
+--   effect = 'subscribed' | 'upgraded' | 'credits_purchased' | 'none'.
 -- Rejouable : un paiement déjà réussi ne produit aucun effet. Possible depuis pending, expired et failed.
 -- Règles (décisions de la personne, 27/12/2026) :
 --   sans abonnement en cours (aucun, essai, fin, délai de grâce) : nouvelle ligne, le mois commence à p_at (jour du paiement) ;
 --     les crédits d'essai restent jusqu'à la fin prévue de l'essai (voir monthly_expiry_due) ;
---   même formule en cours : même ligne, period_start gardé, period_end repoussé d'un mois depuis l'ancre ;
---   autre formule en cours : manual, rien n'est écrasé ;
+--   période payée en cours (n'importe quelle formule) : manual, rien n'est écrasé ni repoussé (aucun paiement d'avance, décision du 27/12/2026) ;
 --   montée : seulement en cours, formule de départ et period_end inchangées ; settle d'abord, puis formule, puis la différence de crédits
 --     (jamais une remise au total) ; period_end inchangée ; sinon manual (après la fin : rien n'est activé).
 create or replace function private.confirm_payment(
@@ -443,6 +450,8 @@ begin
   select pl.price_xaf, pl.monthly_credits into cur from public.plans pl where pl.code = s.plan_code;   -- formule de départ (null sans abonnement)
   select pl.price_xaf, pl.monthly_credits into tgt from public.plans pl where pl.code = pay.plan_code;  -- formule payée
 
+  select mm.month_end into v_month_end from private.billing_month(s.period_start, p_at) mm;   -- fin du mois en cours (null sans abonnement)
+
   v_reason := case
     when not exists (select 1 from public.workspaces w where w.id = v_ws) then 'workspace_missing'
     when upper(p_currency) <> 'XAF' then 'currency_mismatch: devise relue ' || left(p_currency, 10)
@@ -450,12 +459,13 @@ begin
     when v_debited is null or v_debited < pay.amount_xaf then 'debited_invalid: débité ' || p_debited_amount
     when pay.provider_payment_id is not null and pay.provider_payment_id <> p_transaction_id then 'transaction_mismatch'
     when exists (select 1 from public.payments o where o.provider_payment_id = p_transaction_id and o.id <> pay.id) then 'transaction_already_used'
-    when pay.purpose = 'subscription' and v_in_progress and s.plan_code <> pay.plan_code
-      then 'other_plan_in_progress: en cours ' || s.plan_code || ', payé ' || pay.plan_code
+    when pay.purpose = 'subscription' and v_in_progress
+      then 'period_in_progress: en cours ' || s.plan_code || ' jusqu''au ' || to_char(s.period_end at time zone 'UTC', 'YYYY-MM-DD')
     when pay.purpose = 'upgrade' and not v_in_progress and s.id is not null and p_at >= s.period_end then 'upgrade_after_period_end'
     when pay.purpose = 'upgrade' and not v_in_progress then 'upgrade_without_subscription'
     when pay.purpose = 'upgrade' and (s.plan_code is distinct from pay.from_plan_code or s.period_end is distinct from pay.from_period_end)
       then 'upgrade_stale: formule ou fin de période changées depuis la demande'
+    when pay.purpose = 'upgrade' and s.period_end > v_month_end then 'upgrade_period_too_long'
     when pay.purpose = 'upgrade' and tgt.price_xaf <= cur.price_xaf then 'upgrade_not_higher'
     when pay.purpose = 'upgrade' and pay.amount_xaf <> tgt.price_xaf - cur.price_xaf
       then 'amount_mismatch: différence attendue ' || (tgt.price_xaf - cur.price_xaf) || ', demandée ' || pay.amount_xaf
@@ -500,25 +510,14 @@ begin
     v_credits := pay.credits_qty;
 
   elsif pay.purpose = 'subscription' then
-    if v_in_progress then
-      -- même formule : même ligne, period_start gardé, un mois de plus depuis l'ancre (jamais depuis le mois précédent)
-      select * into m from private.billing_month(s.period_start, s.period_end);
-      v_end := case when m.month_start = s.period_end then m.month_end
-                    else (select mm.month_end from private.billing_month(s.period_start, m.month_end) mm) end;
-      update public.subscriptions sb set period_end = v_end, status = 'active', grace_until = null where sb.id = s.id;
-      v_effect := 'renewed';
-      v_plan := s.plan_code;
-      v_start := s.period_start;
-    else
-      -- aucun abonnement en cours (aucun, essai, fin, délai de grâce) : le mois commence le jour du paiement, quelle que soit la formule
-      v_start := p_at;
-      v_end := private.billing_month_start(p_at at time zone 'UTC', 1) at time zone 'UTC';
-      insert into public.subscriptions (workspace_id, plan_code, status, period_start, period_end)
-      values (v_ws, pay.plan_code, 'active', v_start, v_end);
-      v_effect := 'subscribed';
-      v_plan := pay.plan_code;
-      perform private.settle_credits(v_ws, p_at);   -- attribue le premier mois ; les crédits d'essai gardent leur échéance
-    end if;
+    -- aucune période payée en cours (décidé plus haut : aucun, essai, fin, délai de grâce) : le mois commence le jour du paiement, quelle que soit la formule
+    v_start := p_at;
+    v_end := private.billing_month_start(p_at at time zone 'UTC', 1) at time zone 'UTC';
+    insert into public.subscriptions (workspace_id, plan_code, status, period_start, period_end)
+    values (v_ws, pay.plan_code, 'active', v_start, v_end);
+    v_effect := 'subscribed';
+    v_plan := pay.plan_code;
+    perform private.settle_credits(v_ws, p_at);   -- attribue le premier mois ; les crédits d'essai gardent leur échéance
 
   else   -- upgrade
     perform private.settle_credits(v_ws, p_at);   -- AVANT : sinon la garde « mois déjà attribué » priverait la formule de ses crédits de base
