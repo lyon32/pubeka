@@ -64,13 +64,22 @@ describe('étapes (APPFLOW §5)', () => {
 });
 
 describe('écran de la première configuration', () => {
+  // L'étape Essai lit la facturation : sans cette réponse, le test faisait un vrai appel réseau.
+  const neverAnswers = () =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+
   it('affiche « Étape X sur 5 » et une barre de progression accessible', () => {
+    neverAnswers();
     renderStep('essai');
     expect(screen.getByText('Étape 3 sur 5')).toBeTruthy();
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('3');
   });
 
   it('[Plus tard] seulement aux étapes 4 et 5', async () => {
+    neverAnswers();
     renderStep('essai');
     expect(screen.queryByRole('button', { name: 'Plus tard' })).toBeNull();
     cleanup();

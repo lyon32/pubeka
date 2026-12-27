@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
 import { AppShell } from './app-shell';
 import { resolveTheme } from './document-sync';
@@ -42,8 +42,17 @@ function renderShell(locale: Locale, value: SessionValue = session({ locale })) 
   );
 }
 
+// La coque lit les campagnes en pause pour cause de facturation : sans réponse fournie ici, chaque rendu faisait un vrai appel réseau.
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise<Response>(() => undefined)),
+  );
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   navigation.pathname = '/';
 });
 
