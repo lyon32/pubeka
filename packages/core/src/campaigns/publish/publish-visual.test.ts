@@ -1,7 +1,7 @@
 // S23 : le visuel IA choisi dans l'assistant est EXACTEMENT l'image publiée (rendu 4:5, texte compris), jamais la scène sans
 // texte, jamais un repli silencieux sur la photo (EC-CAMP-06, TR-VIS-PUB). Aucun appel à Meta : fausse plateforme.
 import { AppError } from '@pubeka/contracts';
-import { FakeMetaConnector, type PlatformToken } from '@pubeka/platforms';
+import { FakeMetaConnector, MetaGraphError, type PlatformToken } from '@pubeka/platforms';
 import { describe, expect, it } from 'vitest';
 import type { ServiceCtx } from '../../context';
 import { ANALYSIS, NOW, PAGE, W } from '../campaigns.test-helper';
@@ -247,6 +247,19 @@ describe('TR-VIS-PUB : l’image publiée est le visuel choisi', () => {
     await runTask(w, new FakeMetaConnector());
     expect(w.db.rows('ads')).toHaveLength(1);
     expect(w.db.rows('ads')[0]).toMatchObject({ visual_id: VISUAL });
+  });
+
+  it('publication retirée chez Meta : le visuel n’est plus lié à la publicité, ses textes redeviennent modifiables', async () => {
+    const w = aiWorld();
+    await publishCampaign(w.ctx, w.campaignId, accept, w.deps);
+    const fake = new FakeMetaConnector();
+    fake.resume = () => Promise.reject(new MetaGraphError({ code: 100, message: 'refus' }, 400));
+    await runTask(w, fake);
+    expect([...fake.campaigns.values()].every((c) => c.deleted)).toBe(true);
+    // La ligne reste (statistiques), sans identifiant Meta NI visuel : `update_visual_render` refuse tout visuel lié à une ligne `ads`.
+    expect(w.db.rows('ads')).toHaveLength(1);
+    expect(w.db.rows('ads')[0]).toMatchObject({ meta_ad_id: null, visual_id: null });
+    expect(w.db.rows('campaigns')[0]).toMatchObject({ status: 'error', visual_id: VISUAL });
   });
 
   it('campagne avec une photo : ads.visual_id reste nul', async () => {

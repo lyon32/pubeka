@@ -144,13 +144,15 @@ async function removeRemote(run: Run, refs: PlatformCampaignRefs): Promise<boole
 
 /**
  * Oublie les identifiants Meta de la campagne ET de ses publicités quand la campagne correspondante n'existe plus chez Meta. Les
- * lignes de publicité sont gardées (leurs statistiques y sont rattachées en CASCADE) : seuls leurs identifiants Meta sont vidés.
+ * lignes de publicité sont gardées (leurs statistiques y sont rattachées en CASCADE) : seuls leurs identifiants Meta et leur visuel
+ * sont vidés. Le visuel n'est plus montré nulle part : ses textes redeviennent modifiables (`update_visual_render`, migration 0031).
+ * Il reste celui de la campagne (`campaigns.visual_id`) et la prochaine publication le rattache.
  */
 async function forgetLocalRefs(run: Run): Promise<void> {
   const { row } = run;
   const emptied = await run.svc
     .from('ads')
-    .update({ meta_ad_id: null, meta_creative_id: null, status: 'paused' })
+    .update({ meta_ad_id: null, meta_creative_id: null, status: 'paused', visual_id: null })
     .eq('workspace_id', row.workspace_id)
     .eq('campaign_id', row.id);
   if (emptied.error !== null) throw new AppError('internal_error', { cause: emptied.error });

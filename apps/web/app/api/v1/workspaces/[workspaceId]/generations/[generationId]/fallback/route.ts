@@ -20,7 +20,7 @@ export const POST = api(
     const { deps } = mediaRuntime();
     const accepted = await acceptFallback(ctx, deps, generationIdParam(params));
     await enqueueSubmits(mediaJobs(), accepted.provider, accepted.attempts, (error) => {
-      logger.warn('Bascule : envoi non mis en file, la reprise s’en charge', {
+      logger.warn('Bascule : lancement non abouti (voir la cause), la reprise s’en charge', {
         requestId: ctx.requestId,
         err: error,
       });

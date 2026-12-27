@@ -31,10 +31,46 @@ export function isSensitiveKey(key: string): boolean {
 
 const MAX_DEPTH = 8;
 
+/** Longueur gardée d'un message d'erreur. Coupé AVANT les expressions ci-dessous : leur coût explose sur un texte très long. */
+const MAX_MESSAGE = 1_000;
+
+/** Jetons et adresses e-mail glissés dans le TEXTE d'une erreur (adresse appelée, en-tête) : jamais écrits. */
+const SENSITIVE_TEXT: readonly [RegExp, string][] = [
+  [/([?&][\w-]*(?:token|secret|signature|key|password|proof)[\w-]*=)[^&\s"']+/gi, `$1${REDACTED}`],
+  [/\beyJ[\w-]+(?:\.[\w-]+)*/g, REDACTED],
+  [/\b(api[-_]?key\s*[:=]\s*)[^\s"',&[]+/gi, `$1${REDACTED}`],
+  [/\bBearer\s+[^\s"',]+/gi, `Bearer ${REDACTED}`],
+  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, REDACTED],
+];
+
+function redactText(text: string): string {
+  const kept = text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE)}… [coupé]` : text;
+  return SENSITIVE_TEXT.reduce((out, [pattern, by]) => out.replace(pattern, by), kept);
+}
+
+/**
+ * Une erreur : nom, message, code et statut, puis sa CAUSE (l'erreur enveloppée, qui dit ce qui est vraiment en panne). Le détail
+ * d'un refus de la base (`details`, `hint`) n'est jamais écrit : il contient des valeurs de lignes.
+ */
+function redactError(error: object, depth: number): LogFields | string {
+  if (depth > MAX_DEPTH) return '[trop profond]';
+  const out: LogFields = {};
+  if (error instanceof Error) out.name = error.name;
+  if ('message' in error && typeof error.message === 'string')
+    out.message = redactText(error.message);
+  for (const key of ['code', 'status'] as const) {
+    const value: unknown = key in error ? Reflect.get(error, key) : undefined;
+    if (typeof value === 'string' || typeof value === 'number') out[key] = value;
+  }
+  const cause: unknown = 'cause' in error ? error.cause : undefined;
+  if (typeof cause === 'object' && cause !== null) out.cause = redactError(cause, depth + 1);
+  return out;
+}
+
 export function redact(value: unknown, depth = 0): unknown {
   if (depth > MAX_DEPTH) return '[trop profond]';
   if (Array.isArray(value)) return value.map((v: unknown) => redact(v, depth + 1));
-  if (value instanceof Error) return { name: value.name, message: value.message };
+  if (value instanceof Error) return redactError(value, depth);
   if (value instanceof Date) return value.toISOString();
   if (value !== null && typeof value === 'object') return redactFields(value, depth);
   return value;
