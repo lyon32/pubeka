@@ -49,6 +49,7 @@ const WebhookSchema = z.object({
     .object({
       id: z.string().min(1).max(100).optional(),
       reference: z.string().min(1).max(100).optional(),
+      amount: z.union([z.string().max(30), z.number()]).optional(),
     })
     .optional(),
 });
@@ -57,6 +58,14 @@ export interface SaspayWebhookSignal {
   readonly event: string;
   readonly transactionId?: string;
   readonly reference?: string;
+  /** Montant annoncé, en francs entiers : sert seulement à restreindre la recherche du paiement, jamais à confirmer. */
+  readonly amountXaf?: number;
+}
+
+function wholeAmount(amount: string | number | undefined): number | undefined {
+  if (amount === undefined || (typeof amount === 'string' && amount.trim() === '')) return undefined;
+  const value = Number(amount);
+  return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 /** Ce que le webhook dit, rien de plus : l'événement, l'identifiant de transaction, la référence. `undefined` si illisible. */
@@ -74,5 +83,6 @@ export function parseSaspayWebhook(rawBody: string): SaspayWebhookSignal | undef
     event,
     ...(data?.id === undefined ? {} : { transactionId: data.id }),
     ...(data?.reference === undefined ? {} : { reference: data.reference }),
+    ...(wholeAmount(data?.amount) === undefined ? {} : { amountXaf: wholeAmount(data?.amount) }),
   };
 }

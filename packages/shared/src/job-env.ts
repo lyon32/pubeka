@@ -155,7 +155,7 @@ export function parseMediaJobEnv(source: EnvSource = process.env): MediaJobEnv {
   return parseSubset(mediaJobSchema, source, fakeProvidersProblems);
 }
 
-// ---- Tâche des paiements en attente (S25, EC-PAY-02) : Supabase et SasPay, aucun secret de Meta, de chiffrement ni de webhook ------
+// ---- Tâche des paiements (S25, EC-PAY-02) : Supabase, SasPay et l'envoi d'e-mails ; aucun secret de Meta, de chiffrement ni de webhook ----
 // Mêmes règles croisées que l'application : l'adresse choisit l'environnement, une clé de test n'atteint jamais l'adresse réelle.
 
 const paymentJobSchema = z.object({
@@ -165,6 +165,10 @@ const paymentJobSchema = z.object({
   SUPABASE_SECRET_KEY: ENV_FIELDS.SUPABASE_SECRET_KEY,
   SASPAY_API_URL: ENV_FIELDS.SASPAY_API_URL,
   SASPAY_SECRET_KEY: ENV_FIELDS.SASPAY_SECRET_KEY,
+  // Reçus et alertes non partis, repris par la tâche : le même envoi que le site.
+  RESEND_API_KEY: ENV_FIELDS.RESEND_API_KEY,
+  EMAIL_FROM_NOTIFICATIONS: ENV_FIELDS.EMAIL_FROM_NOTIFICATIONS,
+  PAYMENT_ALERT_EMAIL: ENV_FIELDS.PAYMENT_ALERT_EMAIL,
   PUBEKA_FAKE_PROVIDERS: ENV_FIELDS.PUBEKA_FAKE_PROVIDERS,
 });
 export type PaymentJobEnv = z.infer<typeof paymentJobSchema>;

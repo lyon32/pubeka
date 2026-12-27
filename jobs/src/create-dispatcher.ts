@@ -20,6 +20,7 @@ import { mediaCollectHandler } from './handlers/media-collect';
 import { mediaDesignHandler } from './handlers/media-design';
 import { mediaSubmitHandler } from './handlers/media-submit';
 import { mediaSweepHandler } from './handlers/media-sweep';
+import { paymentsSweepHandler } from './handlers/payments-sweep';
 import { systemPingHandler } from './handlers/system-ping';
 
 /** Gestionnaires disponibles en mode `inline` : un par tâche, la même logique que sous Trigger.dev. */
@@ -28,6 +29,7 @@ export const inlineHandlers = [
   registerHandler(analysisRunHandler),
   registerHandler(fxRefreshHandler),
   registerHandler(creditsSettleHandler),
+  registerHandler(paymentsSweepHandler),
   registerHandler(campaignPublishHandler),
   registerHandler(campaignReconcileHandler),
   registerHandler(campaignLockPauseHandler),

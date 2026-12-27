@@ -11,6 +11,7 @@ export * from './handlers/campaign-reconcile';
 export * from './handlers/campaign-lock-pause';
 export * from './handlers/campaign-explain';
 export * from './handlers/credits-settle';
+export * from './handlers/payments-sweep';
 export * from './handlers/fx-refresh';
 export * from './handlers/campaign-sync';
 export * from './handlers/media-design';

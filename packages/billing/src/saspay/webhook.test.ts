@@ -97,8 +97,19 @@ describe('TR-PAY-05 : lecture du webhook (un signal, jamais un montant)', () => 
       event: 'transaction.success',
       transactionId: 'tx_1',
       reference: 'TXN-1',
+      amountXaf: 7000,
     });
     expect(JSON.stringify(parsed)).not.toContain('22990000000');
+  });
+
+  it('le montant du corps ne sert qu’à restreindre la recherche : entier seulement, sinon ignoré', () => {
+    const of = (amount: unknown) =>
+      parseSaspayWebhook(JSON.stringify({ event: 'transaction.success', data: { amount } }));
+    expect(of(7000)).toEqual({ event: 'transaction.success', amountXaf: 7000 });
+    expect(of('12000.00')).toEqual({ event: 'transaction.success', amountXaf: 12000 });
+    expect(of('7000.50')).toEqual({ event: 'transaction.success' });
+    expect(of('abc')).toEqual({ event: 'transaction.success' });
+    expect(of(-5)).toEqual({ event: 'transaction.success' });
   });
 
   it('accepte un événement sans données', () => {

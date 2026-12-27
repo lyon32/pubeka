@@ -189,6 +189,8 @@ export const ENV_FIELDS = {
   RESEND_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
   EMAIL_FROM_NOTIFICATIONS: optionalText,
   EMAIL_FROM_SUPPORT: optionalText,
+  // Adresse de la personne qui gère Pubeka : elle reçoit l'alerte d'un paiement reçu mais non activé (S25). Jamais écrite en dur.
+  PAYMENT_ALERT_EMAIL: z.email().optional(),
   // 1.9 Trigger.dev
   TRIGGER_SECRET_KEY: z.string().startsWith('tr_').optional(),
   TRIGGER_PROJECT_REF: z.string().startsWith('proj_').optional(),
