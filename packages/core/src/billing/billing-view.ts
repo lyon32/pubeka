@@ -3,7 +3,6 @@
 // Sans essai ni formule : `plan` et `status` valent null. Pendant l'essai : `plan` vaut `trial`. Prix : voir ./price.ts (FCFA facturé).
 import {
   graceEndsAt,
-  upgradeQuote,
   workspaceAccess,
   type AccessSubscription,
   type SubscriptionStatus,
@@ -36,6 +35,7 @@ import {
   type PriceView,
   type RateRow,
 } from './price';
+import { upgradeOffer } from './upgrade-offer';
 
 export interface BillingPlanView {
   code: PlanCode;
@@ -45,7 +45,15 @@ export interface BillingPlanView {
   max_pages: number;
   max_members: number;
   features: Record<string, boolean>;
-  upgrade: { amount: PriceView; extra_credits: number; period_end: string } | null;
+  upgrade: {
+    amount: PriceView;
+    savings: PriceView;
+    extra_credits: number;
+    credits_now: number;
+    credits_after: number;
+    next_month_credits: number;
+    period_end: string;
+  } | null;
 }
 
 export interface Billing {
@@ -54,6 +62,8 @@ export interface Billing {
   period_start: string | null;
   period_end: string | null;
   grace_until: string | null;
+  /** Faux pendant une période payée : aucun paiement d'avance, seule la montée est possible. */
+  can_subscribe: boolean;
   trial: { available: boolean; campaigns: number; visuals: number; days: number };
   credits: CreditBalances;
   credits_expire_at: string | null;
@@ -152,8 +162,14 @@ export async function getBilling(ctx: MemberCtx): Promise<Billing> {
   const upgradeFrom = paidInPeriod ? plans.find((p) => p.code === current) : undefined;
   const planViews: BillingPlanView[] = plans.map((plan) => {
     const upgrade =
-      sub !== null && upgradeFrom !== undefined && plan.price_xaf > upgradeFrom.price_xaf
-        ? upgradeQuote(upgradeFrom, plan, { period_end: sub.period_end })
+      sub !== null && upgradeFrom !== undefined
+        ? upgradeOffer({
+            current: upgradeFrom,
+            target: plan,
+            sub,
+            now,
+            creditsNow: balances.total,
+          })
         : null;
     return {
       code: plan.code,
@@ -164,12 +180,16 @@ export async function getBilling(ctx: MemberCtx): Promise<Billing> {
       max_members: plan.max_members,
       features: plan.features,
       upgrade:
-        upgrade === null || sub === null
+        upgrade === null
           ? null
           : {
-              amount: priceView(upgrade.amount_xaf, pricing),
-              extra_credits: upgrade.extra_credits,
-              period_end: sub.period_end,
+              amount: priceView(upgrade.amountXaf, pricing),
+              savings: priceView(upgrade.savingsXaf, pricing),
+              extra_credits: upgrade.extraCredits,
+              credits_now: upgrade.creditsNow,
+              credits_after: upgrade.creditsAfter,
+              next_month_credits: upgrade.nextMonthCredits,
+              period_end: upgrade.periodEnd,
             },
     };
   });
@@ -177,7 +197,10 @@ export async function getBilling(ctx: MemberCtx): Promise<Billing> {
   const converted =
     creditPrice.local?.converted === true ||
     planViews.some(
-      (p) => p.price.local?.converted === true || p.upgrade?.amount.local?.converted === true,
+      (p) =>
+        p.price.local?.converted === true ||
+        p.upgrade?.amount.local?.converted === true ||
+        p.upgrade?.savings.local?.converted === true,
     );
   return {
     plan: sub === null ? null : sub.status === 'trialing' ? 'trial' : asPlanCode(sub.plan_code),
@@ -185,6 +208,7 @@ export async function getBilling(ctx: MemberCtx): Promise<Billing> {
     period_start: sub?.period_start ?? null,
     period_end: sub?.period_end ?? null,
     grace_until: accessSub === null ? null : (graceEndsAt(accessSub)?.toISOString() ?? null),
+    can_subscribe: !paidInPeriod,
     trial: {
       available: !owner.trial_used && sub === null,
       campaigns: settings.trialCampaigns,

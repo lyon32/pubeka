@@ -1342,16 +1342,26 @@ paths:
       tags: [ Facturation et crédits ]
       operationId: createCheckout
       summary: Créer une session de paiement SasPay (formule, passage supérieur, crédits)
-      description: Le montant est **calculé par le serveur** ; le client n'envoie jamais de prix.
+      description: |
+        Le montant est **calculé par le serveur** ; le client n'envoie jamais de prix. Un seul mois à la fois : **aucun paiement d'avance**.
+        Pendant une période payée, `subscription` est refusée pour toute formule (`409 conflict`, `meta.reason: period_in_progress`) ; seule la
+        montée (`upgrade`) est possible. Les frais de paiement SasPay sont à la charge du client et dépendent de l'opérateur choisi sur la page
+        SasPay : aucun montant de frais n'est annoncé ici (il est écrit sur le reçu, `Payment.fees_xaf`).
+        Refus métier (`409 conflict`, `meta.reason`) : `period_in_progress`, `upgrade_period_too_long`, `no_subscription`, `not_higher_plan`,
+        `payment_not_pending` (la demande rejouée est déjà réglée ou fermée), `checkout_expired` (session expirée : refaire une demande avec une
+        nouvelle clé). Résultat incertain chez SasPay : `502 payment_provider_error`, **aucune relance automatique**, la personne peut réessayer.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/CheckoutRequest' } } }
       responses:
         '201': { description: Session créée, content: { application/json: { schema: { $ref: '#/components/schemas/Checkout' } } } }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '502': { $ref: '#/components/responses/BadGateway' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
         '200': { description: 'Une session de paiement en attente existe déjà pour cet objet : elle est renvoyée', content: { application/json: { schema: { $ref: '#/components/schemas/Checkout' } } } }
   /workspaces/{workspaceId}/payments:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
@@ -1362,7 +1372,11 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentList' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/payments/{paymentId}:
     parameters:
       - { $ref: '#/components/parameters/WorkspaceId' }
@@ -1371,9 +1385,14 @@ paths:
       tags: [ Facturation et crédits ]
       operationId: getPayment
       summary: État d'un paiement (sondé par l'écran « Paiement en cours de vérification »)
+      description: "Tant que le paiement est en attente, la lecture relit chez SasPay au plus une fois toutes les 15 secondes par paiement (jamais plus : 300 requêtes par minute pour le compte SasPay) ; une panne de SasPay ne fait pas échouer la lecture, l'état connu est rendu. Permise quand l'espace est verrouillé ou suspendu."
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/payment-proofs:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
     post:
@@ -1532,12 +1551,15 @@ paths:
     post:
       tags: [ Webhooks ]
       operationId: saspayWebhook
-      summary: Événements de paiement SasPay
+      summary: "Événements de paiement SasPay (un signal : le paiement est relu chez SasPay avant toute activation)"
+      description: "Signature X-Webhook-Signature (HMAC-SHA256 de « horodatage.corps brut ») et X-Webhook-Timestamp (5 minutes au plus) vérifiées sur le corps brut avant toute lecture du JSON ; fausse ou absente : 401 webhook_signature_invalid. Le corps n'est qu'un signal : la session puis la transaction sont relues chez SasPay, jamais crues. 200 avec status processed (relu), duplicate (même corps déjà traité), deferred (paiement pas encore trouvé : réception gardée, reprise par la tâche toutes les 5 minutes) ou ignored (webhook.test, événement inconnu, corps illisible). Panne de SasPay : 502 payment_provider_error, SasPay réessaie ; secret non réglé : 503 provider_unavailable. Aucune donnée personnelle n'est gardée."
       security: [ { webhookSignature: [] } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
-        '200': { description: Traité (ou déjà traité — idempotent) }
+        '200': { description: "Traité, déjà traité, gardé ou ignoré (champ status)", content: { application/json: { schema: { type: object, required: [ status ], properties: { status: { type: string, enum: [ processed, duplicate, deferred, ignored ] } } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /webhooks/meta:
     get:
       tags: [ Webhooks ]
@@ -2819,16 +2841,21 @@ components:
         features: { type: object, additionalProperties: { type: boolean } }
         upgrade:
           type: [ object, 'null' ]
-          description: "Montée vers cette formule depuis la formule payée en cours ; `null` sinon"
-          required: [ amount, extra_credits, period_end ]
+          description: "Montée vers cette formule depuis la formule payée en cours ; `null` sinon (aucun abonnement, essai, période terminée ou en grâce, fin de période au-delà du mois en cours). Tout est calculé par le serveur : l'écran affiche, il ne calcule rien."
+          required: [ amount, savings, extra_credits, credits_now, credits_after, next_month_credits, period_end ]
           properties:
             amount: { $ref: '#/components/schemas/PriceView' }
-            extra_credits: { type: integer }
+            savings: { $ref: '#/components/schemas/PriceView' }
+            extra_credits: { type: integer, description: "Crédits ajoutés (différence de crédits des deux formules)" }
+            credits_now: { type: integer, description: "Crédits restants aujourd'hui (tous seaux)" }
+            credits_after: { type: integer, description: "Total après la montée : crédits restants + crédits ajoutés, jamais une remise à zéro" }
+            next_month_credits: { type: integer, description: "Crédits du mois suivant si le client renouvelle cette formule" }
             period_end: { type: string, format: date-time, description: "La fin de période ne bouge pas" }
     Billing:
       type: object
-      required: [ plan, status, period_start, period_end, grace_until, trial, credits, credits_expire_at, credit_price, quotas, plans, fx_attribution ]
+      required: [ plan, status, period_start, period_end, grace_until, can_subscribe, trial, credits, credits_expire_at, credit_price, quotas, plans, fx_attribution ]
       properties:
+        can_subscribe: { type: boolean, description: "Faux pendant une période payée : aucun paiement d'avance, seule la montée est possible (`plans[].upgrade`)" }
         plan: { type: [ string, 'null' ], enum: [ trial, starter, pro, business, null ], description: "`null` : ni essai ni formule" }
         status: { type: [ string, 'null' ], enum: [ trialing, active, grace, read_only, canceled, null ] }
         period_start: { type: [ string, 'null' ], format: date-time }
@@ -2877,25 +2904,28 @@ components:
         credits_qty: { type: integer, minimum: 1, maximum: 1000 }
     Checkout:
       type: object
-      required: [ payment_id, checkout_url, amount, fees_xaf, total_xaf ]
+      description: "Aucun champ de frais : ils dépendent de l'opérateur choisi sur la page SasPay et ne sont connus qu'après le paiement (`Payment.fees_xaf`)."
+      required: [ payment_id, checkout_url, amount_xaf, expires_at ]
       properties:
         payment_id: { type: string, format: uuid }
         checkout_url: { type: string, format: uri }
-        amount: { $ref: '#/components/schemas/Money' }
-        fees_xaf: { type: integer }
-        total_xaf: { type: integer }
-        expires_at: { type: string, format: date-time }
+        amount_xaf: { type: integer, minimum: 1, description: "Prix calculé par le serveur, en FCFA, hors frais de paiement" }
+        expires_at: { type: [ string, 'null' ], format: date-time }
     Payment:
       type: object
-      required: [ id, purpose, amount_xaf, status ]
+      description: "`fees_xaf` et `debited_xaf` valent `null` tant que le paiement n'est pas confirmé (`status` autre que `succeeded`)."
+      required: [ id, purpose, plan_code, credits_qty, amount_xaf, fees_xaf, debited_xaf, status, paid_at, created_at ]
       properties:
         id: { type: string, format: uuid }
         purpose: { type: string, enum: [ subscription, upgrade, credits ] }
-        amount_xaf: { type: integer }
-        fees_xaf: { type: integer }
+        plan_code: { type: [ string, 'null' ], enum: [ starter, pro, business, null ], description: "Formule payée (`subscription`) ou visée (`upgrade`) ; `null` pour des crédits" }
+        credits_qty: { type: [ integer, 'null' ], minimum: 1, description: "Crédits achetés ; `null` pour une formule" }
+        amount_xaf: { type: integer, description: "Prix, hors frais de paiement" }
+        fees_xaf: { type: [ integer, 'null' ], minimum: 0, description: "Frais de paiement SasPay payés par le client, lus chez SasPay" }
+        debited_xaf: { type: [ integer, 'null' ], minimum: 0, description: "Total débité au client (prix + frais)" }
         status: { type: string, enum: [ pending, succeeded, failed, expired, manual ] }
         paid_at: { type: [ string, 'null' ], format: date-time }
-        receipt_url: { type: [ string, 'null' ], format: uri }
+        created_at: { type: string, format: date-time }
     PaymentList:
       type: object
       required: [ data ]

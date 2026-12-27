@@ -218,7 +218,7 @@ Puis remplacer la section 6 par le contenu de `/tmp/schema.md`.
 | ticket_status | open · waiting_user · closed |
 | workspace_status | active · read_only · suspended |
 
-### Tables (62)
+### Tables (63)
 
 #### `audit.admin_log`
 
@@ -518,6 +518,45 @@ RLS : activée · 0 politique(s) · schéma non exposé par l’API
 | n | `NOT NULL last_seen` |
 | n | `NOT NULL pattern` |
 | Clé primaire | `PRIMARY KEY (pattern)` |
+
+RLS : activée · 0 politique(s) · schéma non exposé par l’API
+
+#### `private.saspay_webhooks`
+
+| Colonne | Type | Null | Défaut |
+|---|---|---|---|
+| id | uuid | non | gen_random_uuid() |
+| body_sha256 | text | non |  |
+| event | text | non |  |
+| transaction_id | text | oui |  |
+| reference | text | oui |  |
+| state | text | non | 'received'::text |
+| attempts | integer | non | 0 |
+| last_error | text | oui |  |
+| received_at | timestamp with time zone | non | now() |
+| processed_at | timestamp with time zone | oui |  |
+
+| Contrainte | Définition |
+|---|---|
+| Contrôle | `CHECK ((attempts >= 0))` |
+| Contrôle | `CHECK ((body_sha256 ~ '^[0-9a-f]{64}$'::text))` |
+| Contrôle | `CHECK (((char_length(event) >= 1) AND (char_length(event) <= 80)))` |
+| Contrôle | `CHECK ((char_length(last_error) <= 300))` |
+| Contrôle | `CHECK ((char_length(reference) <= 200))` |
+| Contrôle | `CHECK ((state = ANY (ARRAY['received'::text, 'processed'::text, 'failed'::text])))` |
+| Contrôle | `CHECK ((char_length(transaction_id) <= 200))` |
+| n | `NOT NULL attempts` |
+| n | `NOT NULL body_sha256` |
+| n | `NOT NULL event` |
+| n | `NOT NULL id` |
+| n | `NOT NULL received_at` |
+| n | `NOT NULL state` |
+| Clé primaire | `PRIMARY KEY (id)` |
+| Unique | `UNIQUE (body_sha256)` |
+
+| Index | Définition |
+|---|---|
+| saspay_webhooks_todo_idx | `private.saspay_webhooks USING btree (received_at, id) WHERE (state <> 'processed'::text)` |
 
 RLS : activée · 0 politique(s) · schéma non exposé par l’API
 
@@ -1631,14 +1670,31 @@ RLS : activée · 2 politique(s)
 | raw_webhook | jsonb | oui |  |
 | created_at | timestamp with time zone | non | now() |
 | updated_at | timestamp with time zone | non | now() |
+| checkout_url | text | oui |  |
+| checkout_expires_at | timestamp with time zone | oui |  |
+| from_plan_code | text | oui |  |
+| from_period_end | timestamp with time zone | oui |  |
+| debited_xaf | bigint | oui |  |
+| fee_charge_mode | text | oui |  |
+| review_reason | text | oui |  |
+| last_checked_at | timestamp with time zone | oui |  |
+| receipt_sent_at | timestamp with time zone | oui |  |
+| alert_sent_at | timestamp with time zone | oui |  |
+| notice_attempted_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
 | Contrôle | `CHECK ((amount_xaf > 0))` |
+| Contrôle | `CHECK (((checkout_url IS NULL) OR (char_length(checkout_url) <= 500)))` |
 | Contrôle | `CHECK (((credits_qty IS NULL) OR ((credits_qty >= 1) AND (credits_qty <= 1000))))` |
+| Contrôle | `CHECK (((debited_xaf IS NULL) OR (debited_xaf >= 0)))` |
+| Contrôle | `CHECK ((fee_charge_mode = ANY (ARRAY['ADD_ON'::text, 'DEDUCTED'::text])))` |
 | Contrôle | `CHECK ((fees_xaf >= 0))` |
 | Contrôle | `CHECK ((char_length(method) <= 40))` |
+| Contrôle | `CHECK ((((purpose = 'credits'::payment_purpose) AND (credits_qty IS NOT NULL) AND (plan_code IS NULL)) OR ((purpose <> 'credits'::payment_purpose) AND (plan_code IS NOT NULL) AND (credits_qty IS NULL))))` |
 | Contrôle | `CHECK ((provider = 'saspay'::text))` |
+| Contrôle | `CHECK ((char_length(review_reason) <= 300))` |
+| Clé étrangère | `FOREIGN KEY (from_plan_code) REFERENCES plans(code)` |
 | Clé étrangère | `FOREIGN KEY (plan_code) REFERENCES plans(code)` |
 | Clé étrangère | `FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT` |
 | n | `NOT NULL amount_xaf` |
@@ -1657,7 +1713,11 @@ RLS : activée · 2 politique(s)
 
 | Index | Définition |
 |---|---|
+| payments_checkout_id_uq | `UNIQUE public.payments USING btree (provider_checkout_id) WHERE (provider_checkout_id IS NOT NULL)` |
+| payments_one_pending_per_object | `UNIQUE public.payments USING btree (workspace_id, ( CASE     WHEN (purpose = 'credits'::payment_purpose) THEN 'credits'::text     ELSE 'plan'::text END)) WHERE (status = 'pending'::payment_status)` |
+| payments_pending_idx | `public.payments USING btree (created_at) WHERE (status = 'pending'::payment_status)` |
 | payments_provider_payment_id_idx | `public.payments USING btree (provider_payment_id)` |
+| payments_workspace_created_idx | `public.payments USING btree (workspace_id, created_at DESC)` |
 
 RLS : activée · 1 politique(s)
 

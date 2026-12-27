@@ -13,6 +13,8 @@ import {
   parseCampaignMetaEnv,
   parseCampaignReconcileEnv,
   parseFxRefreshEnv,
+  parsePaymentJobEnv,
+  PAYMENT_JOB_ENV_NAMES,
 } from './job-env';
 
 const KEY_32 = Buffer.alloc(32, 7).toString('base64');
@@ -247,6 +249,99 @@ describe('campaign.explain-rejections : Supabase et la passerelle IA', () => {
         ...explain,
         NEXT_PUBLIC_APP_ENV: 'production',
         PUBEKA_FAKE_PROVIDERS: 'ai',
+      }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['PUBEKA_FAKE_PROVIDERS']);
+  });
+});
+
+describe('TR-SEC-05 : tâche des paiements (Supabase, SasPay et l’envoi d’e-mails, rien d’autre)', () => {
+  const payment = {
+    ...supabase,
+    NEXT_PUBLIC_APP_ENV: 'preview',
+    SASPAY_API_URL: 'https://sandbox-api.saspay.me/api/v1',
+    SASPAY_SECRET_KEY: 'sk_test_factice',
+    PAYMENT_ALERT_EMAIL: 'gestion@example.com',
+  };
+
+  it('liste exacte : aucun secret de Meta, de chiffrement ni de webhook', () => {
+    expect([...PAYMENT_JOB_ENV_NAMES].sort()).toEqual([
+      'EMAIL_FROM_NOTIFICATIONS',
+      'NEXT_PUBLIC_APP_ENV',
+      'NEXT_PUBLIC_SUPABASE_URL',
+      'PAYMENT_ALERT_EMAIL',
+      'PUBEKA_FAKE_PROVIDERS',
+      'RESEND_API_KEY',
+      'SASPAY_API_URL',
+      'SASPAY_SECRET_KEY',
+      'SUPABASE_SECRET_KEY',
+      'SUPABASE_URL',
+    ]);
+  });
+
+  it('l’adresse de l’alerte doit être une adresse e-mail (sinon la variable est nommée, jamais sa valeur)', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({ ...payment, PAYMENT_ALERT_EMAIL: 'pas-une-adresse' }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['PAYMENT_ALERT_EMAIL']);
+    expect(JSON.stringify(problems)).not.toContain('pas-une-adresse');
+    expect(
+      parsePaymentJobEnv({ ...payment, PAYMENT_ALERT_EMAIL: 'gestion@example.com' })
+        .PAYMENT_ALERT_EMAIL,
+    ).toBe('gestion@example.com');
+  });
+
+  it('EC-PAY-04 : la clé SasPay sans PAYMENT_ALERT_EMAIL est refusée, sauf avec un faux SasPay (la valeur n’est jamais écrite)', () => {
+    const bare: Record<string, string> = { ...payment };
+    delete bare.PAYMENT_ALERT_EMAIL;
+    const problems = problemsOf(() => parsePaymentJobEnv(bare));
+    expect(problems.map((p) => p.name)).toEqual(['PAYMENT_ALERT_EMAIL']);
+    expect(JSON.stringify(problems)).not.toContain('sk_test_');
+    expect(parsePaymentJobEnv({ ...bare, PUBEKA_FAKE_PROVIDERS: 'saspay' }).SASPAY_SECRET_KEY).toBe(
+      bare.SASPAY_SECRET_KEY,
+    );
+  });
+
+  it('démarre avec l’adresse de test et une clé de test hors production', () => {
+    expect(parsePaymentJobEnv(payment).SASPAY_API_URL).toBe(payment.SASPAY_API_URL);
+  });
+
+  it('démarre sans variable SasPay (faux SasPay)', () => {
+    const env = parsePaymentJobEnv({
+      ...supabase,
+      NEXT_PUBLIC_APP_ENV: 'development',
+      PUBEKA_FAKE_PROVIDERS: 'saspay',
+    });
+    expect(env.SASPAY_SECRET_KEY).toBeUndefined();
+  });
+
+  it('refuse l’adresse réelle hors production, sans écrire la valeur', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({ ...payment, SASPAY_API_URL: 'https://api.saspay.me/api/v1' }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['SASPAY_API_URL']);
+    expect(JSON.stringify(problems)).not.toContain('sk_test_');
+  });
+
+  it('refuse l’adresse de test en production et une clé de test en production', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({ ...payment, NEXT_PUBLIC_APP_ENV: 'production' }),
+    );
+    expect(problems.map((p) => p.name).sort()).toEqual(['SASPAY_API_URL', 'SASPAY_SECRET_KEY']);
+  });
+
+  it('refuse une clé sans adresse', () => {
+    expect(
+      problemsOf(() => parsePaymentJobEnv(without(payment, 'SASPAY_API_URL'))).map((p) => p.name),
+    ).toEqual(['SASPAY_API_URL']);
+  });
+
+  it('la fausse implémentation SasPay est refusée en production', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({
+        ...supabase,
+        NEXT_PUBLIC_APP_ENV: 'production',
+        PUBEKA_FAKE_PROVIDERS: 'saspay',
       }),
     );
     expect(problems.map((p) => p.name)).toEqual(['PUBEKA_FAKE_PROVIDERS']);

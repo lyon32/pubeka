@@ -325,12 +325,12 @@ Avec la fausse Meta (`PUBEKA_FAKE_PROVIDERS` contenant `meta`, ou `all`) l'inter
 | # | Situation | Comportement attendu | Réponse |
 |---|---|---|---|
 | EC-PAY-01 | Le webhook SasPay arrive avant le retour de l'utilisateur sur Pubeka | L'écran « Paiement en cours de vérification » interroge l'état et affiche le succès dès qu'il est connu | — |
-| EC-PAY-02 | Le webhook n'arrive jamais | Vérification planifiée des paiements en attente chez SasPay ; sans réponse après 24 h 🔶 → `expired` et proposition d'envoyer une preuve | — |
+| EC-PAY-02 | Le webhook n'arrive jamais | Tâche `payments.sweep` (toutes les 5 min) : relit chez SasPay les paiements en attente ; sans session après 10 min → `expired` ; à 24 h (ou à la fin de la session) la session est **annulée chez SasPay d'abord**, puis la ligne expire (annulation refusée = on relit, un client qui vient de payer est activé) ; un paiement `expired`/`failed` reste relu 72 h (argent reçu après la fermeture) ; proposition d'envoyer une preuve | — |
 | EC-PAY-03 | Deux paiements lancés dans deux onglets (clés d'idempotence différentes) | Une seule session de paiement **en attente** par espace et par objet : la deuxième demande renvoie la session existante 🔶 | `200` (session existante) |
 | EC-PAY-04 | Montant du paiement relu chez SasPay ≠ montant enregistré | **Pas d'activation** ; paiement en vérification manuelle ; alerte à l'administrateur | — |
 | EC-PAY-05 | Paiement réussi pour un espace supprimé entre-temps | Paiement enregistré, alerte à l'administrateur pour traitement manuel | — |
 | EC-PAY-06 | Passage à une formule supérieure la veille de la fin de période | Règle ✅ : différence de prix entière, même date de fin ; l'écran affiche avant le paiement « Ta période se termine dans 1 jour » 🔶 | — |
-| EC-PAY-07 | Formule inférieure programmée, puis formule supérieure avant la fin de la période | La formule inférieure programmée est annulée | — |
+| EC-PAY-07 | Formule inférieure programmée, puis formule supérieure avant la fin de la période | **Sans objet depuis la décision du 27/12/2026** : rien ne se programme (aucun engagement, aucun paiement d'avance). Aucune colonne de programmation n'existe et aucune formule n'est acceptée pendant la période payée (`period_in_progress`) : prouvé par `supabase/tests/payments.test.mjs` et `payments.int.test.ts` (« aucun paiement d'avance ») | — |
 | EC-PAY-08 | Preuve de paiement envoyée pour un paiement déjà activé | Refus | `409 conflict` |
 | EC-PAY-09 | Période qui commence un 31 | Le mois suivant se termine le **dernier jour** du mois s'il n'a pas de 31 (ex. 31 janvier → 28 ou 29 février) 🔶 | — |
 | EC-PAY-10 | Affichage en XOF au lieu de XAF | Les deux francs CFA ont la même valeur (même parité fixe avec l'euro) : seule l'unité affichée change, aucun calcul | — |

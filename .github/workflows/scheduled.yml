@@ -112,6 +112,8 @@ jobs:
         env:
           FAL_KEY: ${{ secrets.FAL_KEY }}
           HF_KEY: ${{ secrets.HF_KEY }}
+          # L'adresse choisit l'environnement : sans elle, une clé de test partirait vers l'API réelle (TR-SEC-05).
+          SASPAY_API_URL: https://sandbox-api.saspay.me/api/v1
           SASPAY_SECRET_KEY: ${{ secrets.SASPAY_TEST_SECRET_KEY }}
           META_TEST_ACCESS_TOKEN: ${{ secrets.META_TEST_ACCESS_TOKEN }}
           META_TEST_AD_ACCOUNT_ID: ${{ vars.META_TEST_AD_ACCOUNT_ID }}

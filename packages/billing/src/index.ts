@@ -24,3 +24,5 @@ export {
   type PlanPrice,
   type UpgradeQuote,
 } from './plans';
+// S25 : paiement SasPay (client, signature du webhook, faux pilotable).
+export * from './saspay';

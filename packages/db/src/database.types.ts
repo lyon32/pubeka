@@ -1627,13 +1627,22 @@ export type Database = {
       };
       payments: {
         Row: {
+          alert_sent_at: string | null;
           amount_xaf: number;
+          checkout_expires_at: string | null;
+          checkout_url: string | null;
           created_at: string;
           credits_qty: number | null;
+          debited_xaf: number | null;
+          fee_charge_mode: string | null;
           fees_xaf: number;
+          from_period_end: string | null;
+          from_plan_code: string | null;
           id: string;
           idempotency_key: string;
+          last_checked_at: string | null;
           method: string | null;
+          notice_attempted_at: string | null;
           paid_at: string | null;
           plan_code: string | null;
           provider: string;
@@ -1641,18 +1650,29 @@ export type Database = {
           provider_payment_id: string | null;
           purpose: Database['public']['Enums']['payment_purpose'];
           raw_webhook: Json | null;
+          receipt_sent_at: string | null;
+          review_reason: string | null;
           status: Database['public']['Enums']['payment_status'];
           updated_at: string;
           workspace_id: string;
         };
         Insert: {
+          alert_sent_at?: string | null;
           amount_xaf: number;
+          checkout_expires_at?: string | null;
+          checkout_url?: string | null;
           created_at?: string;
           credits_qty?: number | null;
+          debited_xaf?: number | null;
+          fee_charge_mode?: string | null;
           fees_xaf?: number;
+          from_period_end?: string | null;
+          from_plan_code?: string | null;
           id?: string;
           idempotency_key: string;
+          last_checked_at?: string | null;
           method?: string | null;
+          notice_attempted_at?: string | null;
           paid_at?: string | null;
           plan_code?: string | null;
           provider?: string;
@@ -1660,18 +1680,29 @@ export type Database = {
           provider_payment_id?: string | null;
           purpose: Database['public']['Enums']['payment_purpose'];
           raw_webhook?: Json | null;
+          receipt_sent_at?: string | null;
+          review_reason?: string | null;
           status?: Database['public']['Enums']['payment_status'];
           updated_at?: string;
           workspace_id: string;
         };
         Update: {
+          alert_sent_at?: string | null;
           amount_xaf?: number;
+          checkout_expires_at?: string | null;
+          checkout_url?: string | null;
           created_at?: string;
           credits_qty?: number | null;
+          debited_xaf?: number | null;
+          fee_charge_mode?: string | null;
           fees_xaf?: number;
+          from_period_end?: string | null;
+          from_plan_code?: string | null;
           id?: string;
           idempotency_key?: string;
+          last_checked_at?: string | null;
           method?: string | null;
+          notice_attempted_at?: string | null;
           paid_at?: string | null;
           plan_code?: string | null;
           provider?: string;
@@ -1679,11 +1710,20 @@ export type Database = {
           provider_payment_id?: string | null;
           purpose?: Database['public']['Enums']['payment_purpose'];
           raw_webhook?: Json | null;
+          receipt_sent_at?: string | null;
+          review_reason?: string | null;
           status?: Database['public']['Enums']['payment_status'];
           updated_at?: string;
           workspace_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'payments_from_plan_code_fkey';
+            columns: ['from_plan_code'];
+            isOneToOne: false;
+            referencedRelation: 'plans';
+            referencedColumns: ['code'];
+          },
           {
             foreignKeyName: 'payments_plan_code_fkey';
             columns: ['plan_code'];
@@ -2715,6 +2755,15 @@ export type Database = {
           outcome: string;
         }[];
       };
+      attach_checkout: {
+        Args: {
+          p_checkout_id: string;
+          p_checkout_url: string;
+          p_expires_at?: string;
+          p_payment: string;
+        };
+        Returns: boolean;
+      };
       attempts_of_job: {
         Args: { p_job: string; p_workspace: string };
         Returns: {
@@ -2773,6 +2822,30 @@ export type Database = {
       };
       clear_login_failures: { Args: { p_key: string }; Returns: undefined };
       complete_cutout: { Args: { p_sha: string; p_workspace: string }; Returns: boolean };
+      confirm_payment: {
+        Args: {
+          p_at: string;
+          p_currency: string;
+          p_debited_amount: number;
+          p_fee_mode?: string;
+          p_method?: string;
+          p_payment: string;
+          p_requested_amount: number;
+          p_transaction_id: string;
+        };
+        Returns: {
+          changed: boolean;
+          credits_added: number;
+          effect: string;
+          outcome: string;
+          payment_status: Database['public']['Enums']['payment_status'];
+          period_end: string;
+          period_start: string;
+          plan_code: string;
+          reason: string;
+          workspace_id: string;
+        }[];
+      };
       confirm_visuals_deleted: { Args: { p_ids: string[]; p_now?: string }; Returns: number };
       consume_credits: { Args: { job: string }; Returns: undefined };
       create_generation: {
@@ -2795,10 +2868,12 @@ export type Database = {
           outcome: string;
         }[];
       };
+      expire_payment: { Args: { p_at: string; p_payment: string }; Returns: boolean };
       fail_cutout: {
         Args: { p_now: string; p_sha: string; p_workspace: string };
         Returns: boolean;
       };
+      fail_payment: { Args: { p_at: string; p_payment: string }; Returns: boolean };
       finalize_generation: {
         Args: { p_error?: string; p_job: string };
         Returns: {
@@ -2838,6 +2913,10 @@ export type Database = {
           outcome: string;
           remaining: number;
         }[];
+      };
+      finish_saspay_webhook: {
+        Args: { p_at: string; p_error?: string; p_id: string; p_ok: boolean };
+        Returns: boolean;
       };
       get_meta_token: {
         Args: { conn: string; ws: string };
@@ -2896,6 +2975,11 @@ export type Database = {
         Args: { p_attempt: string; p_started_at?: string };
         Returns: boolean;
       };
+      mark_payment_checked: { Args: { p_at: string; p_payment: string }; Returns: boolean };
+      mark_payment_notified: {
+        Args: { p_at: string; p_kind: string; p_payment: string };
+        Returns: boolean;
+      };
       offer_fallback: { Args: { p_job: string }; Returns: boolean };
       overdue_generations: {
         Args: { p_image_minutes: number; p_limit?: number; p_now: string; p_video_minutes: number };
@@ -2905,6 +2989,16 @@ export type Database = {
           job_status: string;
           model_id: string;
           queued_at: string;
+          workspace_id: string;
+        }[];
+      };
+      payments_to_review: {
+        Args: { p_before: string; p_limit: number };
+        Returns: {
+          checkout_expires_at: string;
+          created_at: string;
+          id: string;
+          provider_checkout_id: string;
           workspace_id: string;
         }[];
       };
@@ -2937,6 +3031,20 @@ export type Database = {
         Returns: undefined;
       };
       record_rejection_pattern: { Args: { p_now: string; p_pattern: string }; Returns: number };
+      record_saspay_webhook: {
+        Args: {
+          p_at: string;
+          p_body_sha256: string;
+          p_event: string;
+          p_reference?: string;
+          p_transaction_id?: string;
+        };
+        Returns: {
+          id: string;
+          is_new: boolean;
+          state: string;
+        }[];
+      };
       record_webhook_event: { Args: { p_event_id: string; p_provider: string }; Returns: boolean };
       release_campaign_quota: {
         Args: { p_campaign: string; p_workspace: string };
@@ -2959,7 +3067,37 @@ export type Database = {
         Args: { p_campaign: string; p_now: string; p_workspace: string };
         Returns: boolean;
       };
+      reserve_checkout: {
+        Args: {
+          p_amount_xaf: number;
+          p_at: string;
+          p_credits_qty?: number;
+          p_idempotency_key: string;
+          p_plan_code?: string;
+          p_purpose: Database['public']['Enums']['payment_purpose'];
+          p_workspace: string;
+        };
+        Returns: {
+          checkout_expires_at: string;
+          checkout_id: string;
+          checkout_url: string;
+          outcome: string;
+          payment_id: string;
+          payment_status: Database['public']['Enums']['payment_status'];
+          reason: string;
+        }[];
+      };
       reserve_credits: { Args: { job: string; needed: number; ws: string }; Returns: boolean };
+      saspay_webhooks_to_retry: {
+        Args: { p_before: string; p_limit: number };
+        Returns: {
+          attempts: number;
+          event: string;
+          id: string;
+          reference: string;
+          transaction_id: string;
+        }[];
+      };
       set_active_ad_account: { Args: { p_id: string; ws: string }; Returns: undefined };
       set_page_active: {
         Args: {

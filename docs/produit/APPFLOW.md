@@ -494,7 +494,7 @@ Webhook Meta « refusée » ⟶ Modérateur ⟶ rapport
 
 ### 15.1 Écran Abonnement `/abonnement`
 - Formule actuelle, période (du JJ/MM au JJ/MM), crédits du mois restants, crédits achetés, historique des paiements (reçus téléchargeables).
-- **[Changer de formule]** · **[Payer le mois suivant]** · **[Acheter des crédits]**.
+- **[Changer de formule]** · **[Acheter des crédits]**. Pas de bouton « Payer le mois suivant » : **aucun paiement d'avance** (décision du 27/12/2026). Pendant la période payée, seule la montée vers une formule plus chère est possible ; une fois la période finie, le client paie le mois suivant (n'importe quelle formule).
 
 ### 15.2 Payer une formule
 ```mermaid
@@ -507,7 +507,7 @@ flowchart LR
   E -- rien reçu --> H[« Paiement en cours de vérification » · vérification automatique]
   H --> I[Envoyer une preuve de paiement]
 ```
-- Récapitulatif : « Starter — 5 000 XAF + frais SasPay X XAF = total ». « Aucun remboursement. Pas de prélèvement automatique : tu renouvelles chaque mois. »
+- Récapitulatif : « Starter — 5 000 F + frais de paiement SasPay » (prix + frais de paiement SasPay, **sans montant** : les frais dépendent de l'opérateur choisi sur la page SasPay ; le montant exact est écrit sur le reçu). « Aucun remboursement. Pas de prélèvement automatique : tu renouvelles chaque mois. »
 - Retour de SasPay : écran « Paiement en cours de vérification… » jusqu'au webhook (rafraîchi seul).
 
 ### 15.3 Acheter des crédits `/credits/acheter`
@@ -522,7 +522,7 @@ flowchart LR
 Formulaire : numéro de transaction, capture, montant, date → **[Envoyer]** ⟶ ticket « Paiement » créé ⟶ visible dans l'administration ⟶ activation manuelle ⟶ notification + e-mail.
 
 ### 15.6 Rappels
-J-3, J-1, J0 : bandeau + notification + e-mail « Ton abonnement se termine le JJ/MM. **[Payer]** ».
+Décision du 27/12/2026 : à **J-3** et **J-1**, bandeau + notification + e-mail « Ton abonnement finit le JJ/MM », **sans bouton** (le client ne peut pas payer d'avance). Le bouton **[Payer]** apparaît **le jour de la fin** (J0), puis pendant les **3 jours de délai** (grâce). Le mois payé en retard commence le jour du paiement.
 
 ---
 

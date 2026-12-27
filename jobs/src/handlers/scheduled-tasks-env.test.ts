@@ -45,6 +45,20 @@ vi.mock('@pubeka/core', async (importOriginal) => {
       more: false,
       failed: {},
     }),
+    sweepPayments: done('payments', {
+      webhooks: 0,
+      webhooksAbandoned: 0,
+      reviewed: 0,
+      settled: 0,
+      closed: 0,
+      cancelled: 0,
+      expiredWithoutSession: 0,
+      closedReread: 0,
+      receipts: 0,
+      alerts: 0,
+      more: false,
+      failed: {},
+    }),
     reconcilePublications: done('reconcile', {}),
     pauseLockedWorkspaces: done('pause', { workspaces: 0, paused: 0, failed: [] }),
     syncCampaignStats: done('stats', {}),
@@ -86,6 +100,15 @@ const MEDIA = {
   NEXT_PUBLIC_APP_ENV: 'production',
   NEXT_PUBLIC_APP_URL: 'https://app.pubeka.com',
 };
+// Tâche des paiements : Supabase et SasPay (adresse de TEST hors production) et l'adresse de l'alerte (obligatoire avec une clé SasPay).
+// L'envoi d'e-mails est facultatif ici : sans clé Resend, un reçu reste à reprendre.
+const PAYMENTS = {
+  ...SUPABASE,
+  NEXT_PUBLIC_APP_ENV: 'development',
+  SASPAY_API_URL: 'https://sandbox-api.saspay.me/api/v1',
+  SASPAY_SECRET_KEY: 'sk_test_factice',
+  PAYMENT_ALERT_EMAIL: 'gestion@example.com',
+};
 const EXPLAIN = {
   ...SUPABASE,
   NEXT_PUBLIC_APP_ENV: 'production',
@@ -103,6 +126,7 @@ const MINIMAL: Record<string, { env: Record<string, string>; reaches: string }> 
   'fx.refresh': { env: SUPABASE, reaches: 'fx' },
   'media.cleanup': { env: MEDIA, reaches: 'cleanup' },
   'media.sweep': { env: MEDIA, reaches: 'sweep' },
+  'payments.sweep': { env: PAYMENTS, reaches: 'payments' },
 };
 const REQUIRED = Object.entries(MINIMAL).flatMap(([id, { env }]) =>
   Object.keys(env).map((name) => ({ id, name })),
@@ -164,7 +188,12 @@ describe('S16b — variables minimales des tâches planifiées', () => {
         );
       const message = messagesOf(error);
       expect(message).toContain(name);
-      for (const secret of ['sb_secret_factice', 'ab'.repeat(16), 'cle-ia-factice']) {
+      for (const secret of [
+        'sb_secret_factice',
+        'ab'.repeat(16),
+        'cle-ia-factice',
+        'sk_test_factice',
+      ]) {
         expect(message).not.toContain(secret);
       }
       expect(state.used).toEqual([]);

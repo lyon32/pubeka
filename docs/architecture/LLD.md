@@ -575,9 +575,12 @@ export function sameCfaValue(a: string, b: string): boolean;                    
 // createCampaignQuotaHooks(svc, now) (beforeSpend / afterAccepted / release de PublishHooks), settleCreditsSweep(ctx) (tâche `credits.settle`).
 // `createRunPublicationDeps(env, now, svc)` prend désormais le client service (les points d'accroche du quota en ont besoin).
 
-export function checkoutAmount(args: { purpose: PaymentPurpose; plan?: Plan; creditsQty?: number;
-                                       creditPriceXaf: number; saspayFeeRate: number }): { amount_xaf: number; fees_xaf: number; total_xaf: number };
-// Tout en entiers ; frais arrondis au FCFA supérieur ; jamais de montant venant du client.
+// S25 : `checkoutAmount` n'est plus une fonction pure de `billing` : le prix vient de la base, donc il vit dans `core/billing` (voir plus bas).
+// Plus de `saspayFeeRate` ni de `fees_xaf`/`total_xaf` : le client paie les frais (`ADD_ON`), ils dépendent de l'opérateur choisi sur la page
+// SasPay et ne sont connus qu'après le paiement (lus chez SasPay, écrits sur le reçu).
+export function upgradeOffer(args: { current: PlanPrice; target: PlanPrice; sub: { period_start: string; period_end: string }; now: Date; creditsNow: number }):
+  { amountXaf; savingsXaf; extraCredits; creditsNow; creditsAfter; nextMonthCredits; periodEnd } | null;   // core/billing/upgrade-offer.ts
+// ce que `GET billing` met dans `plans[].upgrade` : null si la cible n'est pas plus chère ou si la fin de l'abonnement dépasse le mois en cours.
 
 export function vatTotal(budgetUsdCents: number, vatRate: number): { vat_usd_cents: number; total_usd_cents: number };
 export function convert(amount: Money, to: Currency, rate: FxRate): Money;   // arrondi au FCFA le plus proche
@@ -586,13 +589,21 @@ export function convert(amount: Money, to: Currency, rate: FxRate): Money;   // 
 `packages/core/src/billing/` :
 
 ```ts
-export async function createCheckout(ctx: OwnerCtx, input: CheckoutRequest): Promise<Checkout>;
-export async function onPaymentConfirmed(svc: ServiceCtx, paymentId: string): Promise<void>;
-// 1. relit le paiement chez SasPay (on ne croit pas le webhook seul) ; 2. vérifie le montant enregistré ;
-// 3. selon purpose : prolonge l'abonnement / applique l'upgrade / ajoute les crédits au registre ;
-// 4. paie la récompense de parrainage si c'est le premier paiement du filleul ; 5. reçu par e-mail.
-// Idempotent : un paiement déjà 'succeeded' ne déclenche rien.
+export async function checkoutAmount(ctx, request: CheckoutRequest): Promise<{ purpose; planCode; creditsQty; amountXaf; periodEnd }>;
+// Formule : prix en base ; montée : `upgradeQuote` (différence) depuis la formule payée en cours ; crédits : `creditsAmountXaf`. Jamais un montant
+// du navigateur (schéma strict `checkoutRequestSchema`). La base le recalcule (`reserve_checkout`, `amount_mismatch`).
+export async function createCheckout(ctx: MemberCtx, deps: PaymentDeps, request: CheckoutRequest, idempotencyKey: string): Promise<{ created: boolean; checkout: Checkout }>;
+// created → UNE tentative chez SasPay (incertain : 502 `payment_provider_error`, jamais relancé) puis `attachCheckout` ; existing → la même session
+// (sans adresse : on en ouvre une, l'attache désigne la gagnante) ; replace → `onPaymentConfirmed` de l'ancienne d'abord (payée : confirmée, pas
+// remplacée), puis annulation ; refused → code de la liste fermée. `expires_at` = 24 h, jamais au-delà de la fin de l'abonnement pour une montée.
+export async function onPaymentConfirmed(ctx: ServiceCtx, deps: PaymentDeps, paymentId: string): Promise<PaymentReview>;
+// relit la SESSION puis la TRANSACTION (`verify`) chez SasPay ; ne confirme que sur PAID + SUCCESS ; `confirm_payment` décide de tout ;
+// `applied` → un reçu, `manual` → une alerte, chacun une seule fois. Un essai échoué dans une session PENDING ne ferme rien.
+export async function listPayments(ctx: MemberCtx, input, codec): Promise<{ data: Payment[]; next_cursor: string | null }>;
+export async function getPayment(ctx: MemberCtx, paymentId: string): Promise<Payment>;   // frais et total débité nuls tant que non confirmé
 ```
+
+`packages/billing/src/saspay/` (S25) : `createSaspayClient`, `verifySaspayWebhook` (corps brut, ±5 min, temps constant), `FakeSaspay` pilotable. Garde d'adresse de démarrage : `saspayEnvProblems` (`packages/shared/src/env.ts`).
 
 ### 6.10 Agents — `packages/agents/src/runtime/run-agent.ts`
 

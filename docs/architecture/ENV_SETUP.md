@@ -91,9 +91,11 @@ Vérifié dans la documentation SasPay ✅ : authentification `Authorization: Be
 
 | Variable | Rôle | Lue par | Local | Forme |
 |---|---|---|---|---|
-| `SASPAY_API_URL` | Adresse de l'API | W J | ○ | `https://api.saspay.me/api/v1` |
-| `SASPAY_SECRET_KEY` | Clé secrète marchande. **`sk_live_` uniquement en production.** | W J | ○ | `sk_test_…` · `sk_live_…` |
+| `SASPAY_API_URL` | Adresse de l'API. **C'est elle, et non la clé, qui choisit l'environnement** : une clé `sk_test_` envoyée à l'adresse réelle débite du vrai argent ([introduction](https://docs.saspay.me/api-reference/introduction)). Hors production : **seulement** `https://sandbox-api.saspay.me/api/v1`. Production : **seulement** `https://api.saspay.me/api/v1`. | W J | ○ | `https://sandbox-api.saspay.me/api/v1` · `https://api.saspay.me/api/v1` |
+| `SASPAY_SECRET_KEY` | Clé secrète marchande. **`sk_test_` avec l'adresse de test hors production, `sk_live_` avec l'adresse réelle en production, jamais autrement.** | W J | ○ | `sk_test_…` · `sk_live_…` |
 | `SASPAY_WEBHOOK_SECRET` | Secret de signature des webhooks. **SasPay ne l'affiche qu'une seule fois**, à la création ou à la rotation : le copier immédiatement dans le coffre. | W | ○ | texte |
+
+**Garde d'adresse (TR-SEC-05)** : au démarrage, l'application et la tâche des paiements refusent, après lecture par `new URL`, toute adresse qui n'est pas **exactement** celle de l'environnement (http, adresse imitée, identifiants, port, chemin, paramètre ou barre finale refusés), une clé sans adresse, une adresse sans clé, `sk_test_` en production et `sk_live_` hors production. Le message nomme la variable, jamais sa valeur. Le client SasPay refait ce contrôle avant chaque appel. Aucune variable SasPay et `saspay` dans `PUBEKA_FAKE_PROVIDERS` restent permis hors production.
 
 ### 1.6 IA texte et lecture des sources
 
@@ -124,6 +126,7 @@ Vérifié dans la documentation SasPay ✅ : authentification `Authorization: Be
 | `RESEND_WEBHOOK_SECRET` | Vérification des webhooks Resend (signature Svix) | W | ○ | `whsec_…` |
 | `EMAIL_FROM_NOTIFICATIONS` | Expéditeur des notifications | W J | ○ | `Pubeka <notifications@pubeka.com>` |
 | `EMAIL_FROM_SUPPORT` | Expéditeur des réponses du support | W J | ○ | `Pubeka <support@pubeka.com>` |
+| `PAYMENT_ALERT_EMAIL` | **Nouvelle (S25).** Adresse de la personne qui gère Pubeka : elle reçoit l'alerte d'un paiement **reçu par SasPay mais non activé** (montant ou monnaie anormal, transaction déjà utilisée, montée après la fin de l'abonnement…). Jamais écrite en dur dans le code. **Obligatoire dès que `SASPAY_SECRET_KEY` est présente** (sauf avec un faux SasPay : `PUBEKA_FAKE_PROVIDERS` contenant `saspay` ou valant `all`) : l'application et la tâche refusent de démarrer sans elle, en nommant la variable et jamais une valeur (sinon la personne n'est jamais prévenue, ni le client dont la montée arrive trop tard). Si elle manque malgré tout au moment d'envoyer, une erreur est journalisée et l'alerte reste « non partie » : la tâche `payments.sweep` la renverra. | W J | ○ (● avec la clé SasPay) | adresse e-mail |
 
 En local, les e-mails de **connexion** (lien magique, confirmation) ne passent pas par Resend : ils arrivent dans la boîte de test de Supabase (§3.6).
 
@@ -136,7 +139,7 @@ En local, les e-mails de **connexion** (lien magique, confirmation) ne passent p
 | `TRIGGER_ACCESS_TOKEN` | Déploiement des tâches depuis la CI (environnements GitHub, CI_CD §9.3) | CI | — | `tr_pat_…` |
 | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `VERCEL_AUTOMATION_BYPASS_SECRET` | Déploiement Vercel et tests de fumée de la préproduction depuis la CI | CI | — | texte |
 
-**Tâches planifiées (déclarées dans le code, créées au déploiement)** : `campaign.sync-status` (15 min), `campaign.sync-stats` (1 h), `campaign.reconcile` (10 min), `campaign.explain-rejections` (5 min), `fx.refresh` (6 h), `credits.settle` (1 j, 00:05 UTC, S24 : crédits du mois) et, depuis S19b, `campaign.lock-pause` (10 min : pause automatique des publicités des espaces verrouillés ; dossier `jobs/src/schedules`, dans `dirs` de `trigger.config.ts`). La planification existe dès le déploiement des tâches ; **sans les variables ci-dessous, elle tourne mais ÉCHOUE bruyamment** (erreur de configuration ou `provider_unavailable`, visible dans Trigger.dev), jamais en silence. Variables à poser sur Trigger.dev (staging puis production ; démarche 👤 de la personne) : **liste exacte par tâche au §1.13**.
+**Tâches planifiées (déclarées dans le code, créées au déploiement)** : `campaign.sync-status` (15 min), `campaign.sync-stats` (1 h), `campaign.reconcile` (10 min), `campaign.explain-rejections` (5 min), `fx.refresh` (6 h), `credits.settle` (1 j, 00:05 UTC, S24 : crédits du mois), `payments.sweep` (5 min, S25 : relecture des paiements chez SasPay, reçus et alertes non partis) et, depuis S19b, `campaign.lock-pause` (10 min : pause automatique des publicités des espaces verrouillés ; dossier `jobs/src/schedules`, dans `dirs` de `trigger.config.ts`). La planification existe dès le déploiement des tâches ; **sans les variables ci-dessous, elle tourne mais ÉCHOUE bruyamment** (erreur de configuration ou `provider_unavailable`, visible dans Trigger.dev), jamais en silence. Variables à poser sur Trigger.dev (staging puis production ; démarche 👤 de la personne) : **liste exacte par tâche au §1.13**.
 
 ### 1.10 Suivi
 
@@ -165,6 +168,7 @@ Depuis S16b, chaque tâche ne valide que le sous-ensemble qu'elle lit (`packages
 |---|---|
 | `fx.refresh` (toutes les 6 heures) | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY` (et `SUPABASE_URL` si elle est réglée sur Vercel). Rien d'autre (aucune clé de taux : ExchangeRate-API en accès ouvert). |
 | `credits.settle` (chaque jour à 00:05 UTC) | Les mêmes que `fx.refresh` : `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY` (et `SUPABASE_URL`). Rien d'autre. |
+| `payments.sweep` (toutes les 5 minutes, S25) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SASPAY_API_URL` et `SASPAY_SECRET_KEY` (l'adresse de TEST `https://sandbox-api.saspay.me/api/v1` hors production ; la garde d'adresse refuse de démarrer sinon) ; `PAYMENT_ALERT_EMAIL` (obligatoire avec la clé SasPay) ; pour les reçus et alertes repris : `RESEND_API_KEY`, `EMAIL_FROM_NOTIFICATIONS` (chaque envoi a un délai maximal de 10 secondes) ; facultatives : `SUPABASE_URL`, `PUBEKA_FAKE_PROVIDERS` (préproduction). **Pas** `SASPAY_WEBHOOK_SECRET` : la signature se vérifie dans la route, sur Vercel. Sans ces variables la tâche tourne mais échoue bruyamment ; aucun paiement ne se perd, il est relu à la passe suivante. |
 | `campaign.reconcile` (toutes les 10 minutes) et `campaign.publish` (quand `PUBEKA_JOB_DISPATCH=trigger`) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `TOKEN_ENCRYPTION_KEYS` (IDENTIQUE à Vercel : sinon les jetons Meta ne se déchiffrent pas), `TOKEN_ENCRYPTION_ACTIVE_KEY_ID`, `META_APP_ID`, `META_APP_SECRET` ; facultatives : `META_LOGIN_CONFIG_ID`, `META_GRAPH_API_VERSION`, `PUBEKA_FAKE_PROVIDERS` (préproduction), `PUBEKA_META_PUBLISH` (voir ci-dessous). |
 | `campaign.lock-pause` (toutes les 10 minutes), `campaign.sync-status` (toutes les 15 minutes) et `campaign.sync-stats` (toutes les heures) | Les mêmes que `campaign.reconcile`, **sauf `PUBEKA_META_PUBLISH`**, qu'elles ne lisent jamais : lire et mettre en pause ne dépense rien. |
 | `campaign.explain-rejections` (toutes les 5 minutes) | `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `OPENROUTER_API_KEY` ; facultatives : `SUPABASE_URL`, `OPENROUTER_DATA_COLLECTION`, `AGENT_MODELS`, `PUBEKA_FAKE_PROVIDERS` (préproduction). Aucun secret de Meta. |
@@ -358,7 +362,7 @@ Par défaut `PUBEKA_FAKE_PROVIDERS=all` : aucune dépense, aucun compte externe.
 
 | Service | Mode à utiliser en local | Point d'attention |
 |---|---|---|
-| SasPay | clé `sk_test_` | Le webhook doit être créé dans **leur tableau de bord** avec l'adresse du tunnel ; copier le secret immédiatement (affiché une seule fois) |
+| SasPay | clé `sk_test_` **et** `SASPAY_API_URL=https://sandbox-api.saspay.me/api/v1` (l'adresse réelle est refusée au démarrage hors production) | Le webhook doit être créé dans **leur tableau de bord** avec l'adresse du tunnel ; copier le secret immédiatement (affiché une seule fois) |
 | Meta | application Meta en mode **Développement** | 🧪 Vérifier si Meta accepte `http://app.localhost:5173/api/v1/meta/callback` comme adresse de retour ; sinon utiliser l'adresse du tunnel |
 | fal, Higgsfield | vraies clés : **chaque génération coûte de l'argent** | Le budget de 15 $/mois par fournisseur s'applique aussi en développement |
 | Resend | clé de test, domaine de test Resend | — |
