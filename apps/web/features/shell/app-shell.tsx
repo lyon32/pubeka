@@ -61,10 +61,13 @@ function SideNav({ pathname, onOpenAccount }: { pathname: string; onOpenAccount:
   const workspace = session.workspace;
   const plan = workspace?.plan ?? 'trial';
   // Le contrat renvoie `trial` aussi sans aucune formule ; seule une fin de période prouve un essai démarré.
+  // Un essai terminé : la cause vient du serveur (`status_cause`), l'écran ne compare aucune date.
   const planLabel =
     workspace === null || (plan === 'trial' && (workspace.periodEnd ?? null) === null)
       ? 'none'
-      : plan;
+      : workspace.statusCause === 'trial_ended'
+        ? 'trial_ended'
+        : plan;
   return (
     <aside className="border-line bg-panel sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col gap-6 overflow-y-auto border-r p-4 min-[980px]:flex">
       <Link href="/" aria-label={t('brand')} className="px-2 pt-1">

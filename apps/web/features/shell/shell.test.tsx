@@ -198,6 +198,28 @@ describe('formule affichée sous le nom (menu)', () => {
     expect(screen.getByText('Free trial')).toBeTruthy();
   });
 
+  it('TR-PAY-01 : essai terminé (status_cause trial_ended) : « Essai terminé » / « Trial ended », sans comparer de date', () => {
+    const ended = (locale: Locale) =>
+      session({
+        locale,
+        workspace: {
+          id: 'w',
+          name: 'x',
+          role: 'owner',
+          plan: 'trial',
+          status: 'locked',
+          periodEnd: '2020-01-10T00:00:00.000Z',
+          statusCause: 'trial_ended',
+        },
+      });
+    renderShell('fr', ended('fr'));
+    expect(screen.getByText('Essai terminé')).toBeTruthy();
+    expect(screen.queryByText('Essai gratuit')).toBeNull();
+    cleanup();
+    renderShell('en', ended('en'));
+    expect(screen.getByText('Trial ended')).toBeTruthy();
+  });
+
   it('TR-PAY-01 : une formule payée garde son nom', () => {
     renderShell('fr', withPlan('starter', '2027-01-10T00:00:00.000Z'));
     expect(screen.getByText('Formule Starter')).toBeTruthy();
