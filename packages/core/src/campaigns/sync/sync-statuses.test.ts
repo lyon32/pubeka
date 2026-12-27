@@ -383,4 +383,26 @@ describe('Candidats : le tri et la limite se font DANS la base (jamais en mémoi
     );
     expect(synced).toEqual([ids[1], ids[2]]);
   });
+
+  it('des campagnes en échec permanent ne privent pas les autres de mise à jour : chacune a son tour', async () => {
+    const s = await syncWorld();
+    const healthy = rowOf(s.w.db, s.id);
+    healthy.status_synced_at = RECENT;
+    const broken = [1, 2].map((n) => {
+      const id = s.w.db.nextId();
+      // Objet disparu chez Meta : chaque lecture échoue, la date de synchronisation ne bouge jamais.
+      s.w.db
+        .rows('campaigns')
+        .push({ ...healthy, id, status_synced_at: null, meta_campaign_id: `99999999${String(n)}` });
+      return id;
+    });
+    const first = await syncCampaignStatuses(s.ctxAt(15), s.deps(), { limit: 2 });
+    expect(first).toMatchObject({ scanned: 2, errors: 2 });
+    expect(healthy.status_synced_at).toBe(RECENT);
+    const second = await syncCampaignStatuses(s.ctxAt(30), s.deps(), { limit: 2 });
+    expect(second.scanned).toBe(2);
+    expect(rowOf(s.w.db, s.id).status_synced_at).toBe(s.ctxAt(30).now().toISOString());
+    // L'échec reste visible : jamais marquée comme synchronisée.
+    for (const id of broken) expect(rowOf(s.w.db, id).status_synced_at).toBeNull();
+  });
 });

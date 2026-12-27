@@ -970,6 +970,8 @@ RLS : activée · 1 politique(s)
 | visual_source_id | uuid | oui |  |
 | modifying_since | timestamp with time zone | oui |  |
 | visual_id | uuid | oui |  |
+| status_attempted_at | timestamp with time zone | oui |  |
+| stats_attempted_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -2265,4 +2267,3 @@ RLS : activée · 1 politique(s)
 | Unique | `UNIQUE (referral_code)` |
 
 RLS : activée · 2 politique(s)
-

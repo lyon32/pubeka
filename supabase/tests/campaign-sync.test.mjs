@@ -119,6 +119,13 @@ await check('écrire seulement les dates de synchronisation ne change pas la ver
   await ask(WS1, id, NOW);
   return (await versionOf(id)) === before;
 });
+await check('S23 (0032) écrire l’heure du dernier essai ne change pas la version, et un membre ne peut pas l’écrire', async () => {
+  const id = await newCampaign();
+  const before = await versionOf(id);
+  await db.query(`update public.campaigns set status_attempted_at=now(), stats_attempted_at=now() where id=$1`, [id]);
+  const refused = await rejects(() => as('authenticated', U1, (tx) => tx.query(`update public.campaigns set status_attempted_at=null where id=$1`, [id])), /permission denied/i);
+  return refused && (await versionOf(id)) === before;
+});
 await check('une vraie modification (nom, statut) augmente toujours la version de 1', async () => {
   const id = await newCampaign();
   const before = await versionOf(id);

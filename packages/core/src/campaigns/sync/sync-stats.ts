@@ -23,6 +23,7 @@ import { loadPublishRow } from '../publish/publish-row';
 import type { PublishRow } from '../publish/publish-types';
 import { loadRefs } from '../publish/remote-refs';
 import { accountCentsToUsdCents } from './amounts';
+import { markAttempt } from './mark-attempt';
 import { metaRateLimitScope } from './meta-limits';
 import type { SyncDeps } from './sync-deps';
 
@@ -54,6 +55,7 @@ interface Candidate {
   status: string;
   end_date: string | null;
   stats_synced_at: string | null;
+  stats_attempted_at: string | null;
   meta_campaign_id: string | null;
   ad_account_id: string | null;
 }
@@ -64,8 +66,15 @@ function addDaysTo(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
+function byDateNullsFirst(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  return Date.parse(a) - Date.parse(b);
+}
+
 async function selectCandidates(ctx: ServiceCtx, limit: number): Promise<Candidate[]> {
-  // Tri et limite DANS la base (jamais copiées d'abord, puis les plus anciennes) : un lot lu puis trié en mémoire laisserait de côté
+  // Tri et limite DANS la base (dernier ESSAI le plus ancien d'abord, puis jamais copiées et plus anciennes copies) : un lot lu puis trié en mémoire laisserait de côté
   // celles qui attendent le plus. Trois requêtes simples, fusionnées (les `limit` premières de la réunion sont parmi les `limit`
   // premières de chaque requête) :
   //  - celles qui diffusent ou attendent la relecture : toujours ;
@@ -78,10 +87,11 @@ async function selectCandidates(ctx: ServiceCtx, limit: number): Promise<Candida
     ctx.svc
       .from('campaigns')
       .select(
-        'id, workspace_id, status, end_date, stats_synced_at, meta_campaign_id, ad_account_id',
+        'id, workspace_id, status, end_date, stats_synced_at, stats_attempted_at, meta_campaign_id, ad_account_id',
       )
       .in('status', [...statuses])
       .not('meta_campaign_id', 'is', null)
+      .order('stats_attempted_at', { ascending: true, nullsFirst: true })
       .order('stats_synced_at', { ascending: true, nullsFirst: true });
   const [live, neverCopied, settling] = await Promise.all([
     ordered(['in_review', 'active', 'paused']).limit(limit),
@@ -94,15 +104,18 @@ async function selectCandidates(ctx: ServiceCtx, limit: number): Promise<Candida
     for (const row of unwrap<Candidate[]>(result)) {
       if (seen.has(row.id)) continue;
       seen.add(row.id);
-      merged.push({ ...row, stats_synced_at: row.stats_synced_at ?? null });
+      merged.push({
+        ...row,
+        stats_synced_at: row.stats_synced_at ?? null,
+        stats_attempted_at: row.stats_attempted_at ?? null,
+      });
     }
   }
-  merged.sort((a, b) => {
-    if (a.stats_synced_at === b.stats_synced_at) return 0;
-    if (a.stats_synced_at === null) return -1;
-    if (b.stats_synced_at === null) return 1;
-    return Date.parse(a.stats_synced_at) - Date.parse(b.stats_synced_at);
-  });
+  merged.sort(
+    (a, b) =>
+      byDateNullsFirst(a.stats_attempted_at, b.stats_attempted_at) ||
+      byDateNullsFirst(a.stats_synced_at, b.stats_synced_at),
+  );
   return merged.slice(0, limit);
 }
 
@@ -275,7 +288,7 @@ export async function syncCampaignStats(
     const found = await ctx.svc
       .from('campaigns')
       .select(
-        'id, workspace_id, status, end_date, stats_synced_at, meta_campaign_id, ad_account_id',
+        'id, workspace_id, status, end_date, stats_synced_at, stats_attempted_at, meta_campaign_id, ad_account_id',
       )
       .eq('workspace_id', options.workspaceId)
       .eq('id', options.campaignId)
@@ -307,6 +320,7 @@ export async function syncCampaignStats(
       continue;
     }
     try {
+      await markAttempt(ctx, candidate, 'stats_attempted_at');
       const outcome = await syncOne(ctx, deps, candidate, tokens);
       if (outcome.kind === 'synced') {
         report.synced += 1;

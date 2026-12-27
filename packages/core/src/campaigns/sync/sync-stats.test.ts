@@ -348,3 +348,23 @@ describe('Candidats : le tri et la limite se font DANS la base (jamais en mémoi
     expect((await syncCampaignStats(s.ctxAt(60), s.deps())).scanned).toBe(1);
   });
 });
+
+describe('Rotation : une campagne en échec permanent ne prive pas les autres (TR-PLA-06)', () => {
+  it('la passe suivante copie la campagne saine, l’échec garde sa raison', async () => {
+    const s = await syncWorld();
+    const healthy = rowOf(s.w.db, s.id);
+    healthy.stats_synced_at = '2026-10-12T08:30:00.000Z';
+    const broken = s.w.db.nextId();
+    s.w.db
+      .rows('campaigns')
+      .push({ ...healthy, id: broken, stats_synced_at: null, meta_campaign_id: '999999991' });
+    const first = await syncCampaignStats(s.ctxAt(60), s.deps(), { limit: 1 });
+    expect(first).toMatchObject({ scanned: 1, errors: 1 });
+    await syncCampaignStats(s.ctxAt(120), s.deps(), { limit: 1 });
+    expect(rowOf(s.w.db, s.id).stats_synced_at).toBe(s.ctxAt(120).now().toISOString());
+    expect(rowOf(s.w.db, broken)).toMatchObject({
+      stats_synced_at: null,
+      stats_sync_error: 'meta_error',
+    });
+  });
+});
