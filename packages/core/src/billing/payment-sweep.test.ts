@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ServiceCtx } from '../context';
 import { FakeClient, type FakeResponse } from '../fake-client.test-helper';
 import { NOW, ok } from '../meta/meta.test-helper';
-import { confirmation, PAY, payRow, testDeps, WORKSPACE } from './payment.test-helper';
-import { PENDING_LIMIT, sweepPayments } from './payment-sweep';
+import { confirmation, OLD, PAY, payRow, testDeps, WORKSPACE } from './payment.test-helper';
+import { sweepPayments } from './payment-sweep';
 
 const ctxOf = (svc: FakeClient): ServiceCtx => ({
   requestId: 'req_TEST',
@@ -34,7 +34,7 @@ function bindAll(fake: FakeSaspay): SaspayPort {
   };
 }
 
-/** Ordre des lectures d'une passe : webhooks, en attente, fermés (proches puis lointains), reçus, alertes. */
+/** Ordre des lectures d'une passe : en attente, fermés (proches puis lointains), webhooks, reçus, alertes. */
 function pass(steps: {
   webhooks?: unknown[];
   pending?: unknown[];
@@ -50,10 +50,10 @@ function pass(steps: {
   return {
     ...steps,
     replies: (between: Record<string, FakeResponse[]> = {}): FakeResponse[] => [
-      ...stage(steps.webhooks, between.webhooks),
       ...stage(steps.pending, between.pending),
       ...stage(steps.closedNear, between.closedNear),
       ...stage(steps.closedFar, between.closedFar),
+      ...stage(steps.webhooks, between.webhooks),
       ...stage(steps.receipts, between.receipts),
       ...stage(steps.alerts, between.alerts),
     ],
@@ -82,6 +82,7 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
       cancelled: 0,
       expiredWithoutSession: 0,
       closedReread: 0,
+      inconsistent: 0,
       receipts: 0,
       alerts: 0,
       more: false,
@@ -118,11 +119,13 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
             created_at: ago(5 * 60_000),
           }),
         ],
-      }).replies({ pending: [ok(true)] }),
+      }).replies({ pending: [ok(true), ok(true)] }),
     );
     const report = await sweepPayments(ctxOf(svc), testDeps(fake));
     expect(report).toMatchObject({ expiredWithoutSession: 1, reviewed: 0 });
     expect(names(svc).filter((n) => n === 'rpc:expire_payment')).toHaveLength(1);
+    // La ligne récente est notée comme relue : elle ne reste pas en tête du lot suivant (pas de famine).
+    expect(names(svc).filter((n) => n === 'rpc:mark_payment_checked')).toHaveLength(1);
     expect(fake.calls).toEqual([]);
   });
 
@@ -207,31 +210,50 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
     expect(names(svc)).toContain('rpc:expire_payment');
   });
 
-  it('un lot plein : la page suivante est lue après le dernier identifiant vu (un paiement qui échoue toujours ne bloque pas les autres)', async () => {
+  it('un seul lot borné par passe : une seule lecture des paiements en attente, sans page ni identifiant de reprise', async () => {
+    const svc = new FakeClient().reply(...pass({}).replies());
+    await sweepPayments(ctxOf(svc), testDeps(new FakeSaspay({ now: () => NOW })));
+    const reads = svc.calls.filter((c) => c.target === 'rpc:payments_to_review');
+    expect(reads).toHaveLength(1);
+    expect(reads[0]?.ops.find(([op]) => op === 'args')?.[1]).toEqual({
+      p_before: ago(60_000),
+      p_limit: 30,
+    });
+    expect(names(svc).filter((n) => n === 'rpc:saspay_webhooks_to_retry')).toHaveLength(1);
+  });
+
+  it('EC-PAY-02 : beaucoup de webhooks inconnus : chaque session n’est lue qu’UNE fois par passe, et le paiement en attente payé est activé dans la même passe', async () => {
     const fake = new FakeSaspay({ now: () => NOW });
-    const { checkoutId } = await fake.createCheckout(input);
-    fake.pay(checkoutId, 'success');
-    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-    const recent = Array.from({ length: PENDING_LIMIT }, (_, n) =>
-      pendingRow({ id: id(n + 1), provider_checkout_id: null, created_at: ago(3 * 60_000) }),
-    );
+    const unpaid1 = (await fake.createCheckout(input)).checkoutId;
+    const unpaid2 = (await fake.createCheckout(input)).checkoutId;
+    const paid = (await fake.createCheckout(input)).checkoutId;
+    fake.pay(paid, 'success');
+    const webhook = (n: number) => ({
+      id: `w${String(n)}`,
+      event: 'transaction.success',
+      transaction_id: `inconnue_${String(n)}`,
+      reference: null,
+      attempts: 0,
+    });
+    const candidates = ok([
+      { id: PAY, provider_checkout_id: unpaid1 },
+      { id: OLD, provider_checkout_id: unpaid2 },
+    ]);
     const svc = new FakeClient().reply(
-      ok([]),
-      ok(recent),
-      ok([pendingRow({ id: id(99), provider_checkout_id: checkoutId })]),
-      payRow('pending', checkoutId),
-      ok(true),
-      confirmation(),
-      ok(true),
-      ...pass({}).replies().slice(2),
+      ...pass({
+        pending: [pendingRow({ provider_checkout_id: paid })],
+        webhooks: [1, 2, 3, 4, 5].map(webhook),
+      }).replies({
+        pending: [payRow('pending', paid), ok(true), confirmation(), ok(true)],
+        // par webhook : transaction liée ? non ; candidats ; clôture en échec (rien trouvé)
+        webhooks: [1, 2, 3, 4, 5].flatMap(() => [ok([]), candidates, ok(true)]),
+      }),
     );
     const report = await sweepPayments(ctxOf(svc), testDeps(fake));
-    expect(report).toMatchObject({ reviewed: 1, settled: 1 });
-    const reviews = svc.calls.filter((c) => c.target === 'rpc:payments_to_review');
-    expect(reviews).toHaveLength(2);
-    expect(reviews[1]?.ops.find(([op]) => op === 'args')?.[1]).toMatchObject({
-      p_after: id(PENDING_LIMIT),
-    });
+    expect(report).toMatchObject({ reviewed: 1, settled: 1, failed: {} });
+    const reads = fake.calls.filter((c) => c.operation === 'getCheckoutStatus');
+    // 1 (le paiement en attente) + 2 (les sessions candidates, lues une fois pour les cinq webhooks) : jamais 5 × 2.
+    expect(reads).toHaveLength(3);
   });
 
   it('argent reçu APRÈS la fermeture : un paiement expiré chez nous est relu (72 h) et confirmé', async () => {
@@ -351,6 +373,7 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
     );
     const report = await sweepPayments(ctxOf(svc), deps);
     expect(report.receipts).toBe(0);
+    expect(report.failed).toEqual({ receipt_not_sent: 1 });
     expect(names(svc)).not.toContain('rpc:mark_payment_notified');
   });
 
@@ -411,6 +434,47 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
     expect(limitedReport.failed).toEqual({ 'payment_provider_error:rate_limited': 1 });
     expect(limitedReport.more).toBe(true);
     expect(names(svc2).filter((n) => n === 'payments').length).toBeLessThan(10);
+  });
+
+  it('EC-PAY-04 : session payée mais transaction non confirmée : comptée ; au-delà d’une heure depuis la création, un échec bruyant', async () => {
+    const base = new FakeSaspay({ now: () => NOW });
+    const { checkoutId } = await base.createCheckout(input);
+    base.pay(checkoutId, 'success');
+    const notSuccess: SaspayPort = {
+      ...bindAll(base),
+      verifyTransaction: (id) =>
+        base.verifyTransaction(id).then((v) => ({ ...v, status: 'PENDING' as const })),
+    };
+    const run = async (createdAgo: number) =>
+      sweepPayments(
+        ctxOf(
+          new FakeClient().reply(
+            ...pass({
+              pending: [
+                pendingRow({ provider_checkout_id: checkoutId, created_at: ago(createdAgo) }),
+              ],
+            }).replies({ pending: [payRow('pending', checkoutId), ok(true)] }),
+          ),
+        ),
+        testDeps(notSuccess),
+      );
+    const recent = await run(30 * 60_000);
+    expect(recent).toMatchObject({ inconsistent: 1, failed: {} });
+    const old = await run(2 * HOUR);
+    expect(old).toMatchObject({ inconsistent: 1, failed: { payment_inconsistent: 1 } });
+  });
+
+  it('une alerte qui ne part pas est comptée en échec (alert_not_sent)', async () => {
+    const deps = testDeps(new FakeSaspay({ now: () => NOW }));
+    deps.sendAlert = () => Promise.reject(new Error('Resend : statut 500'));
+    const svc = new FakeClient().reply(
+      ...pass({
+        alerts: [{ id: PAY, workspace_id: WORKSPACE, review_reason: 'amount_mismatch: 1' }],
+      }).replies(),
+    );
+    const report = await sweepPayments(ctxOf(svc), deps);
+    expect(report.alerts).toBe(0);
+    expect(report.failed).toEqual({ alert_not_sent: 1 });
   });
 
   it('une base qui échoue sur une étape n’empêche pas les suivantes', async () => {

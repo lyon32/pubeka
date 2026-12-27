@@ -3,15 +3,13 @@
 import { randomBytes } from 'node:crypto';
 import { createSaspayClient, FakeSaspay, type SaspayPort } from '@pubeka/billing';
 import { AppError } from '@pubeka/contracts';
-import type { Env } from '@pubeka/shared';
+import { type Env, isSaspayFake } from '@pubeka/shared';
 
 export type SaspayEnv = Pick<Env, 'PUBEKA_FAKE_PROVIDERS' | 'SASPAY_API_URL' | 'SASPAY_SECRET_KEY'>;
 
 /** `PUBEKA_FAKE_PROVIDERS` vaut `all`, ou une liste qui contient `saspay`. */
 export function usesFakeSaspay(env: Pick<Env, 'PUBEKA_FAKE_PROVIDERS'>): boolean {
-  const list = env.PUBEKA_FAKE_PROVIDERS;
-  if (list === undefined) return false;
-  return list === 'all' || list.split(',').some((p) => p.trim() === 'saspay');
+  return isSaspayFake(env.PUBEKA_FAKE_PROVIDERS);
 }
 
 let sharedFake: FakeSaspay | undefined;

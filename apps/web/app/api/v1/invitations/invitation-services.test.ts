@@ -65,6 +65,9 @@ describe('transport des e-mails', () => {
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
     expect(url).toBe('https://api.resend.com/emails');
     expect(init?.method).toBe('POST');
+    // Délai maximal : l'e-mail ne bloque jamais la requête qui l'attend (l'invitation, le webhook de paiement).
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(init?.signal?.aborted).toBe(false);
     expect(init?.headers).toMatchObject({
       authorization: 'Bearer re_test',
       'idempotency-key': `invitation/${email.invitationId}`,

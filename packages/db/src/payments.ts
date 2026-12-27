@@ -111,16 +111,18 @@ export interface PaymentToReview {
   createdAt: string;
 }
 
-/** Paiements en attente créés et non relus depuis `before`, triés par id, après `after`, au plus `limit` (1 à 1000). */
+/**
+ * Paiements en attente créés et non relus depuis `before`, au plus `limit` (1 à 1000) : jamais relus d'abord, puis les relus le plus
+ * anciennement. Une ligne relue (`markPaymentChecked`) passe derrière toutes les autres : un lot borné n'en affame aucune.
+ */
 export async function paymentsToReview(
   svc: ServiceClient,
-  args: { before: string; limit: number; after?: string },
+  args: { before: string; limit: number },
 ): Promise<PaymentToReview[]> {
   const rows = unwrap(
     await svc.rpc('payments_to_review', {
       p_before: args.before,
       p_limit: args.limit,
-      ...(args.after === undefined ? {} : { p_after: args.after }),
     }),
   );
   return rows.map((r) => ({
@@ -282,16 +284,15 @@ export interface SaspayWebhookToRetry {
   attempts: number;
 }
 
-/** Webhooks reçus ou échoués, reçus avant `before`, triés par id, après `after`, au plus `limit` (1 à 1000). */
+/** Webhooks reçus ou échoués, reçus avant `before`, au plus `limit` (1 à 1000) : les moins essayés d'abord. */
 export async function saspayWebhooksToRetry(
   svc: ServiceClient,
-  args: { before: string; limit: number; after?: string },
+  args: { before: string; limit: number },
 ): Promise<SaspayWebhookToRetry[]> {
   const rows = unwrap(
     await svc.rpc('saspay_webhooks_to_retry', {
       p_before: args.before,
       p_limit: args.limit,
-      ...(args.after === undefined ? {} : { p_after: args.after }),
     }),
   );
   return rows.map((r) => ({

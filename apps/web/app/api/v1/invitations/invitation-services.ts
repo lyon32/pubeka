@@ -106,6 +106,8 @@ export function resendTransport(
         subject: message.subject,
         text: message.text,
       }),
+      // Délai maximal : l'e-mail ne bloque jamais la requête qui l'attend (invitation, webhook de paiement).
+      signal: AbortSignal.timeout(10_000),
     });
     // Le corps d'erreur du fournisseur n'est jamais renvoyé au client (API_SPEC §3.3).
     if (!res.ok) throw new Error(`Resend : statut ${String(res.status)}`);

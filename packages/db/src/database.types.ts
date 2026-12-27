@@ -2990,7 +2990,7 @@ export type Database = {
         }[];
       };
       payments_to_review: {
-        Args: { p_after?: string; p_before: string; p_limit: number };
+        Args: { p_before: string; p_limit: number };
         Returns: {
           checkout_expires_at: string;
           created_at: string;
@@ -3086,7 +3086,7 @@ export type Database = {
       };
       reserve_credits: { Args: { job: string; needed: number; ws: string }; Returns: boolean };
       saspay_webhooks_to_retry: {
-        Args: { p_after?: string; p_before: string; p_limit: number };
+        Args: { p_before: string; p_limit: number };
         Returns: {
           attempts: number;
           event: string;

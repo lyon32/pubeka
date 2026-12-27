@@ -67,6 +67,28 @@ export function saspayEnvProblems(
   return problems;
 }
 
+/** `PUBEKA_FAKE_PROVIDERS` vaut `all`, ou une liste qui contient `saspay` : aucun appel au vrai SasPay. */
+export function isSaspayFake(list: string | undefined): boolean {
+  if (list === undefined) return false;
+  return list === 'all' || list.split(',').some((p) => p.trim() === 'saspay');
+}
+
+/**
+ * Dès que la clé SasPay est présente et que SasPay n'est pas un faux, `PAYMENT_ALERT_EMAIL` est obligatoire : sans elle, la personne
+ * n'est jamais prévenue d'un argent reçu sans activation (EC-PAY-04, EC-PAY-05), ni le client dont la montée arrive trop tard.
+ * Le message nomme la variable, jamais une valeur.
+ */
+export function paymentAlertProblems(input: {
+  readonly secretKey: string | undefined;
+  readonly fakeProviders: string | undefined;
+  readonly alertEmail: string | undefined;
+}): readonly { name: string; reason: string }[] {
+  if (input.secretKey === undefined || isSaspayFake(input.fakeProviders)) return [];
+  return input.alertEmail === undefined
+    ? [{ name: 'PAYMENT_ALERT_EMAIL', reason: 'obligatoire avec SASPAY_SECRET_KEY' }]
+    : [];
+}
+
 /** Vrai si `value`, une fois lue par `new URL`, est exactement `expected` (https, sans identifiants, port, paramètre ni fragment). */
 export function isExactUrl(value: string, expected: string): boolean {
   try {
@@ -222,6 +244,13 @@ const EnvSchema = z.object(ENV_FIELDS).superRefine((env, ctx) => {
     appEnv: env.NEXT_PUBLIC_APP_ENV,
     apiUrl: env.SASPAY_API_URL,
     secretKey: env.SASPAY_SECRET_KEY,
+  })) {
+    fail(p.name, p.reason);
+  }
+  for (const p of paymentAlertProblems({
+    secretKey: env.SASPAY_SECRET_KEY,
+    fakeProviders: env.PUBEKA_FAKE_PROVIDERS,
+    alertEmail: env.PAYMENT_ALERT_EMAIL,
   })) {
     fail(p.name, p.reason);
   }

@@ -19,6 +19,9 @@ export interface MailMessage {
 }
 export type MailTransport = (message: MailMessage) => Promise<void>;
 
+/** Délai maximal d'un envoi : le webhook de paiement et la tâche n'attendent jamais l'e-mail plus longtemps. */
+export const MAIL_TIMEOUT_MS = 10_000;
+
 /** Resend (POST https://api.resend.com/emails). Le corps d'erreur du fournisseur n'est jamais gardé. */
 export function resendTransport(
   args: { apiKey: string; from: string },
@@ -38,6 +41,7 @@ export function resendTransport(
         subject: message.subject,
         text: message.text,
       }),
+      signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`Resend : statut ${String(res.status)}`);
   };

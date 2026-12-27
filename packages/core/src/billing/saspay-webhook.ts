@@ -29,6 +29,9 @@ export type WebhookResult =
 
 type Found = 'processed' | 'deferred';
 
+/** Sessions déjà lues pendant une passe de la tâche (par identifiant de session) : une session n'est lue qu'une fois pour tous les webhooks. */
+export type StatusCache = Map<string, ReturnType<ReviewDeps['saspay']['getCheckoutStatus']>>;
+
 /**
  * Retrouve le paiement d'une transaction et le relit chez SasPay. `processed` : au moins un paiement a été relu à cause de ce signal.
  * `deferred` : introuvable (ou budget épuisé), à reprendre. Lève une erreur de SasPay si rien n'a pu être lu.
@@ -38,6 +41,7 @@ export async function resolveAndReview(
   deps: ReviewDeps,
   signal: { transactionId?: string; amountXaf?: number },
   budget: number,
+  cache?: StatusCache,
 ): Promise<Found> {
   const { svc } = ctx;
   if (signal.transactionId !== undefined) {
@@ -69,7 +73,13 @@ export async function resolveAndReview(
   // La lecture exclut déjà les lignes sans session (`not … is null`) : le type est restreint en conséquence.
   const candidates = rows.map((row) => ({ id: row.id, checkoutId: row.provider_checkout_id }));
   const readings = await Promise.allSettled(
-    candidates.map((c) => deps.saspay.getCheckoutStatus(c.checkoutId)),
+    candidates.map((c) => {
+      const known = cache?.get(c.checkoutId);
+      if (known !== undefined) return known;
+      const reading = deps.saspay.getCheckoutStatus(c.checkoutId);
+      cache?.set(c.checkoutId, reading);
+      return reading;
+    }),
   );
   let matched = false;
   let failure: unknown;

@@ -325,7 +325,7 @@ Détail chiffré : [plans-et-credits.md](../produit/plans-et-credits.md).
 | Vérification des versions de l'API Meta | Chaque semaine |
 | Rappels d'abonnement (J-3, J-1, J0, fin de grâce) | Chaque jour |
 | Attribution et expiration des crédits mensuels (`credits.settle`, S24 ; mois compté depuis la souscription, aussi réglé à la lecture du solde) | Chaque jour à 00:05 UTC |
-| Relecture des paiements chez SasPay (`payments.sweep`, S25) : webhooks gardés, paiements en attente, fermeture à 24 h (annulation chez SasPay d'abord), paiements fermés relus 72 h, reçus et alertes non partis ; 30 paiements par page et 3 pages au plus par passage (limite SasPay : 300 requêtes par minute), un seul essai | Toutes les 5 minutes |
+| Relecture des paiements chez SasPay (`payments.sweep`, S25), dans cet ordre : paiements en attente (un lot de 30, les jamais relus puis les relus le plus anciennement, fermeture à 24 h avec annulation chez SasPay d'abord), paiements fermés relus 72 h, webhooks gardés (chaque session lue une seule fois par passage), reçus et alertes non partis. Au plus 260 appels à SasPay par passage (limite : 300 par minute), un seul essai | Toutes les 5 minutes |
 | Suppression des fichiers de plus de 7 jours (sauf campagnes) | Chaque jour |
 | Taux de change (`fx.refresh`; appelle le fournisseur une fois par jour au plus) | Toutes les 6 heures |
 | Reprise des publications restées « en publication » (`campaign.reconcile`, S16) : rapprochement en lecture seule chez Meta, 20 campagnes au plus par passage | Toutes les 10 minutes |

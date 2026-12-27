@@ -261,6 +261,7 @@ describe('TR-SEC-05 : tâche des paiements (Supabase, SasPay et l’envoi d’e-
     NEXT_PUBLIC_APP_ENV: 'preview',
     SASPAY_API_URL: 'https://sandbox-api.saspay.me/api/v1',
     SASPAY_SECRET_KEY: 'sk_test_factice',
+    PAYMENT_ALERT_EMAIL: 'gestion@example.com',
   };
 
   it('liste exacte : aucun secret de Meta, de chiffrement ni de webhook', () => {
@@ -288,6 +289,17 @@ describe('TR-SEC-05 : tâche des paiements (Supabase, SasPay et l’envoi d’e-
       parsePaymentJobEnv({ ...payment, PAYMENT_ALERT_EMAIL: 'gestion@example.com' })
         .PAYMENT_ALERT_EMAIL,
     ).toBe('gestion@example.com');
+  });
+
+  it('EC-PAY-04 : la clé SasPay sans PAYMENT_ALERT_EMAIL est refusée, sauf avec un faux SasPay (la valeur n’est jamais écrite)', () => {
+    const bare: Record<string, string> = { ...payment };
+    delete bare.PAYMENT_ALERT_EMAIL;
+    const problems = problemsOf(() => parsePaymentJobEnv(bare));
+    expect(problems.map((p) => p.name)).toEqual(['PAYMENT_ALERT_EMAIL']);
+    expect(JSON.stringify(problems)).not.toContain('sk_test_');
+    expect(parsePaymentJobEnv({ ...bare, PUBEKA_FAKE_PROVIDERS: 'saspay' }).SASPAY_SECRET_KEY).toBe(
+      bare.SASPAY_SECRET_KEY,
+    );
   });
 
   it('démarre avec l’adresse de test et une clé de test hors production', () => {

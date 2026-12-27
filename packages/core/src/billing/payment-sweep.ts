@@ -1,10 +1,15 @@
 // Tâche planifiée des paiements (S25, `payments.sweep`, toutes les 5 minutes) : à elle seule elle ne laisse perdre aucun paiement, même si
-// tous les webhooks se perdent (TR-PAY-05, EC-PAY-02, EC-PAY-12). Dans l'ordre :
-//   1. les webhooks reçus mais pas traités (réception durable) ;
-//   2. les paiements EN ATTENTE : relus chez SasPay ; sans session après un délai → expirés ; au bout de 24 h (ou de la fin de la session)
-//      → ANNULÉS chez SasPay d'abord, puis expirés ; si l'annulation est refusée (déjà payée…), on relit au lieu d'expirer ;
-//   3. les paiements FERMÉS (expirés, échoués) récents : de l'argent peut arriver après la fermeture, on relit 72 h (plus espacé après 36 h) ;
+// tous les webhooks se perdent (TR-PAY-05, EC-PAY-02, EC-PAY-12). Dans l'ordre (le plus précieux d'abord : une limite de débit de SasPay
+// ferme les lectures, et ce qui passe en dernier attend la passe suivante) :
+//   1. les paiements EN ATTENTE : relus chez SasPay ; sans session après un délai → expirés ; au bout de 24 h (ou de la fin de la session)
+//      → ANNULÉS chez SasPay d'abord, puis expirés ; si l'annulation est refusée (déjà payée…), on relit au lieu d'expirer. Un seul lot
+//      borné par passe, jamais relus d'abord puis les relus le plus anciennement (SQL) : chaque ligne passe derrière, aucune n'est affamée ;
+//   2. les paiements FERMÉS (expirés, échoués) récents : de l'argent peut arriver après la fermeture, on relit 72 h (plus espacé après 36 h) ;
+//   3. les webhooks reçus mais pas traités (réception durable), dont chaque session n'est lue qu'UNE fois par passe (cache) ;
 //   4. les reçus et alertes « non partis » (jamais marqués) : on les renvoie, avec la même clé d'idempotence.
+// Appels à SasPay, pire cas d'une passe (limite : 300 requêtes par minute et par compte) : en attente 30 × 2 (annulation ou état, puis
+// transaction) = 60 ; fermés 40 × 2 = 80 ; webhooks : au plus 40 sessions distinctes lues une fois (cache) + 40 × 2 pour confirmer celles qui
+// sont payées = 120 ; au total 260, et les passes sont espacées de 5 minutes.
 // Un échec n'arrête pas les autres ; une limite de débit de SasPay (429) arrête les lectures de la passe. Le bilan ne contient que des
 // nombres et des codes : jamais un identifiant, un e-mail ni un numéro de téléphone.
 import { SaspayError } from '@pubeka/billing';
@@ -27,6 +32,7 @@ import {
   resolveAndReview,
   SUCCESS_EVENT,
   SWEEP_CANDIDATES,
+  type StatusCache,
 } from './saspay-webhook';
 
 const MINUTE = 60_000;
@@ -43,10 +49,10 @@ export const CLOSED_SPACING_FAR_MS = 3 * HOUR;
 export const CLOSED_NEAR_MS = 36 * HOUR;
 /** Un webhook qui ne correspond à aucun paiement après autant de passes est abandonné (journal : un nombre, pas un identifiant). */
 export const WEBHOOK_MAX_ATTEMPTS = 50;
-/** Lots : au plus ~(40 + 20 + 20) relectures de 1 à 2 appels = bien moins que les 300 requêtes par minute de SasPay. */
+/** Lots (voir le calcul des appels en tête de fichier). */
 export const PENDING_LIMIT = 30;
-/** Pages de paiements en attente lues par passe (par identifiant, après le dernier vu) : un paiement qui échoue toujours ne bloque pas les suivants. */
-export const PENDING_PAGES = 3;
+/** Un paiement dont la session est payée sans transaction confirmée depuis plus longtemps que ça fait échouer la tâche bruyamment. */
+export const INCONSISTENT_ALERT_MS = HOUR;
 export const CLOSED_LIMIT = 20;
 export const WEBHOOK_LIMIT = 20;
 export const NOTICE_LIMIT = 20;
@@ -60,6 +66,8 @@ export interface PaymentSweepReport {
   cancelled: number;
   expiredWithoutSession: number;
   closedReread: number;
+  /** Sessions payées dont la transaction n'est pas (encore) confirmée : de l'argent peut être arrivé, à regarder. */
+  inconsistent: number;
   receipts: number;
   alerts: number;
   /** Une limite (de lot ou de débit SasPay) a interrompu la passe : la suivante continue. */
@@ -86,6 +94,8 @@ interface Run {
   report: PaymentSweepReport;
   /** Faux dès que SasPay a dit « trop de requêtes » : plus aucune lecture pendant cette passe. */
   saspayOpen: boolean;
+  /** Sessions lues pendant cette passe : une session n'est lue qu'une fois, pour tous les webhooks. */
+  statusCache: StatusCache;
 }
 
 /** Lecture de `saspayOpen` hors du raisonnement de types (il change pendant les boucles). */
@@ -126,6 +136,7 @@ async function retryWebhooks(run: Run): Promise<void> {
           deps,
           row.transactionId === null ? {} : { transactionId: row.transactionId },
           SWEEP_CANDIDATES,
+          run.statusCache,
         );
         if (found === 'processed') {
           report.webhooks += 1;
@@ -147,31 +158,39 @@ async function retryWebhooks(run: Run): Promise<void> {
 async function reviewPending(run: Run): Promise<void> {
   const { ctx, report } = run;
   const now = ctx.now();
-  const before = new Date(now.getTime() - MIN_AGE_MS).toISOString();
-  let after: string | undefined;
-  for (let page = 0; page < PENDING_PAGES && isOpen(run); page += 1) {
-    const rows = await paymentsToReview(ctx.svc, {
-      before,
-      limit: PENDING_LIMIT,
-      ...(after === undefined ? {} : { after }),
+  const rows = await paymentsToReview(ctx.svc, {
+    before: new Date(now.getTime() - MIN_AGE_MS).toISOString(),
+    limit: PENDING_LIMIT,
+  });
+  report.more ||= rows.length === PENDING_LIMIT;
+  for (const row of rows) {
+    if (!isOpen(run)) return;
+    const failedBefore = totalFailed(report);
+    const outcome = { read: false };
+    await attempt(run, async () => {
+      outcome.read = await reviewOne(run, row, now);
     });
-    for (const row of rows) {
-      if (!isOpen(run)) return;
-      const failedBefore = Object.values(report.failed).reduce((sum, n) => sum + n, 0);
-      await attempt(run, () => reviewOne(run, row, now));
-      if (Object.values(report.failed).reduce((sum, n) => sum + n, 0) > failedBefore) {
-        // Un paiement qui échoue (SasPay ne le connaît pas, panne…) est noté comme relu : il ne repasse pas en tête avant la prochaine minute.
-        await markPaymentChecked(ctx.svc, row.paymentId, now.toISOString()).catch(() => false);
-      }
+    // Une relecture qui a abouti a déjà noté la ligne (onPaymentConfirmed, expirePayment). Une ligne en échec ou laissée de côté (session
+    // pas encore attachée) est notée ici : elle passe derrière les autres au lieu d'occuper la tête du lot à chaque passe.
+    if (!outcome.read || totalFailed(report) > failedBefore) {
+      await markPaymentChecked(ctx.svc, row.paymentId, now.toISOString()).catch(() => false);
     }
-    const last = rows[rows.length - 1];
-    if (rows.length < PENDING_LIMIT || last === undefined) return;
-    after = last.paymentId;
-    report.more = page === PENDING_PAGES - 1;
   }
 }
 
-async function reviewOne(run: Run, row: PaymentToReview, now: Date): Promise<void> {
+const totalFailed = (report: PaymentSweepReport): number =>
+  Object.values(report.failed).reduce((sum, n) => sum + n, 0);
+
+/** Compte un paiement dont la session est payée sans transaction confirmée ; échec bruyant s'il dure depuis plus d'une heure. */
+function noteInconsistent(run: Run, createdAt: string): void {
+  run.report.inconsistent += 1;
+  if (run.ctx.now().getTime() - Date.parse(createdAt) > INCONSISTENT_ALERT_MS) {
+    run.report.failed.payment_inconsistent = (run.report.failed.payment_inconsistent ?? 0) + 1;
+  }
+}
+
+/** `true` : la ligne a été relue ou fermée (donc déjà notée par la base). */
+async function reviewOne(run: Run, row: PaymentToReview, now: Date): Promise<boolean> {
   const { ctx, deps, report } = run;
   const age = now.getTime() - Date.parse(row.createdAt);
   if (row.checkoutId === null) {
@@ -179,8 +198,9 @@ async function reviewOne(run: Run, row: PaymentToReview, now: Date): Promise<voi
     if (age >= NO_SESSION_DELAY_MS) {
       await expirePayment(ctx.svc, row.paymentId, now.toISOString());
       report.expiredWithoutSession += 1;
+      return true;
     }
-    return;
+    return false;
   }
   const due =
     age >= SESSION_LIFETIME_MS ||
@@ -198,7 +218,7 @@ async function reviewOne(run: Run, row: PaymentToReview, now: Date): Promise<voi
     if (cancelled) {
       await expirePayment(ctx.svc, row.paymentId, now.toISOString());
       report.cancelled += 1;
-      return;
+      return true;
     }
     // Refusée : la session n'est plus en attente (payée, expirée, annulée). On relit au lieu d'expirer à l'aveugle.
   }
@@ -206,6 +226,8 @@ async function reviewOne(run: Run, row: PaymentToReview, now: Date): Promise<voi
   report.reviewed += 1;
   if (review.state === 'settled') report.settled += 1;
   if (review.state === 'closed') report.closed += 1;
+  if (review.state === 'inconsistent') noteInconsistent(run, row.createdAt);
+  return true;
 }
 
 async function rereadClosed(run: Run): Promise<void> {
@@ -214,7 +236,7 @@ async function rereadClosed(run: Run): Promise<void> {
   const band = async (from: number, to: number | null, spacingMs: number) => {
     let query = ctx.svc
       .from('payments')
-      .select('id')
+      .select('id, created_at')
       .in('status', ['expired', 'failed'])
       .not('provider_checkout_id', 'is', null)
       .gte('created_at', new Date(now - from).toISOString())
@@ -232,8 +254,9 @@ async function rereadClosed(run: Run): Promise<void> {
   for (const row of [...near, ...far]) {
     if (!isOpen(run)) return;
     await attempt(run, async () => {
-      await onPaymentConfirmed(ctx, deps, row.id);
+      const review = await onPaymentConfirmed(ctx, deps, row.id);
       report.closedReread += 1;
+      if (review.state === 'inconsistent') noteInconsistent(run, row.created_at);
     });
   }
 }
@@ -264,29 +287,25 @@ async function resendNotices(run: Run): Promise<void> {
   report.more ||= receipts.length === NOTICE_LIMIT || alerts.length === NOTICE_LIMIT;
   for (const row of receipts) {
     await attempt(run, async () => {
-      if (
-        await deliverPaymentNotice(ctx, deps, {
-          kind: 'receipt',
-          paymentId: row.id,
-          workspaceId: row.workspace_id,
-        })
-      ) {
-        report.receipts += 1;
-      }
+      const sent = await deliverPaymentNotice(ctx, deps, {
+        kind: 'receipt',
+        paymentId: row.id,
+        workspaceId: row.workspace_id,
+      });
+      if (sent) report.receipts += 1;
+      else report.failed.receipt_not_sent = (report.failed.receipt_not_sent ?? 0) + 1;
     });
   }
   for (const row of alerts) {
     await attempt(run, async () => {
-      if (
-        await deliverPaymentNotice(ctx, deps, {
-          kind: 'alert',
-          paymentId: row.id,
-          workspaceId: row.workspace_id,
-          reason: reasonCode(row.review_reason),
-        })
-      ) {
-        report.alerts += 1;
-      }
+      const sent = await deliverPaymentNotice(ctx, deps, {
+        kind: 'alert',
+        paymentId: row.id,
+        workspaceId: row.workspace_id,
+        reason: reasonCode(row.review_reason),
+      });
+      if (sent) report.alerts += 1;
+      else report.failed.alert_not_sent = (report.failed.alert_not_sent ?? 0) + 1;
     });
   }
 }
@@ -299,6 +318,7 @@ export async function sweepPayments(
     ctx,
     deps,
     saspayOpen: true,
+    statusCache: new Map(),
     report: {
       webhooks: 0,
       webhooksAbandoned: 0,
@@ -308,6 +328,7 @@ export async function sweepPayments(
       cancelled: 0,
       expiredWithoutSession: 0,
       closedReread: 0,
+      inconsistent: 0,
       receipts: 0,
       alerts: 0,
       more: false,
@@ -315,7 +336,7 @@ export async function sweepPayments(
     },
   };
   // Chaque étape est indépendante : une base qui répond mal à l'une n'empêche pas les autres.
-  for (const step of [retryWebhooks, reviewPending, rereadClosed, resendNotices]) {
+  for (const step of [reviewPending, rereadClosed, retryWebhooks, resendNotices]) {
     await attempt(run, () => step(run));
   }
   return run.report;

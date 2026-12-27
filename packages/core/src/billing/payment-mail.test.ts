@@ -5,6 +5,7 @@ import {
   alertMessage,
   createPaymentSenders,
   lateUpgradeMessage,
+  MAIL_TIMEOUT_MS,
   receiptMessage,
   resendTransport,
   type MailMessage,
@@ -206,5 +207,25 @@ describe('resendTransport', () => {
       fake(422),
     )(message).catch((e: unknown) => e);
     expect((error as Error).message).toBe('Resend : statut 422');
+  });
+
+  it('EC-PAY-12 : l’appel a un délai maximal (le webhook ne reste jamais bloqué par l’e-mail)', () => {
+    let signal: AbortSignal | null | undefined;
+    const hanging = ((_url: string, init: { signal?: AbortSignal | null }) => {
+      signal = init.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          reject(new Error('délai dépassé'));
+        });
+      });
+    }) as unknown as typeof fetch;
+    const pending = resendTransport(
+      { apiKey: 're_test', from: 'x' },
+      hanging,
+    )(receiptMessage(facts, 'awa@example.com', 'fr'));
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    expect(MAIL_TIMEOUT_MS).toBe(10_000);
+    pending.catch(() => undefined);
   });
 });

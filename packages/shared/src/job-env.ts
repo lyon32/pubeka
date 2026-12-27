@@ -8,6 +8,7 @@ import {
   ENV_FIELDS,
   envProblemsOf,
   EnvError,
+  paymentAlertProblems,
   saspayEnvProblems,
   type EnvSource,
 } from './env';
@@ -183,6 +184,11 @@ export function parsePaymentJobEnv(source: EnvSource = process.env): PaymentJobE
       appEnv: env.NEXT_PUBLIC_APP_ENV,
       apiUrl: env.SASPAY_API_URL,
       secretKey: env.SASPAY_SECRET_KEY,
+    }),
+    ...paymentAlertProblems({
+      secretKey: env.SASPAY_SECRET_KEY,
+      fakeProviders: env.PUBEKA_FAKE_PROVIDERS,
+      alertEmail: env.PAYMENT_ALERT_EMAIL,
     }),
   ]);
 }

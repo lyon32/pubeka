@@ -20,6 +20,7 @@ function validEnv(overrides: EnvSource = {}): EnvSource {
     TOKEN_ENCRYPTION_KEYS: JSON.stringify({ k1: KEY_32 }),
     TOKEN_ENCRYPTION_ACTIVE_KEY_ID: 'k1',
     PUBEKA_JOB_DISPATCH: 'inline',
+    PAYMENT_ALERT_EMAIL: 'gestion@example.com',
     ...overrides,
   };
 }
@@ -144,6 +145,37 @@ describe('parseEnv (ENV_SETUP §1.12)', () => {
       SASPAY_SECRET_KEY: 'sk_test_factice',
     });
     expect(parseEnv(preview).SASPAY_SECRET_KEY).toBe('sk_test_factice');
+  });
+
+  describe('EC-PAY-04 : la personne est toujours prévenue (PAYMENT_ALERT_EMAIL)', () => {
+    const withKey = (over: EnvSource): EnvSource =>
+      validEnv({ SASPAY_API_URL: SASPAY_SANDBOX, SASPAY_SECRET_KEY: 'sk_test_factice', ...over });
+
+    it('obligatoire dès que la clé SasPay est présente et que SasPay n’est pas un faux : la variable est nommée, jamais sa valeur', () => {
+      const problems = problemsOf(withKey({ PAYMENT_ALERT_EMAIL: undefined }));
+      expect(problems.map((p) => p.name)).toEqual(['PAYMENT_ALERT_EMAIL']);
+      expect(JSON.stringify(problems)).not.toContain('sk_test_');
+      expect(problemsOf(withKey({ PAYMENT_ALERT_EMAIL: 'gestion@example.com' }))).toEqual([]);
+    });
+
+    it('inutile sans clé SasPay, ou quand SasPay est un faux fournisseur', () => {
+      expect(problemsOf(validEnv())).toEqual([]);
+      expect(problemsOf(validEnv({ PUBEKA_FAKE_PROVIDERS: 'saspay' }))).toEqual([]);
+      expect(
+        problemsOf(
+          withKey({ PAYMENT_ALERT_EMAIL: undefined, PUBEKA_FAKE_PROVIDERS: 'meta,saspay' }),
+        ),
+      ).toEqual([]);
+      expect(
+        problemsOf(withKey({ PAYMENT_ALERT_EMAIL: undefined, PUBEKA_FAKE_PROVIDERS: 'all' })),
+      ).toEqual([]);
+      // Un autre faux fournisseur ne dispense pas.
+      expect(
+        problemsOf(withKey({ PAYMENT_ALERT_EMAIL: undefined, PUBEKA_FAKE_PROVIDERS: 'meta' })).map(
+          (p) => p.name,
+        ),
+      ).toEqual(['PAYMENT_ALERT_EMAIL']);
+    });
   });
 
   describe('TR-SEC-05 : garde d’adresse SasPay (l’adresse choisit l’environnement, pas la clé)', () => {

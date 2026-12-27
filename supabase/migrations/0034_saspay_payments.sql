@@ -110,8 +110,9 @@ begin
   return n = 1;
 end $$;
 
--- Webhooks à retraiter (reçus ou échoués), reçus avant p_before, au plus p_limit, après p_after.
-create or replace function private.saspay_webhooks_to_retry(p_before timestamptz, p_limit int, p_after uuid default null)
+-- Webhooks à retraiter (reçus ou échoués), reçus avant p_before, au plus p_limit. Les moins essayés d'abord : un webhook qui échoue toujours
+-- (attempts augmente à chaque essai) passe derrière les autres et ne les prive jamais d'un tour.
+create or replace function private.saspay_webhooks_to_retry(p_before timestamptz, p_limit int)
 returns table (id uuid, event text, transaction_id text, reference text, attempts int)
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -121,8 +122,8 @@ begin
   return query
     select w.id, w.event, w.transaction_id, w.reference, w.attempts
     from private.saspay_webhooks w
-    where w.state <> 'processed' and w.received_at <= p_before and (p_after is null or w.id > p_after)
-    order by w.id
+    where w.state <> 'processed' and w.received_at <= p_before
+    order by w.attempts, w.received_at, w.id
     limit p_limit;
 end $$;
 
@@ -305,9 +306,10 @@ begin
   return n = 1;
 end $$;
 
--- Paiements en attente à relire chez SasPay : créés et non relus depuis p_before. Triés par id, après p_after. Une ligne sans
--- provider_checkout_id (le serveur a planté avant attach_checkout) en fait partie : le serveur l'expire.
-create or replace function private.payments_to_review(p_before timestamptz, p_limit int, p_after uuid default null)
+-- Paiements en attente à relire chez SasPay : créés et non relus depuis p_before. Jamais relus d'abord, puis les relus il y a le plus
+-- longtemps : une ligne relue (en échec ou non, le serveur la marque) passe derrière toutes les autres, aucune n'est affamée par un lot borné.
+-- Une ligne sans provider_checkout_id (le serveur a planté avant attach_checkout) en fait partie : le serveur l'expire.
+create or replace function private.payments_to_review(p_before timestamptz, p_limit int)
 returns table (id uuid, workspace_id uuid, provider_checkout_id text, checkout_expires_at timestamptz, created_at timestamptz)
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -318,8 +320,7 @@ begin
     select p.id, p.workspace_id, p.provider_checkout_id, p.checkout_expires_at, p.created_at
     from public.payments p
     where p.status = 'pending' and p.created_at <= p_before and (p.last_checked_at is null or p.last_checked_at <= p_before)
-      and (p_after is null or p.id > p_after)
-    order by p.id
+    order by p.last_checked_at nulls first, p.created_at, p.id
     limit p_limit;
 end $$;
 
@@ -552,9 +553,9 @@ create or replace function public.fail_payment(p_payment uuid, p_at timestamptz)
 returns boolean language sql security invoker set search_path = '' as $$ select private.fail_payment(p_payment, p_at) $$;
 create or replace function public.expire_payment(p_payment uuid, p_at timestamptz)
 returns boolean language sql security invoker set search_path = '' as $$ select private.expire_payment(p_payment, p_at) $$;
-create or replace function public.payments_to_review(p_before timestamptz, p_limit int, p_after uuid default null)
+create or replace function public.payments_to_review(p_before timestamptz, p_limit int)
 returns table (id uuid, workspace_id uuid, provider_checkout_id text, checkout_expires_at timestamptz, created_at timestamptz)
-language sql stable security invoker set search_path = '' as $$ select * from private.payments_to_review(p_before, p_limit, p_after) $$;
+language sql stable security invoker set search_path = '' as $$ select * from private.payments_to_review(p_before, p_limit) $$;
 create or replace function public.mark_payment_checked(p_payment uuid, p_at timestamptz)
 returns boolean language sql security invoker set search_path = '' as $$ select private.mark_payment_checked(p_payment, p_at) $$;
 create or replace function public.mark_payment_notified(p_payment uuid, p_kind text, p_at timestamptz)
@@ -570,9 +571,9 @@ returns table (id uuid, state text, is_new boolean)
 language sql security invoker set search_path = '' as $$ select * from private.record_saspay_webhook(p_body_sha256, p_event, p_at, p_transaction_id, p_reference) $$;
 create or replace function public.finish_saspay_webhook(p_id uuid, p_ok boolean, p_at timestamptz, p_error text default null)
 returns boolean language sql security invoker set search_path = '' as $$ select private.finish_saspay_webhook(p_id, p_ok, p_at, p_error) $$;
-create or replace function public.saspay_webhooks_to_retry(p_before timestamptz, p_limit int, p_after uuid default null)
+create or replace function public.saspay_webhooks_to_retry(p_before timestamptz, p_limit int)
 returns table (id uuid, event text, transaction_id text, reference text, attempts int)
-language sql stable security invoker set search_path = '' as $$ select * from private.saspay_webhooks_to_retry(p_before, p_limit, p_after) $$;
+language sql stable security invoker set search_path = '' as $$ select * from private.saspay_webhooks_to_retry(p_before, p_limit) $$;
 
 -- ---------------------------------------------------------------------
 -- G. Droits
@@ -584,12 +585,12 @@ begin
   foreach f in array array[
     'private.record_saspay_webhook(text, text, timestamptz, text, text)',
     'private.finish_saspay_webhook(uuid, boolean, timestamptz, text)',
-    'private.saspay_webhooks_to_retry(timestamptz, int, uuid)',
+    'private.saspay_webhooks_to_retry(timestamptz, int)',
     'private.reserve_checkout(uuid, public.payment_purpose, bigint, uuid, timestamptz, text, int)',
     'private.attach_checkout(uuid, text, text, timestamptz)',
     'private.fail_payment(uuid, timestamptz)',
     'private.expire_payment(uuid, timestamptz)',
-    'private.payments_to_review(timestamptz, int, uuid)',
+    'private.payments_to_review(timestamptz, int)',
     'private.mark_payment_checked(uuid, timestamptz)',
     'private.mark_payment_notified(uuid, text, timestamptz)',
     'private.monthly_expiry_due(uuid, timestamptz)',
@@ -598,13 +599,13 @@ begin
     'public.attach_checkout(uuid, text, text, timestamptz)',
     'public.fail_payment(uuid, timestamptz)',
     'public.expire_payment(uuid, timestamptz)',
-    'public.payments_to_review(timestamptz, int, uuid)',
+    'public.payments_to_review(timestamptz, int)',
     'public.mark_payment_checked(uuid, timestamptz)',
     'public.mark_payment_notified(uuid, text, timestamptz)',
     'public.confirm_payment(uuid, text, numeric, text, numeric, timestamptz, text, text)',
     'public.record_saspay_webhook(text, text, timestamptz, text, text)',
     'public.finish_saspay_webhook(uuid, boolean, timestamptz, text)',
-    'public.saspay_webhooks_to_retry(timestamptz, int, uuid)'
+    'public.saspay_webhooks_to_retry(timestamptz, int)'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);

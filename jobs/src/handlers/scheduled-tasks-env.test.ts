@@ -100,12 +100,14 @@ const MEDIA = {
   NEXT_PUBLIC_APP_ENV: 'production',
   NEXT_PUBLIC_APP_URL: 'https://app.pubeka.com',
 };
-// Tâche des paiements : Supabase et SasPay (adresse de TEST hors production). L'envoi d'e-mails est facultatif ici : sans clé, un reçu reste à reprendre.
+// Tâche des paiements : Supabase et SasPay (adresse de TEST hors production) et l'adresse de l'alerte (obligatoire avec une clé SasPay).
+// L'envoi d'e-mails est facultatif ici : sans clé Resend, un reçu reste à reprendre.
 const PAYMENTS = {
   ...SUPABASE,
   NEXT_PUBLIC_APP_ENV: 'development',
   SASPAY_API_URL: 'https://sandbox-api.saspay.me/api/v1',
   SASPAY_SECRET_KEY: 'sk_test_factice',
+  PAYMENT_ALERT_EMAIL: 'gestion@example.com',
 };
 const EXPLAIN = {
   ...SUPABASE,

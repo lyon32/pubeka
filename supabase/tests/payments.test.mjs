@@ -445,11 +445,43 @@ await check('TR-PAY-08 (protection) : fin d’abonnement au-delà du mois en cou
 await check('TR-PAY-05 : liste des paiements à relire (en attente, non relus) et marque de relecture', async () => {
   const sp = await space();
   const id = await pending(sp.ws, 'credits', null, 2, 2000, T('2027-01-06T10:00:00Z'));
-  const before = (await svc(`select * from public.payments_to_review($1,50,null)`, [T('2027-01-06T10:10:00Z')])).map((r) => r.id);
-  const tooSoon = (await svc(`select * from public.payments_to_review($1,50,null)`, [T('2020-01-01T00:00:00Z')])).map((r) => r.id);
+  const before = (await svc(`select * from public.payments_to_review($1,50)`, [T('2027-01-06T10:10:00Z')])).map((r) => r.id);
+  const tooSoon = (await svc(`select * from public.payments_to_review($1,50)`, [T('2020-01-01T00:00:00Z')])).map((r) => r.id);
   await svc(`select public.mark_payment_checked($1,$2)`, [id, T('2027-01-06T10:09:00Z')]);
-  const recheck = (await svc(`select * from public.payments_to_review($1,50,null)`, [T('2027-01-06T10:08:00Z')])).map((r) => r.id);
+  const recheck = (await svc(`select * from public.payments_to_review($1,50)`, [T('2027-01-06T10:08:00Z')])).map((r) => r.id);
   return before.includes(id) && !tooSoon.includes(id) && !recheck.includes(id);
+});
+await check('EC-PAY-02 : plus de paiements que le lot, deux passes : chaque ligne relue passe derrière, toutes sont relues (pas de famine)', async () => {
+  const ids = [];
+  for (let n = 0; n < 3; n += 1) ids.push(await pending((await space()).ws, 'credits', null, 2, 2000, T(`2027-01-06T10:0${n}:00Z`)));
+  // L'identifiant le plus petit appartient à la plus ancienne : l'ancien tri par identifiant la remettrait toujours en tête.
+  const low = '00000000-0000-4000-8000-0000000000a1';
+  await db.query(`update public.payments set id = $1 where id = $2`, [low, ids[0]]);
+  ids[0] = low;
+  const mine = async (before) =>
+    (await svc(`select * from public.payments_to_review($1,1000)`, [before])).map((r) => r.id).filter((id) => ids.includes(id));
+  const first = await mine(T('2027-01-06T11:00:00Z'));
+  await svc(`select public.mark_payment_checked($1,$2)`, [ids[0], T('2027-01-06T11:00:00Z')]);
+  const second = await mine(T('2027-01-06T11:05:00Z'));
+  // Lot borné de 2 sur TOUTES les lignes en attente : deux passes lisent des lignes différentes, jamais les deux mêmes.
+  const lot = (before) => svc(`select * from public.payments_to_review($1,2)`, [before]).then((rows) => rows.map((r) => r.id));
+  const pass1 = await lot(T('2027-01-06T12:00:00Z'));
+  for (const id of pass1) await svc(`select public.mark_payment_checked($1,$2)`, [id, T('2027-01-06T12:00:00Z')]);
+  const pass2 = await lot(T('2027-01-06T12:05:00Z'));
+  const disjoint = pass1.length === 2 && pass2.length === 2 && pass2.every((id) => !pass1.includes(id));
+  return first.length === 3 && second.length === 3 && second[second.length - 1] === ids[0] && second[0] === ids[1] && disjoint;
+});
+await check('EC-PAY-02 : webhooks à reprendre : un webhook déjà essayé passe derrière ceux qui ne l’ont jamais été', async () => {
+  const hashes = ['d', 'e', 'f'].map((c) => c.repeat(64));
+  const rows = [];
+  for (const h of hashes) rows.push((await svc(`select * from public.record_saspay_webhook($1,'transaction.success',$2,'tx_f','ref_f')`, [h, T('2027-01-06T10:00:00Z')]))[0].id);
+  const low = '00000000-0000-4000-8000-0000000000b1';
+  await db.query(`update private.saspay_webhooks set id = $1 where id = $2`, [low, rows[0]]);
+  rows[0] = low;
+  await svc(`select public.finish_saspay_webhook($1,false,$2,'no_candidate')`, [low, T('2027-01-06T10:01:00Z')]);
+  const todo = (await svc(`select * from public.saspay_webhooks_to_retry($1,1000)`, [T('2027-01-06T11:00:00Z')])).map((r) => r.id).filter((id) => rows.includes(id));
+  await db.query(`delete from private.saspay_webhooks where id = any($1)`, [rows]);
+  return todo.length === 3 && todo[todo.length - 1] === low;
 });
 await check('TR-PAY-05 : reçu et alerte ne partent qu’une fois (mark_payment_notified vrai puis faux)', async () => {
   const sp = await space();
@@ -465,10 +497,10 @@ await check('TR-PAY-05 : webhook reçu une fois, rejeu sans doublon, retraitable
   const first = (await svc(`select * from public.record_saspay_webhook($1,'transaction.success',$2,'tx_9','ref_9')`, [h, T('2027-01-06T10:00:00Z')]))[0];
   const again = (await svc(`select * from public.record_saspay_webhook($1,'transaction.success',$2,'tx_9','ref_9')`, [h, T('2027-01-06T10:00:01Z')]))[0];
   const failed = (await svc(`select public.finish_saspay_webhook($1,false,$2,'SasPay injoignable') ok`, [first.id, T('2027-01-06T10:00:02Z')]))[0].ok;
-  const todo = (await svc(`select * from public.saspay_webhooks_to_retry($1,50,null)`, [T('2027-01-06T10:01:00Z')])).map((r) => r.id);
+  const todo = (await svc(`select * from public.saspay_webhooks_to_retry($1,50)`, [T('2027-01-06T10:01:00Z')])).map((r) => r.id);
   const redo = (await svc(`select * from public.record_saspay_webhook($1,'transaction.success',$2,'tx_9','ref_9')`, [h, T('2027-01-06T10:00:03Z')]))[0];
   const done = (await svc(`select public.finish_saspay_webhook($1,true,$2) ok`, [first.id, T('2027-01-06T10:00:04Z')]))[0].ok;
-  const todo2 = (await svc(`select * from public.saspay_webhooks_to_retry($1,50,null)`, [T('2027-01-06T10:01:00Z')])).map((r) => r.id);
+  const todo2 = (await svc(`select * from public.saspay_webhooks_to_retry($1,50)`, [T('2027-01-06T10:01:00Z')])).map((r) => r.id);
   const row = await one(`select * from private.saspay_webhooks where id=$1`, [first.id]);
   const late = (await svc(`select public.finish_saspay_webhook($1,false,$2,'trop tard') ok`, [first.id, T('2027-01-06T10:00:05Z')]))[0].ok;
   return first.is_new && !again.is_new && again.id === first.id && failed && todo.includes(first.id) && redo.state === 'failed'
@@ -489,7 +521,7 @@ await check('Droits : un client connecté ne peut appeler aucune fonction de pai
     [`select public.attach_checkout($1,'c','u',null)`, [id]],
     [`select public.fail_payment($1,now())`, [id]],
     [`select public.expire_payment($1,now())`, [id]],
-    [`select * from public.payments_to_review(now(),10,null)`, []],
+    [`select * from public.payments_to_review(now(),10)`, []],
     [`select public.mark_payment_notified($1,'receipt',now())`, [id]],
     [`select * from public.record_saspay_webhook(repeat('b',64),'e',now(),'t','r')`, []],
     [`select * from private.confirm_payment($1,'t',2000,'XAF',2000,now(),'ADD_ON','mtn')`, [id]],
