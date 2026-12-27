@@ -3,6 +3,7 @@ export * from './client';
 export * from './credits';
 export * from './errors';
 export * from './generations';
+export * from './payments';
 export * from './rate-limit';
 export * from './repos';
 export * from './visuals';

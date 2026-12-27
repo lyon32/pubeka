@@ -160,7 +160,7 @@ await check('Serveur : crédits rendus une seule fois (libération idempotente)'
 await check('Lecteur (viewer) : ne peut pas créer de campagne', () => denied(() => as('authenticated', ids.V, null, tx =>
   tx.query(`insert into public.campaigns (workspace_id,name,created_by) values ($1,'x',$2)`, [ids.WA, ids.V]))));
 await check('Lecteur : ne voit pas les paiements', () => as('authenticated', ids.V, null, async tx =>
-  (await rows(tx, 'select * from public.payments')).length === 0));
+  (await rows(tx, 'select id, amount_xaf, status from public.payments')).length === 0));
 await db.query(`update public.workspaces set status='read_only' where id=$1`, [ids.WA]);
 await check('Espace en lecture seule : création de campagne refusée', () => denied(() => as('authenticated', ids.A, null, tx =>
   tx.query(`insert into public.campaigns (workspace_id,name,created_by) values ($1,'x',$2)`, [ids.WA, ids.A]))));
