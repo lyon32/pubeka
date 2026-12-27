@@ -5,7 +5,7 @@ import {
   createConfirmedUser,
   overflowsHorizontally,
   patchMe,
-  signIn,
+  openSession,
   type TestUser,
   axeAnalyze,
 } from './support';
@@ -20,7 +20,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`TR-PLT-01 : l'accueil ne défile pas en largeur et passe axe (${theme})`, async ({
     page,
   }, info) => {
-    await signIn(page, user);
+    await openSession(page, user);
     await patchMe(page, { theme, ui_language: 'fr' });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Awa');
@@ -37,7 +37,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('le panneau du compte ne déborde pas et passe axe', async ({ page }, info) => {
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme: 'light', ui_language: 'fr' });
   await page.goto('/');
   await page
@@ -53,7 +53,7 @@ test('le panneau du compte ne déborde pas et passe axe', async ({ page }, info)
 });
 
 test('TR-PLT-03 : la bascule en anglais ne laisse aucun libellé français', async ({ page }) => {
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme: 'light', ui_language: 'fr' });
   await page.goto('/');
   await page
@@ -91,7 +91,7 @@ test('l’accueil et le panneau du compte ne demandent aucune adresse absente (4
   page.on('response', (response) => {
     if (response.status() === 404) missing.push(new URL(response.url()).pathname);
   });
-  await signIn(page, user);
+  await openSession(page, user);
   await patchMe(page, { theme: 'light', ui_language: 'fr' });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Awa');

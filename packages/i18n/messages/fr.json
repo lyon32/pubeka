@@ -51,7 +51,9 @@
       "starter": "Formule Starter",
       "pro": "Formule Pro",
       "business": "Formule Business",
-      "trial": "Essai gratuit"
+      "trial": "Essai gratuit",
+      "none": "Aucune formule",
+      "trial_ended": "Essai terminé"
     },
     "access": {
       "label": "État de l’abonnement",

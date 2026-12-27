@@ -23,6 +23,8 @@ export interface SessionValue {
     name: string;
     role: MemberRole;
     plan: PlanName;
+    /** Fin de la période en cours ; absente (null) tant qu'aucun abonnement ni essai n'a démarré. */
+    periodEnd?: string | null;
     status: 'active' | 'grace' | 'locked' | 'read_only' | 'suspended';
     /** Fin de la grâce (ISO) : seulement utile quand `status` vaut `grace`. */
     graceUntil?: string | null;

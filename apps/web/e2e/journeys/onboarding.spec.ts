@@ -2,11 +2,11 @@
 // cinq étapes, puis arrive au tableau de bord ; pays, ville, monnaie, fuseau et langue sont
 // enregistrés (TR-PLT-04).
 import { expect, test } from '@playwright/test';
-import { createConfirmedUser, overflowsHorizontally, signIn, axeAnalyze } from './support';
+import { createConfirmedUser, overflowsHorizontally, openSession, axeAnalyze } from './support';
 
 test('de la première configuration au tableau de bord', async ({ page }, info) => {
   const user = await createConfirmedUser('Mariam', { onboarded: false });
-  await signIn(page, user);
+  await openSession(page, user);
 
   await page.goto('/');
   await expect(page).toHaveURL(/\/bienvenue\/pays$/);
@@ -60,7 +60,7 @@ test('de la première configuration au tableau de bord', async ({ page }, info) 
 
 test('une étape inconnue répond 404', async ({ page }) => {
   const user = await createConfirmedUser('Awa');
-  await signIn(page, user);
+  await openSession(page, user);
   const response = await page.goto('/bienvenue/inconnue');
   expect(response?.status()).toBe(404);
 });
