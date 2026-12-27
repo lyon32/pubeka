@@ -1198,7 +1198,8 @@
             "action": "Passer à {plan}",
             "trial_title": "Démarre ton essai gratuit ou choisis une formule",
             "trial_body": "Ta campagne reste en brouillon, rien n’est perdu.",
-            "trial_action": "Voir l’abonnement"
+            "trial_action": "Voir l’abonnement",
+            "title_nocount": "Tu as publié toutes les campagnes de ce mois"
           },
           "page_limit": {
             "title": "Cette Page n’est pas dans ta formule.",

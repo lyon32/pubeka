@@ -11,6 +11,7 @@ import {
   canStartTrial,
   formatLongDate,
   formatShortDate,
+  lastUsableDay,
   type BillingState,
   type WorkspaceStatus,
 } from './billing-model';
@@ -31,7 +32,9 @@ export function StatusPanel({
   const start = useStartTrial(workspaceId);
 
   const dateOfState = formatLongDate(
-    state === 'grace' ? (billing.grace_until ?? billing.period_end) : billing.period_end,
+    lastUsableDay(
+      state === 'grace' ? (billing.grace_until ?? billing.period_end) : billing.period_end,
+    ),
     locale,
   );
   const showTrial = canStartTrial(billing, workspaceStatus);
@@ -68,14 +71,16 @@ export function StatusPanel({
             <dd className="text-ink font-semibold tabular-nums">
               {t('current.period', {
                 start: formatShortDate(billing.period_start, locale),
-                end: formatShortDate(billing.period_end, locale),
+                end: formatShortDate(lastUsableDay(billing.period_end), locale),
               })}
             </dd>
           </div>
           {billing.grace_until === null || state !== 'grace' ? null : (
             <div className="flex flex-wrap gap-x-2">
               <dd className="text-warn font-semibold tabular-nums">
-                {t('current.grace_until', { date: formatLongDate(billing.grace_until, locale) })}
+                {t('current.grace_until', {
+                  date: formatLongDate(lastUsableDay(billing.grace_until), locale),
+                })}
               </dd>
             </div>
           )}

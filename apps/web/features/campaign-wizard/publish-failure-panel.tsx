@@ -125,7 +125,7 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
       ? ''
       : `${formatLocalMoney(total.amount_minor, total.currency, minorUnits(total.currency), ui)} · ${formatUsdApprox(total.usd_cents, ui)}`;
   const quota = failure.quota ?? null;
-  const quotaCount = quota === null ? 0 : (quota.limit ?? quota.used ?? 0);
+  const quotaCount = quota === null ? null : (quota.limit ?? quota.used);
   const quotaPlanName =
     quota?.upgradeTo === null || quota === null ? '' : billing(`plan.${quota.upgradeTo}`);
   const quotaAction =
@@ -160,7 +160,9 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
     kind === 'quota' && quota !== null
       ? quota.reason === 'trial_not_started'
         ? t('quota.trial_title')
-        : t('quota.title', { count: quotaCount })
+        : quotaCount === null
+          ? t('quota.title_nocount')
+          : t('quota.title', { count: quotaCount })
       : kind === 'visual_unusable'
         ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.title`)
         : kind === 'currency_unsupported'

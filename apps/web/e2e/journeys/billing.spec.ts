@@ -199,6 +199,7 @@ const CASES: Case[] = [
         status: 'active',
         startedDaysAgo: 3,
         endsInDays: 27,
+        calendarMonth: true,
       }),
     title: { fr: 'Formule active', en: 'Plan active' },
     check: async (page) => {
@@ -220,6 +221,7 @@ const CASES: Case[] = [
         status: 'active',
         startedDaysAgo: 3,
         endsInDays: 27,
+        calendarMonth: true,
       }),
     title: { fr: 'Formule active', en: 'Plan active' },
     check: async (page, lang) => {
@@ -253,6 +255,7 @@ const CASES: Case[] = [
         status: 'active',
         startedDaysAgo: 3,
         endsInDays: 27,
+        calendarMonth: true,
       }),
     title: { fr: 'Formule active', en: 'Plan active' },
     check: async (page) => {
@@ -288,6 +291,7 @@ const CASES: Case[] = [
         status: 'active',
         startedDaysAgo: 3,
         endsInDays: 27,
+        calendarMonth: true,
       }).then(() => setWorkspaceStatus(workspaceId, 'read_only')),
     title: { fr: 'Ton espace est en lecture seule', en: 'Your workspace is read-only' },
   },
@@ -315,6 +319,7 @@ const CASES: Case[] = [
         status: 'active',
         startedDaysAgo: 3,
         endsInDays: 27,
+        calendarMonth: true,
       });
       await setWorkspaceStatus(workspaceId, 'suspended');
     },
@@ -392,6 +397,7 @@ test('S24 : boutons de paiement grisés, « Bientôt disponible », au clavier e
     status: 'active',
     startedDaysAgo: 3,
     endsInDays: 27,
+    calendarMonth: true,
   });
   await page.goto('/abonnement');
   const change = plan(page, 'Pro').getByRole('button', { name: 'Changer de formule' });
@@ -427,6 +433,7 @@ test('S24 : erreur de chargement puis [Réessayer] ; mouvements au-delà de 25 a
     status: 'active',
     startedDaysAgo: 3,
     endsInDays: 27,
+    calendarMonth: true,
   });
   await addLedgerRows(owner.workspaceId, 30);
 
@@ -465,6 +472,7 @@ test('S24 : monnaie convertie avec attribution du taux ; franc CFA ouest sans co
     status: 'active',
     startedDaysAgo: 3,
     endsInDays: 27,
+    calendarMonth: true,
   });
   await setFreshRates('GHS', 12);
   await patchMe(page, { currency_display: 'GHS' });

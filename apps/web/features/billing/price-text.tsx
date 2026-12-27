@@ -22,12 +22,14 @@ export function PriceBlock({
   const text = priceText(price, locale);
   return (
     <span className="inline-flex flex-col tabular-nums">
-      <span className={large ? 'text-ink text-3xl font-bold' : 'text-ink text-lg font-bold'}>
+      <span
+        className={
+          large ? 'text-ink text-3xl font-bold whitespace-nowrap' : 'text-ink text-lg font-bold'
+        }
+      >
         {text.converted ? t('approx', { amount: text.main }) : text.main}
-        {suffix === undefined ? null : (
-          <span className="text-meta text-muted ml-1.5 font-normal">{suffix}</span>
-        )}
       </span>
+      {suffix === undefined ? null : <span className="text-meta text-muted">{suffix}</span>}
       {text.billed === null ? null : (
         <span className="text-meta text-muted">{t('billed', { amount: text.billed })}</span>
       )}

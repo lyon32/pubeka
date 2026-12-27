@@ -46,6 +46,17 @@ export function canStartTrial(billing: Billing, workspaceStatus: WorkspaceStatus
   return billing.trial.available && workspaceStatus === 'active';
 }
 
+/**
+ * Dernier jour utilisable d'une échéance, en UTC : l'échéance est une borne EXCLUSIVE (à minuit UTC du 24, le dernier jour utilisable
+ * est le 23). On enlève une milliseconde puis on lit le jour : une échéance en milieu de journée reste ce jour-là. Toutes les dates de fin
+ * de l'écran (carte, période, crédits du mois, montée, fin d'essai, grâce) passent par ici : le client lit une seule date.
+ */
+export function lastUsableDay(iso: string | null): string | null {
+  if (iso === null) return null;
+  const time = new Date(iso).getTime();
+  return Number.isNaN(time) ? null : new Date(time - 1).toISOString();
+}
+
 const DISPLAY_LOCALE: Record<UiLocale, string> = { fr: 'fr-FR', en: 'en-US' };
 
 /** « 05/01 » (français) ou « 01/05 » (anglais), en UTC. */
@@ -114,13 +125,13 @@ export function meters(quotas: Billing['quotas']): Meter[] {
   const result: Meter[] = [];
   for (const row of rows) {
     if (row.used === undefined || row.limit === undefined) continue;
-    const percent = row.limit <= 0 ? 100 : Math.min(100, Math.round((row.used / row.limit) * 100));
+    const percent = row.limit <= 0 ? 0 : Math.min(100, Math.round((row.used / row.limit) * 100));
     result.push({
       key: row.key,
       used: row.used,
       limit: row.limit,
       percent,
-      full: row.used >= row.limit,
+      full: row.limit > 0 && row.used >= row.limit,
     });
   }
   return result;

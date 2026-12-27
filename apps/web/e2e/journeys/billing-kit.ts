@@ -52,6 +52,8 @@ export interface SubscriptionSpec {
   startedDaysAgo: number;
   /** Jours avant la fin (négatif = déjà échue). */
   endsInDays: number;
+  /** Période d'un vrai mois civil (début + 1 mois, UTC) : comme en production, la fin de l'abonnement et celle du mois de crédits coïncident. */
+  calendarMonth?: boolean;
   /** Jours avant la fin de grâce (grâce posée explicitement). */
   graceInDays?: number;
 }
@@ -59,6 +61,20 @@ export interface SubscriptionSpec {
 /** Remplace l'abonnement de l'espace. */
 export async function setSubscription(workspaceId: string, spec: SubscriptionSpec): Promise<void> {
   await clearSubscription(workspaceId);
+  const start = new Date(Date.now() - spec.startedDaysAgo * DAY);
+  const end =
+    spec.calendarMonth === true
+      ? new Date(
+          Date.UTC(
+            start.getUTCFullYear(),
+            start.getUTCMonth() + 1,
+            start.getUTCDate(),
+            start.getUTCHours(),
+            start.getUTCMinutes(),
+            start.getUTCSeconds(),
+          ),
+        )
+      : new Date(Date.now() + spec.endsInDays * DAY);
   mustWrite(
     await serviceRest('subscriptions', {
       method: 'POST',
@@ -66,8 +82,8 @@ export async function setSubscription(workspaceId: string, spec: SubscriptionSpe
         workspace_id: workspaceId,
         plan_code: spec.plan,
         status: spec.status,
-        period_start: new Date(Date.now() - spec.startedDaysAgo * DAY).toISOString(),
-        period_end: new Date(Date.now() + spec.endsInDays * DAY).toISOString(),
+        period_start: start.toISOString(),
+        period_end: end.toISOString(),
         grace_until:
           spec.graceInDays === undefined
             ? null
@@ -178,6 +194,14 @@ export async function checkScreen(
   info: { project: { name: string } },
   theme: Theme,
 ): Promise<void> {
+  // Les mouvements de crédits : attendre la liste ou « aucun mouvement » (jamais « Chargement… »), sans délai fixe.
+  if (
+    (await page
+      .getByRole('heading', { name: /^(Mouvements de crédits|Credit movements)$/ })
+      .count()) > 0
+  ) {
+    await expect(page.getByText(/^(Chargement…|Loading…)$/)).toHaveCount(0);
+  }
   await waitForAnimations(page);
   expect(await overflowsHorizontally(page), `défilement horizontal : ${name}`).toBe(false);
   await page.screenshot({

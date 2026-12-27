@@ -8,6 +8,7 @@ import {
   formatLongDate,
   formatShortDate,
   includedFeatures,
+  lastUsableDay,
   ledgerLabelKey,
   meters,
   planAction,
@@ -150,10 +151,12 @@ describe('limites', () => {
       ['pages', 100, true],
     ]);
   });
-  it('limite 0 (aucun essai ni formule) : barre pleine, pas de division par zéro', () => {
+  it('limite 0 (aucun essai ni formule) : barre vide, pas « limite atteinte », pas de division par zéro', () => {
     expect(meters({ campaigns_used: 0, campaigns_limit: 0 })).toEqual([
-      { key: 'campaigns', used: 0, limit: 0, percent: 100, full: true },
+      { key: 'campaigns', used: 0, limit: 0, percent: 0, full: false },
     ]);
+    // Une limite exacte reste atteinte : 1 sur 1.
+    expect(meters({ members: 1, members_limit: 1 })[0]).toMatchObject({ percent: 100, full: true });
   });
   it('dépassement : jamais plus de 100 %', () => {
     expect(meters({ members: 5, members_limit: 2 })[0]?.percent).toBe(100);
@@ -195,5 +198,26 @@ describe('mouvements de crédits', () => {
     expect(signedAmount(-3, 'en')).toBe('\u22123');
     expect(signedAmount(0, 'fr')).toBe('0');
     expect(signedAmount(-1200, 'en')).toBe('\u22121,200');
+  });
+});
+
+describe('dernier jour utilisable (UTC) : une seule date lue partout', () => {
+  it('échéance à minuit UTC (borne exclusive) : la veille', () => {
+    const last = lastUsableDay('2027-01-24T00:00:00.000Z');
+    expect(formatLongDate(last, 'fr')).toBe('23 janvier');
+    expect(formatShortDate(last, 'fr')).toBe('23/01');
+    expect(formatLongDate(last, 'en')).toBe('January 23');
+  });
+  it('échéance en milieu de journée : le même jour', () => {
+    const last = lastUsableDay('2027-01-24T12:30:00.000Z');
+    expect(formatLongDate(last, 'fr')).toBe('24 janvier');
+    expect(formatShortDate(last, 'fr')).toBe('24/01');
+  });
+  it('une seconde après minuit : encore ce jour', () => {
+    expect(formatLongDate(lastUsableDay('2027-01-24T00:00:01.000Z'), 'fr')).toBe('24 janvier');
+  });
+  it('null et date illisible restent vides', () => {
+    expect(lastUsableDay(null)).toBeNull();
+    expect(lastUsableDay('x')).toBeNull();
   });
 });

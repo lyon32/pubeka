@@ -25,13 +25,7 @@ function Entry({ entry }: { entry: LedgerEntry }): ReactNode {
           {t(`bucket.${entry.bucket}`)} · <time dateTime={entry.created_at}>{day}</time>
         </span>
       </div>
-      <span
-        className={
-          entry.amount < 0
-            ? 'text-ink text-lg font-bold tabular-nums'
-            : 'text-success text-lg font-bold tabular-nums'
-        }
-      >
+      <span className="text-ink text-lg font-bold tabular-nums">
         <span aria-hidden="true">{signedAmount(entry.amount, ui)}</span>
         <span className="sr-only">
           {entry.amount < 0

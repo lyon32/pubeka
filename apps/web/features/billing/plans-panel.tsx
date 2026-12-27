@@ -13,6 +13,7 @@ import {
   formatLongDate,
   hasPaidPlan,
   includedFeatures,
+  lastUsableDay,
   planAction,
   priceText,
   type BillingState,
@@ -44,7 +45,7 @@ function PlanColumn({
       )}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex min-h-8 items-center justify-between gap-3">
           <h3 id={titleId} className="text-title font-bold">
             {t(`plan.${plan.code}`)}
           </h3>
@@ -73,7 +74,7 @@ function PlanColumn({
           {t('plans.upgrade', {
             amount: priceText(upgrade.amount, locale).main,
             credits: upgrade.extra_credits,
-            date: formatLongDate(upgrade.period_end, locale),
+            date: formatLongDate(lastUsableDay(upgrade.period_end), locale),
           })}
         </p>
       ) : null}

@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { useUiLocale } from '../campaigns/money';
 import { SoonButton } from '../shell/soon-button';
 import type { Billing } from './api';
-import { formatLongDate, priceText } from './billing-model';
+import { formatLongDate, lastUsableDay, priceText } from './billing-model';
 
 function Row({
   label,
@@ -43,7 +43,7 @@ export function CreditsPanel({
   const locale = useLocale();
   const ui = useUiLocale();
   const { credits } = billing;
-  const expires = formatLongDate(billing.credits_expire_at, ui);
+  const expires = formatLongDate(lastUsableDay(billing.credits_expire_at), ui);
 
   return (
     <Card aria-labelledby="credits-title" role="region" className="flex flex-col gap-4 sm:p-8">

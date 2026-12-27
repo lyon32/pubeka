@@ -250,10 +250,10 @@ describe('aucun abonnement et essai', () => {
     });
     renderPage();
     expect(await screen.findByText('Essai gratuit en cours')).toBeTruthy();
-    expect(screen.getByText('Il se termine le 27 janvier.')).toBeTruthy();
-    expect(screen.getByText('Période : du 20/01 au 27/01')).toBeTruthy();
+    expect(screen.getByText('Il se termine le 26 janvier.')).toBeTruthy();
+    expect(screen.getByText('Période : du 20/01 au 26/01')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Commencer mon essai' })).toBeNull();
-    expect(screen.getByText('Expirent le 27 janvier')).toBeTruthy();
+    expect(screen.getByText('Expirent le 26 janvier')).toBeTruthy();
   });
 
   it('essai déjà utilisé (le serveur refuse) : message et lien vers les formules', async () => {
@@ -302,10 +302,10 @@ describe('formule active', () => {
     setup({ billing: ACTIVE });
     renderPage();
     expect(await screen.findByText('Formule active')).toBeTruthy();
-    expect(screen.getByText('Période : du 12/01 au 12/02')).toBeTruthy();
+    expect(screen.getByText('Période : du 12/01 au 11/02')).toBeTruthy();
     const credits = screen.getByRole('region', { name: 'Crédits' });
     expect(within(credits).getByText('16')).toBeTruthy();
-    expect(within(credits).getByText('Expirent le 12 février')).toBeTruthy();
+    expect(within(credits).getByText('Expirent le 11 février')).toBeTruthy();
     expect(within(credits).getByText('N’expirent jamais')).toBeTruthy();
     expect(within(credits).getByText(/Prix d’un crédit : 1\s000 FCFA/)).toBeTruthy();
     const limits = screen.getByRole('region', { name: 'Tes limites' });
@@ -321,7 +321,7 @@ describe('formule active', () => {
     expect(screen.getByText('Ta formule', { selector: 'span' })).toBeTruthy();
     expect(
       screen.getByText(
-        /Tu paies la différence : 7\s000 FCFA, tu reçois 5 crédits de plus, même date de fin \(12 février\)\./,
+        /Tu paies la différence : 7\s000 FCFA, tu reçois 5 crédits de plus, même date de fin \(11 février\)\./,
       ),
     ).toBeTruthy();
     expect(screen.getByText('Conseils de l’Optimiseur')).toBeTruthy();
@@ -377,7 +377,7 @@ describe('grâce, lecture seule, suspension', () => {
     });
     renderPage({ workspaceStatus: 'grace' });
     expect(await screen.findByText('Ton abonnement est arrivé à échéance')).toBeTruthy();
-    expect(screen.getByText('Fin de la grâce : 15 février')).toBeTruthy();
+    expect(screen.getByText('Fin de la grâce : 14 février')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Payer' }).length).toBeGreaterThan(0);
   });
 
@@ -459,8 +459,45 @@ describe('anglais', () => {
     setup({ billing: ACTIVE });
     renderPage({}, 'en');
     expect(await screen.findByText('Plan active')).toBeTruthy();
-    expect(screen.getByText('Period: 01/12 to 02/12')).toBeTruthy();
+    expect(screen.getByText('Period: 01/12 to 02/11')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Change plan' }).length).toBe(2);
     expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0);
+  });
+});
+
+describe('limite à 0 (S24)', () => {
+  it('aucune formule : « 0 sur 0 », ni « Limite atteinte » ni barre pleine', async () => {
+    setup({ billing: billing() });
+    renderPage();
+    await screen.findByText('Aucune formule pour le moment');
+    const limits = screen.getByRole('region', { name: 'Tes limites' });
+    const row = within(limits).getByText('0 sur 0').closest('li');
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).queryByText('Limite atteinte')).toBeNull();
+    expect(
+      within(limits)
+        .getByRole('meter', { name: 'Campagnes' })
+        .firstElementChild?.getAttribute('style'),
+    ).toContain('width: 0%');
+  });
+  it('membres 1 sur 1 : limite atteinte, exact', async () => {
+    setup({ billing: billing() });
+    renderPage();
+    await screen.findByText('Aucune formule pour le moment');
+    expect(
+      within(screen.getByRole('region', { name: 'Tes limites' })).getByText('Limite atteinte'),
+    ).toBeTruthy();
+  });
+});
+
+describe('une seule date de fin partout', () => {
+  it('échéance à minuit UTC : carte, période, crédits et montée disent le même jour', async () => {
+    setup({ billing: ACTIVE });
+    renderPage();
+    await screen.findByText('Formule active');
+    expect(screen.getByText('Elle court jusqu’au 11 février.')).toBeTruthy();
+    expect(screen.getByText('Expirent le 11 février')).toBeTruthy();
+    expect(screen.getAllByText(/même date de fin \(11 février\)/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Période : du 12/01 au 11/02')).toBeTruthy();
   });
 });

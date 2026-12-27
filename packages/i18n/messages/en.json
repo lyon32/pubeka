@@ -1198,7 +1198,8 @@
             "action": "Move to {plan}",
             "trial_title": "Start your free trial or choose a plan",
             "trial_body": "Your campaign stays a draft, nothing is lost.",
-            "trial_action": "See subscription"
+            "trial_action": "See subscription",
+            "title_nocount": "You have published all your campaigns this month"
           },
           "page_limit": {
             "title": "This Page is not in your plan.",

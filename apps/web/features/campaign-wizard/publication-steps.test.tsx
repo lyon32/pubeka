@@ -792,6 +792,13 @@ describe('Étape Publier — chaque erreur (APPFLOW §8.6)', () => {
     expect(within(alert).queryByRole('link')).toBeNull();
   });
 
+  it('quota atteint sans nombre dans meta : phrase neutre, aucun chiffre inventé (S24)', async () => {
+    await failWith(problem('campaign_quota_reached', 402, { upgrade_to: 'pro' }));
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Tu as publié toutes les campagnes de ce mois')).toBeVisible();
+    expect(within(alert).queryByText(/ta campagne de ce mois/)).toBeNull();
+  });
+
   it('essai pas démarré : « Démarre ton essai gratuit ou choisis une formule » et lien vers /abonnement (S24)', async () => {
     await failWith(
       problem('campaign_quota_reached', 402, {
