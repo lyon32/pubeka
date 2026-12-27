@@ -51,7 +51,8 @@
       "starter": "Starter plan",
       "pro": "Pro plan",
       "business": "Business plan",
-      "trial": "Free trial"
+      "trial": "Free trial",
+      "none": "No plan"
     },
     "access": {
       "label": "Subscription status",

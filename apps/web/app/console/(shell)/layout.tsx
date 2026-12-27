@@ -35,6 +35,7 @@ export default async function ShellLayout({
                 name: workspace.name,
                 role: workspace.role,
                 plan: workspace.plan,
+                periodEnd: workspace.period_end,
                 status: workspace.status,
                 graceUntil: workspace.grace_until,
                 statusCause: workspace.status_cause,

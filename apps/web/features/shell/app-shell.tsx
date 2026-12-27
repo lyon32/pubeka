@@ -58,7 +58,13 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }): Reac
 function SideNav({ pathname, onOpenAccount }: { pathname: string; onOpenAccount: () => void }) {
   const t = useTranslations('shell');
   const session = useSession();
-  const plan = session.workspace?.plan ?? 'trial';
+  const workspace = session.workspace;
+  const plan = workspace?.plan ?? 'trial';
+  // Le contrat renvoie `trial` aussi sans aucune formule ; seule une fin de période prouve un essai démarré.
+  const planLabel =
+    workspace === null || (plan === 'trial' && (workspace.periodEnd ?? null) === null)
+      ? 'none'
+      : plan;
   return (
     <aside className="border-line bg-panel sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col gap-6 overflow-y-auto border-r p-4 min-[980px]:flex">
       <Link href="/" aria-label={t('brand')} className="px-2 pt-1">
@@ -109,7 +115,7 @@ function SideNav({ pathname, onOpenAccount }: { pathname: string; onOpenAccount:
           <Avatar />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{displayName(session)}</span>
-            <span className="text-muted block truncate text-xs">{t(`plan.${plan}`)}</span>
+            <span className="text-muted block truncate text-xs">{t(`plan.${planLabel}`)}</span>
           </span>
         </button>
       </div>

@@ -167,3 +167,39 @@ describe('session', () => {
     expect(resolveTheme('dark', false)).toBe('dark');
   });
 });
+
+describe('formule affichée sous le nom (menu)', () => {
+  const withPlan = (plan: 'trial' | 'starter', periodEnd: string | null) =>
+    session({
+      workspace: { id: 'w', name: 'x', role: 'owner', plan, status: 'active', periodEnd },
+    });
+
+  it('TR-PAY-01 : sans abonnement (plan trial, aucune fin de période) le menu écrit « Aucune formule », pas « Essai gratuit »', () => {
+    renderShell('fr', withPlan('trial', null));
+    expect(screen.getByText('Aucune formule')).toBeTruthy();
+    expect(screen.queryByText('Essai gratuit')).toBeNull();
+  });
+
+  it('TR-PAY-01 : sans espace, « Aucune formule » aussi', () => {
+    renderShell('fr', session({ workspace: null }));
+    expect(screen.getByText('Aucune formule')).toBeTruthy();
+  });
+
+  it('TR-PAY-01 : essai démarré (plan trial et fin de période) : « Essai gratuit »', () => {
+    renderShell('fr', withPlan('trial', '2027-01-10T00:00:00.000Z'));
+    expect(screen.getByText('Essai gratuit')).toBeTruthy();
+  });
+
+  it('TR-PAY-01 : « No plan » en anglais, « Free trial » une fois l’essai démarré', () => {
+    renderShell('en', withPlan('trial', null));
+    expect(screen.getByText('No plan')).toBeTruthy();
+    cleanup();
+    renderShell('en', withPlan('trial', '2027-01-10T00:00:00.000Z'));
+    expect(screen.getByText('Free trial')).toBeTruthy();
+  });
+
+  it('TR-PAY-01 : une formule payée garde son nom', () => {
+    renderShell('fr', withPlan('starter', '2027-01-10T00:00:00.000Z'));
+    expect(screen.getByText('Formule Starter')).toBeTruthy();
+  });
+});
