@@ -32,11 +32,26 @@ export function testDeps(saspay: SaspayPort = new FakeSaspay()): TestDeps {
   };
 }
 
+export const WORKSPACE = '44444444-4444-4444-8444-444444444444';
+
+/** Ligne lue par `onPaymentConfirmed` ; `sent` : dates d'envoi du reçu et de l'alerte (nul = pas parti). */
 export const payRow = (
   status: string,
   checkoutId: string | null,
   reviewReason: string | null = null,
-) => ok([{ id: PAY, status, provider_checkout_id: checkoutId, review_reason: reviewReason }]);
+  sent: { receipt?: string | null; alert?: string | null } = {},
+) =>
+  ok([
+    {
+      id: PAY,
+      status,
+      workspace_id: WORKSPACE,
+      provider_checkout_id: checkoutId,
+      review_reason: reviewReason,
+      receipt_sent_at: sent.receipt ?? null,
+      alert_sent_at: sent.alert ?? null,
+    },
+  ]);
 
 export function confirmation(over: Record<string, unknown> = {}): FakeResponse {
   return ok([

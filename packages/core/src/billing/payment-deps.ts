@@ -19,13 +19,20 @@ export interface PaymentAlert {
   notifyCustomer: boolean;
 }
 
-export interface PaymentDeps {
+/**
+ * Ce qu'il faut pour relire et confirmer un paiement (route, webhook, tâche planifiée). Les deux envois sont « au moins une fois » : ils
+ * peuvent être rappelés pour le même paiement (reprise) et DOIVENT porter une clé d'idempotence stable par paiement et par nature
+ * (`payment-receipt/<id>`, `payment-alert/<id>`) ; une erreur levée = pas parti, repris plus tard.
+ */
+export interface ReviewDeps {
   saspay: SaspayPort;
-  /** Adresse de l'application (`NEXT_PUBLIC_APP_URL`) : le client revient sur l'écran de vérification après le paiement. */
-  appUrl: string;
-  /** Appelée une seule fois par paiement (`markPaymentNotified` donne le droit d'envoyer). */
   sendReceipt: (receipt: PaymentReceipt) => Promise<void>;
   sendAlert: (alert: PaymentAlert) => Promise<void>;
+}
+
+export interface PaymentDeps extends ReviewDeps {
+  /** Adresse de l'application (`NEXT_PUBLIC_APP_URL`) : le client revient sur l'écran de vérification après le paiement. */
+  appUrl: string;
 }
 
 /** Écran « Paiement en cours de vérification » : SasPay y renvoie le client 3 secondes après un paiement RÉUSSI seulement. */

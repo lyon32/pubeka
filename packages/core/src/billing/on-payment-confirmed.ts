@@ -8,13 +8,13 @@ import {
   expirePayment,
   failPayment,
   markPaymentChecked,
-  markPaymentNotified,
   unwrap,
   type ConfirmEffect,
 } from '@pubeka/db';
 import { createLogger } from '@pubeka/shared';
 import type { ServiceCtx } from '../context';
-import type { PaymentDeps } from './payment-deps';
+import type { ReviewDeps } from './payment-deps';
+import { deliverPaymentNotice, reasonCode } from './payment-notices';
 
 const logger = createLogger({ base: { module: 'payments' } });
 
@@ -51,7 +51,7 @@ export function providerError(error: unknown): AppError {
 
 export async function onPaymentConfirmed(
   ctx: ServiceCtx,
-  deps: PaymentDeps,
+  deps: ReviewDeps,
   paymentId: string,
 ): Promise<PaymentReview> {
   const { svc } = ctx;
@@ -59,22 +59,36 @@ export async function onPaymentConfirmed(
   const rows = unwrap(
     await svc
       .from('payments')
-      .select('id, status, provider_checkout_id, review_reason')
+      .select(
+        'id, status, workspace_id, provider_checkout_id, review_reason, receipt_sent_at, alert_sent_at',
+      )
       .eq('id', paymentId)
       .limit(1),
   );
   const pay = rows[0];
   if (pay === undefined) return { state: 'not_found' };
   if (pay.status === 'succeeded') {
+    // Déjà réglé : on ne relit rien chez SasPay, mais un reçu pas encore parti repart (reprise après un arrêt ou une panne d'e-mail).
+    if (pay.receipt_sent_at === null) {
+      await deliverPaymentNotice(ctx, deps, {
+        kind: 'receipt',
+        paymentId,
+        workspaceId: pay.workspace_id,
+      });
+    }
     return { state: 'settled', outcome: 'already_succeeded', reason: null, effect: 'none' };
   }
   if (pay.status === 'manual') {
-    return {
-      state: 'settled',
-      outcome: 'manual',
-      reason: pay.review_reason?.split(':')[0] ?? null,
-      effect: 'none',
-    };
+    const reason = reasonCode(pay.review_reason);
+    if (pay.alert_sent_at === null) {
+      await deliverPaymentNotice(ctx, deps, {
+        kind: 'alert',
+        paymentId,
+        workspaceId: pay.workspace_id,
+        reason,
+      });
+    }
+    return { state: 'settled', outcome: 'manual', reason, effect: 'none' };
   }
   if (pay.provider_checkout_id === null) return { state: 'open', detail: 'no_session' };
 
@@ -82,10 +96,9 @@ export async function onPaymentConfirmed(
   let verified: VerifiedTransaction | undefined;
   try {
     session = await deps.saspay.getCheckoutStatus(pay.provider_checkout_id);
-    if (session.status === 'PAID' && session.transactionStatus === 'SUCCESS') {
-      if (session.transactionId !== null) {
-        verified = await deps.saspay.verifyTransaction(session.transactionId);
-      }
+    // La transaction est TOUJOURS relue dès que la session est payée : `verify` fait foi, pas le statut résumé de la session.
+    if (session.status === 'PAID' && session.transactionId !== null) {
+      verified = await deps.saspay.verifyTransaction(session.transactionId);
     }
   } catch (error) {
     throw providerError(error);
@@ -132,20 +145,22 @@ export async function onPaymentConfirmed(
   });
   if (confirmation.outcome === 'not_found') return { state: 'not_found' };
 
-  const workspaceId = confirmation.workspaceId;
-  if (workspaceId !== null) {
+  // Seul le premier passage (`changed`) envoie ; un rejeu (`already_succeeded`) n'envoie rien ici : si le message n'est pas parti,
+  // la tâche planifiée le reprend. L'envoi précède le marquage et ne fait jamais échouer la confirmation.
+  if (confirmation.changed) {
     if (confirmation.outcome === 'manual') {
-      // Argent reçu, rien d'activé : alerte à la personne, une seule fois. Le client est prévenu quand la montée arrive après la fin.
-      if (await markPaymentNotified(svc, paymentId, 'alert', at)) {
-        await deps.sendAlert({
-          paymentId,
-          workspaceId,
-          reason: confirmation.reason ?? 'unknown',
-          notifyCustomer: confirmation.reason === 'upgrade_after_period_end',
-        });
-      }
-    } else if (await markPaymentNotified(svc, paymentId, 'receipt', at)) {
-      await deps.sendReceipt({ paymentId, workspaceId });
+      await deliverPaymentNotice(ctx, deps, {
+        kind: 'alert',
+        paymentId,
+        workspaceId: pay.workspace_id,
+        reason: confirmation.reason ?? 'unknown',
+      });
+    } else if (confirmation.outcome === 'applied') {
+      await deliverPaymentNotice(ctx, deps, {
+        kind: 'receipt',
+        paymentId,
+        workspaceId: pay.workspace_id,
+      });
     }
   }
   return {

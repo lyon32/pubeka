@@ -5,9 +5,10 @@ import type { ServiceCtx } from '../context';
 import { FakeClient } from '../fake-client.test-helper';
 import { NOW, ok } from '../meta/meta.test-helper';
 import { onPaymentConfirmed } from './on-payment-confirmed';
-import { confirmation, PAY, payRow, testDeps } from './payment.test-helper';
+import { confirmation, PAY, payRow, testDeps, WORKSPACE } from './payment.test-helper';
 
 const WS = '44444444-4444-4444-8444-444444444444';
+const SENT = '2026-12-27T10:00:00.000Z';
 const input = {
   amountXaf: 7000,
   description: 'Pubeka Pro',
@@ -142,14 +143,16 @@ describe('TR-PAY-05 : on confirme d’après la relecture chez SasPay, jamais d�
     const fake = new FakeSaspay({ now: () => NOW });
     const deps = testDeps(fake);
     const done = await onPaymentConfirmed(
-      ctxOf(new FakeClient().reply(payRow('succeeded', 'x'))),
+      ctxOf(new FakeClient().reply(payRow('succeeded', 'x', null, { receipt: SENT }))),
       deps,
       PAY,
     );
     expect(done).toMatchObject({ state: 'settled', outcome: 'already_succeeded' });
     const manual = await onPaymentConfirmed(
       ctxOf(
-        new FakeClient().reply(payRow('manual', 'x', 'amount_mismatch: attendu 7000, relu 5000')),
+        new FakeClient().reply(
+          payRow('manual', 'x', 'amount_mismatch: attendu 7000, relu 5000', { alert: SENT }),
+        ),
       ),
       deps,
       PAY,
@@ -277,11 +280,13 @@ describe('TR-PAY-05 : SasPay se contredit ou tombe en panne', () => {
     const checkoutId = await paidSession(base);
     const paidButFailed: SaspayPort = {
       ...bindAll(base),
+      verifyTransaction: (id) =>
+        base.verifyTransaction(id).then((v) => ({ ...v, status: 'FAILED' as const })),
       getCheckoutStatus: () =>
         Promise.resolve({
           checkoutId,
           status: 'PAID',
-          transactionId: 't',
+          transactionId: 'fake_tx_2',
           transactionStatus: 'FAILED',
         }),
     };
@@ -333,6 +338,108 @@ describe('TR-PAY-05 : SasPay se contredit ou tombe en panne', () => {
       p_fee_mode: 'DEDUCTED',
     });
     expect(deps.receipts).toHaveLength(1);
+  });
+});
+
+describe('EC-PAY-12 : le reçu et l’alerte sont envoyés AVANT d’être marqués, et repris tant qu’ils ne sont pas partis', () => {
+  it('un paiement déjà succeeded dont le reçu n’est pas parti : le reçu part, puis il est marqué', async () => {
+    const svc = new FakeClient().reply(payRow('succeeded', 'x'), ok(true));
+    const deps = testDeps(new FakeSaspay({ now: () => NOW }));
+    const order: string[] = [];
+    deps.sendReceipt = () => {
+      order.push(`envoi (marquages déjà faits : ${String(names(svc).filter((n) => n === 'rpc:mark_payment_notified').length)})`);
+      return Promise.resolve();
+    };
+    const review = await onPaymentConfirmed(ctxOf(svc), deps, PAY);
+    expect(review).toMatchObject({ state: 'settled', outcome: 'already_succeeded' });
+    expect(order).toEqual(['envoi (marquages déjà faits : 0)']);
+    expect(argsOf(svc, 'rpc:mark_payment_notified')).toEqual({
+      p_payment: PAY,
+      p_kind: 'receipt',
+      p_at: NOW.toISOString(),
+    });
+  });
+
+  it('un paiement manual sans alerte envoyée : l’alerte repart avec son motif, le client est prévenu si la montée est arrivée trop tard', async () => {
+    const deps = testDeps(new FakeSaspay({ now: () => NOW }));
+    const svc = new FakeClient().reply(
+      payRow('manual', 'x', 'upgrade_after_period_end: fin 2026-12-01'),
+      ok(true),
+    );
+    await onPaymentConfirmed(ctxOf(svc), deps, PAY);
+    expect(deps.alerts).toEqual([
+      { paymentId: PAY, workspaceId: WORKSPACE, reason: 'upgrade_after_period_end', notifyCustomer: true },
+    ]);
+    expect(argsOf(svc, 'rpc:mark_payment_notified')).toMatchObject({ p_kind: 'alert' });
+  });
+
+  it('un envoi qui échoue n’est PAS marqué (la tâche le reprendra) et n’annule rien : le paiement reste réglé, aucune erreur', async () => {
+    const fake = new FakeSaspay({ now: () => NOW });
+    const deps = testDeps(fake);
+    deps.sendReceipt = () => Promise.reject(new Error('Resend : statut 500'));
+    const checkoutId = await paidSession(fake);
+    const svc = new FakeClient().reply(payRow('pending', checkoutId), ok(true), confirmation());
+    const review = await onPaymentConfirmed(ctxOf(svc), deps, PAY);
+    expect(review).toMatchObject({ state: 'settled', outcome: 'applied', effect: 'subscribed' });
+    expect(names(svc)).not.toContain('rpc:mark_payment_notified');
+  });
+
+  it('une alerte qui échoue n’est pas marquée non plus', async () => {
+    const deps = testDeps(new FakeSaspay({ now: () => NOW }));
+    deps.sendAlert = () => Promise.reject(new Error('adresse d’alerte absente'));
+    const svc = new FakeClient().reply(payRow('manual', 'x', 'amount_mismatch: x'));
+    expect(await onPaymentConfirmed(ctxOf(svc), deps, PAY)).toMatchObject({ outcome: 'manual' });
+    expect(names(svc)).not.toContain('rpc:mark_payment_notified');
+  });
+
+  it('un marquage qui échoue après l’envoi n’annule rien non plus (le message repartira avec la même clé d’idempotence)', async () => {
+    const deps = testDeps(new FakeSaspay({ now: () => NOW }));
+    const svc = new FakeClient().reply(payRow('succeeded', 'x'), {
+      data: null,
+      error: { message: 'base indisponible' },
+    });
+    expect(await onPaymentConfirmed(ctxOf(svc), deps, PAY)).toMatchObject({
+      outcome: 'already_succeeded',
+    });
+    expect(deps.receipts).toHaveLength(1);
+  });
+});
+
+describe('TR-PAY-05 : verify fait foi dès que la session est payée et porte une transaction', () => {
+  it('session PAID dont transaction_status n’est pas encore SUCCESS : on relit quand même la transaction, et elle est confirmée', async () => {
+    const fake = new FakeSaspay({ now: () => NOW });
+    const checkoutId = await paidSession(fake);
+    const stale: SaspayPort = {
+      ...bindAll(fake),
+      getCheckoutStatus: (id) =>
+        fake.getCheckoutStatus(id).then((s) => ({ ...s, transactionStatus: 'PENDING' as const })),
+    };
+    const svc = new FakeClient().reply(
+      payRow('pending', checkoutId),
+      ok(true),
+      confirmation(),
+      ok(true),
+    );
+    const review = await onPaymentConfirmed(ctxOf(svc), testDeps(stale), PAY);
+    expect(review).toMatchObject({ state: 'settled', outcome: 'applied' });
+    expect(fake.calls.map((c) => c.operation)).toContain('verifyTransaction');
+  });
+
+  it('session PAID sans identifiant de transaction : rien n’est confirmé', async () => {
+    const fake = new FakeSaspay({ now: () => NOW });
+    const checkoutId = await paidSession(fake);
+    const noTransaction: SaspayPort = {
+      ...bindAll(fake),
+      getCheckoutStatus: (id) =>
+        fake
+          .getCheckoutStatus(id)
+          .then((s) => ({ ...s, transactionId: null, transactionStatus: null })),
+    };
+    const svc = new FakeClient().reply(payRow('pending', checkoutId), ok(true));
+    expect(await onPaymentConfirmed(ctxOf(svc), testDeps(noTransaction), PAY)).toEqual({
+      state: 'inconsistent',
+    });
+    expect(names(svc)).not.toContain('rpc:confirm_payment');
   });
 });
 
