@@ -134,3 +134,19 @@ export * from './billing/price';
 export * from './billing/trial';
 export * from './billing/campaign-quota';
 export * from './billing/settle-credits';
+// S25 : paiement SasPay.
+export {
+  FakeSaspay,
+  parseSaspayWebhook,
+  SaspayError,
+  signSaspayWebhook,
+  verifySaspayWebhook,
+  type SaspayPort,
+} from '@pubeka/billing';
+export * from './billing/checkout-amount';
+export * from './billing/create-checkout';
+export * from './billing/on-payment-confirmed';
+export * from './billing/payment-deps';
+export * from './billing/payment-views';
+export * from './billing/saspay-factory';
+export * from './billing/upgrade-offer';

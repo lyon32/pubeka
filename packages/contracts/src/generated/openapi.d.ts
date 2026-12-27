@@ -1469,7 +1469,13 @@ export interface paths {
         put?: never;
         /**
          * Créer une session de paiement SasPay (formule, passage supérieur, crédits)
-         * @description Le montant est **calculé par le serveur** ; le client n'envoie jamais de prix.
+         * @description Le montant est **calculé par le serveur** ; le client n'envoie jamais de prix. Un seul mois à la fois : **aucun paiement d'avance**.
+         *     Pendant une période payée, `subscription` est refusée pour toute formule (`409 conflict`, `meta.reason: period_in_progress`) ; seule la
+         *     montée (`upgrade`) est possible. Les frais de paiement SasPay sont à la charge du client et dépendent de l'opérateur choisi sur la page
+         *     SasPay : aucun montant de frais n'est annoncé ici (il est écrit sur le reçu, `Payment.fees_xaf`).
+         *     Refus métier (`409 conflict`, `meta.reason`) : `period_in_progress`, `upgrade_period_too_long`, `no_subscription`, `not_higher_plan`,
+         *     `payment_not_pending` (la demande rejouée est déjà réglée ou fermée), `checkout_expired` (session expirée : refaire une demande avec une
+         *     nouvelle clé). Résultat incertain chez SasPay : `502 payment_provider_error`, **aucune relance automatique**, la personne peut réessayer.
          */
         post: operations["createCheckout"];
         delete?: never;
@@ -3083,10 +3089,18 @@ export interface components {
             features: {
                 [key: string]: boolean;
             };
-            /** @description Montée vers cette formule depuis la formule payée en cours ; `null` sinon */
+            /** @description Montée vers cette formule depuis la formule payée en cours ; `null` sinon (aucun abonnement, essai, période terminée ou en grâce, fin de période au-delà du mois en cours). Tout est calculé par le serveur : l'écran affiche, il ne calcule rien. */
             upgrade: {
                 amount: components["schemas"]["PriceView"];
+                savings: components["schemas"]["PriceView"];
+                /** @description Crédits ajoutés (différence de crédits des deux formules) */
                 extra_credits: number;
+                /** @description Crédits restants aujourd'hui (tous seaux) */
+                credits_now: number;
+                /** @description Total après la montée : crédits restants + crédits ajoutés, jamais une remise à zéro */
+                credits_after: number;
+                /** @description Crédits du mois suivant si le client renouvelle cette formule */
+                next_month_credits: number;
                 /**
                  * Format: date-time
                  * @description La fin de période ne bouge pas
@@ -3095,6 +3109,8 @@ export interface components {
             } | null;
         };
         Billing: {
+            /** @description Faux pendant une période payée : aucun paiement d'avance, seule la montée est possible (`plans[].upgrade`) */
+            can_subscribe: boolean;
             /**
              * @description `null` : ni essai ni formule
              * @enum {string|null}
@@ -3153,30 +3169,42 @@ export interface components {
             plan_code?: "starter" | "pro" | "business";
             credits_qty?: number;
         };
+        /** @description Aucun champ de frais : ils dépendent de l'opérateur choisi sur la page SasPay et ne sont connus qu'après le paiement (`Payment.fees_xaf`). */
         Checkout: {
             /** Format: uuid */
             payment_id: string;
             /** Format: uri */
             checkout_url: string;
-            amount: components["schemas"]["Money"];
-            fees_xaf: number;
-            total_xaf: number;
+            /** @description Prix calculé par le serveur, en FCFA, hors frais de paiement */
+            amount_xaf: number;
             /** Format: date-time */
-            expires_at?: string;
+            expires_at: string | null;
         };
+        /** @description `fees_xaf` et `debited_xaf` valent `null` tant que le paiement n'est pas confirmé (`status` autre que `succeeded`). */
         Payment: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             purpose: "subscription" | "upgrade" | "credits";
+            /**
+             * @description Formule payée (`subscription`) ou visée (`upgrade`) ; `null` pour des crédits
+             * @enum {string|null}
+             */
+            plan_code: "starter" | "pro" | "business" | null;
+            /** @description Crédits achetés ; `null` pour une formule */
+            credits_qty: number | null;
+            /** @description Prix, hors frais de paiement */
             amount_xaf: number;
-            fees_xaf?: number;
+            /** @description Frais de paiement SasPay payés par le client, lus chez SasPay */
+            fees_xaf: number | null;
+            /** @description Total débité au client (prix + frais) */
+            debited_xaf: number | null;
             /** @enum {string} */
             status: "pending" | "succeeded" | "failed" | "expired" | "manual";
             /** Format: date-time */
-            paid_at?: string | null;
-            /** Format: uri */
-            receipt_url?: string | null;
+            paid_at: string | null;
+            /** Format: date-time */
+            created_at: string;
         };
         PaymentList: {
             data: components["schemas"]["Payment"][];
@@ -5647,9 +5675,12 @@ export interface operations {
                     "application/json": components["schemas"]["Checkout"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
         };
     };
@@ -5676,7 +5707,11 @@ export interface operations {
                     "application/json": components["schemas"]["PaymentList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getPayment: {
@@ -5700,7 +5735,11 @@ export interface operations {
                     "application/json": components["schemas"]["Payment"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     submitPaymentProof: {

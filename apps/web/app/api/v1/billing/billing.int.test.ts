@@ -66,6 +66,7 @@ interface BillingBody {
   period_end: string | null;
   grace_until: string | null;
   trial: { available: boolean; campaigns: number; visuals: number; days: number };
+  can_subscribe: boolean;
   credits: { monthly: number; bonus: number; purchased: number; total: number };
   credits_expire_at: string | null;
   credit_price: {
@@ -76,7 +77,15 @@ interface BillingBody {
   plans: {
     code: string;
     price: { xaf: number; local: unknown };
-    upgrade: { amount: { xaf: number }; extra_credits: number; period_end: string } | null;
+    upgrade: {
+      amount: { xaf: number };
+      savings: { xaf: number };
+      extra_credits: number;
+      credits_now: number;
+      credits_after: number;
+      next_month_credits: number;
+      period_end: string;
+    } | null;
   }[];
   fx_attribution: boolean;
 }
@@ -146,6 +155,7 @@ describeRoute('getBilling', {
     const b = await bodyOf(res);
     expect(b).toMatchObject({
       plan: null,
+      can_subscribe: true,
       status: null,
       period_start: null,
       period_end: null,
@@ -208,9 +218,15 @@ describeRoute('getBilling', {
         expect(byCode.starter).toBeNull();
         expect(byCode.pro).toMatchObject({
           amount: { xaf: 7000 },
+          savings: { xaf: 5000 },
           extra_credits: 5,
+          credits_now: 10,
+          credits_after: 15,
+          next_month_credits: 15,
           period_end: b.period_end,
         });
+        // TR-PAY-08 : aucun paiement d'avance pendant la période payée.
+        expect(b.can_subscribe).toBe(false);
         expect(byCode.business).toMatchObject({ amount: { xaf: 20000 }, extra_credits: 20 });
       },
     'une formule échue (grâce) ne propose aucune montée, un essai non plus': async () => {
