@@ -47,7 +47,7 @@
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
 | 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
 | 6. Images | S20-S23 | ✅ ⏳ ⏳ ⏳ |
-| 7. Argent | S24-S26 | ⬜ ⬜ ⬜ |
+| 7. Argent | S24-S26 | ✅ ⬜ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
 | 9. Administration, site public, lancement | S30-S36 | ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ |
 
@@ -267,6 +267,7 @@
 - **Livrables** : `packages/billing` (montants, `upgradeQuote`, `workspaceAccess`, TVA, change) ; attribution et expiration mensuelles (tâche quotidienne) ; essai (1 campagne, 3 visuels, 7 jours) ; routes `billing`, `credits/ledger` ; écran `/abonnement`.
 - **Fait quand** : couverture ≥ 95 % sur `billing` ; tests à valeurs fixes (upgrade Starter → Pro = 7 000 XAF et +5 crédits) ; EC-PAY-09, 10, 13.
 - **Hors périmètre** : SasPay (S25).
+- **État (S24, 27/12/2026)** : ✅ PR #167 (serveur, `e361b1c`) et #168 (écran, `09d456a`) ; « CI terminée » verte sur `eb220ca` ([52120289798](https://github.com/lyon32/pubeka/actions/runs/52120289798), P1 à P7 compris) ; contrôleur d'accord. TVA non faite (retirée le 17/10/2026) ; `workspaceAccess` vient de S19. Décision de la personne : sans formule, l'essai est libre dans sa limite (1 campagne, 3 visuels, 7 jours), puis blocage jusqu'à une formule ; boutons de paiement grisés « Bientôt disponible » jusqu'à S25. À reprendre en S25 : régler le mois avant d'inscrire des crédits, renouvellement anticipé, montée, formule inférieure, `checkoutAmount`. Détail : JOURNAL S24 et [suivi S24](suivi/S24.md).
 
 #### S25 · Paiement SasPay · L · après : S24 · 👤 compte marchand SasPay (clés de test) et secret du webhook
 - **But** : payer une formule ou des crédits par Mobile Money ou carte.
