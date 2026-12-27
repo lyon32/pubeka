@@ -477,6 +477,51 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
     expect(report.failed).toEqual({ alert_not_sent: 1 });
   });
 
+  it('EC-PAY-02 : un fermé dont la relecture échoue est noté relu (il ne reste pas en tête) ; une limite de débit ne note rien', async () => {
+    const fake = new FakeSaspay({ now: () => NOW });
+    const { checkoutId } = await fake.createCheckout(input);
+    const down: SaspayPort = {
+      ...bindAll(fake),
+      getCheckoutStatus: () => Promise.reject(new SaspayError('unavailable', 'panne')),
+    };
+    const run = async (port: SaspayPort) => {
+      const svc = new FakeClient().reply(
+        ...pass({ closedNear: [{ id: PAY, created_at: ago(2 * HOUR) }] }).replies({
+          closedFar: [payRow('expired', checkoutId), ok(true)],
+        }),
+      );
+      const report = await sweepPayments(ctxOf(svc), testDeps(port));
+      return { report, marks: names(svc).filter((n) => n === 'rpc:mark_payment_checked').length };
+    };
+    const failing = await run(down);
+    expect(failing.report.failed).toEqual({ 'payment_provider_error:unavailable': 1 });
+    expect(failing.marks).toBe(1);
+    const limited = await run({
+      ...down,
+      getCheckoutStatus: () => Promise.reject(new SaspayError('rate_limited', '429', 429)),
+    });
+    expect(limited.marks).toBe(0);
+  });
+
+  it('EC-PAY-12 : les messages sont triés sur le dernier essai (jamais essayés d’abord) puis sur paid_at, et un essai raté est noté', async () => {
+    const deps = testDeps(new FakeSaspay({ now: () => NOW }));
+    deps.sendReceipt = () => Promise.reject(new Error('Resend : statut 422'));
+    const svc = new FakeClient().reply(
+      ...pass({ receipts: [{ id: PAY, workspace_id: WORKSPACE }] }).replies({ receipts: [] }),
+      ok(true),
+    );
+    await sweepPayments(ctxOf(svc), deps);
+    const reads = svc.calls.filter((c) => c.target === 'payments');
+    const orders = reads
+      .flatMap((c) => c.ops.filter(([op]) => op === 'order'))
+      .map((o) => JSON.stringify(o));
+    expect(orders.join('|')).toContain('notice_attempted_at');
+    const note = svc.calls.find(
+      (c) => c.target === 'payments' && c.ops.some(([op]) => op === 'update'),
+    );
+    expect(JSON.stringify(note?.ops)).toContain('notice_attempted_at');
+  });
+
   it('une base qui échoue sur une étape n’empêche pas les suivantes', async () => {
     const deps = testDeps(new FakeSaspay({ now: () => NOW }));
     const svc = new FakeClient().reply(

@@ -172,4 +172,46 @@ describe('EC-PAY-02 : la tâche seule ne laisse perdre aucun paiement', () => {
     await sweep();
     expect(receipts(paymentId).length).toBe(before + 1);
   });
+
+  it('EC-PAY-12 : plus de messages en échec que le lot, puis un bon : en deux passes le bon message est parti', async () => {
+    const s = await seedWorkspace();
+    const mine: string[] = [];
+    // 21 reçus que le fournisseur refuse toujours (plus que le lot de 20), puis un bon : tous plus anciens que les autres lignes.
+    for (let n = 0; n < 22; n += 1) {
+      const id = randomUUID();
+      mine.push(id);
+      const inserted = await svc()
+        .from('payments')
+        .insert({
+          id,
+          workspace_id: s.workspace.id,
+          purpose: 'credits',
+          credits_qty: 2,
+          amount_xaf: 2000,
+          idempotency_key: randomUUID(),
+          status: 'succeeded',
+          paid_at: new Date(Date.UTC(2000, 0, 1, 0, n)).toISOString(),
+        });
+      expect(inserted.error).toBeNull();
+    }
+    const good = mine[21] ?? '';
+    const sent: string[] = [];
+    const deps = {
+      ...paymentDeps(svc()),
+      sendReceipt: (r: { paymentId: string }) => {
+        if (!mine.includes(r.paymentId)) return Promise.resolve();
+        if (r.paymentId !== good) return Promise.reject(new Error('Resend : adresse refusée'));
+        sent.push(r.paymentId);
+        return Promise.resolve();
+      },
+    };
+    const run = () =>
+      sweepPayments({ requestId: 'req_sweep', svc: svc(), now: () => new Date() }, deps);
+    await run();
+    expect(sent).toEqual([]);
+    await run();
+    expect(sent).toEqual([good]);
+    const after = await svc().from('payments').select('receipt_sent_at').eq('id', good).single();
+    expect(after.data?.receipt_sent_at).not.toBeNull();
+  });
 });

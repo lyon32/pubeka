@@ -32,7 +32,8 @@ alter table public.payments
   add column review_reason        text check (char_length(review_reason) <= 300),          -- motif de la revue manuelle (interne)
   add column last_checked_at      timestamptz,                          -- dernière relecture chez SasPay
   add column receipt_sent_at      timestamptz,
-  add column alert_sent_at        timestamptz;
+  add column alert_sent_at        timestamptz,
+  add column notice_attempted_at  timestamptz;                          -- dernier essai d'envoi du reçu ou de l'alerte (réussi ou non) : un message qui échoue toujours passe derrière les autres
 
 -- Un paiement de crédits porte une quantité et pas de formule ; les autres portent une formule et pas de quantité.
 alter table public.payments add constraint payments_object_chk check (

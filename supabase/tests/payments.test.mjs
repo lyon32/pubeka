@@ -539,7 +539,7 @@ await check('Droits : un client ne lit ni raw_webhook, ni les identifiants du fo
   const cols = 'id, purpose, amount_xaf, fees_xaf, debited_xaf, status, paid_at, plan_code, credits_qty, method, created_at';
   const own = await as('authenticated', sp.owner, async (tx) => (await tx.query(`select ${cols} from public.payments`)).rows);
   const refused = [];
-  for (const c of ['raw_webhook', 'provider_checkout_id', 'provider_payment_id', 'idempotency_key', 'review_reason', 'checkout_url', 'from_plan_code', 'last_checked_at', 'receipt_sent_at', 'alert_sent_at']) {
+  for (const c of ['raw_webhook', 'provider_checkout_id', 'provider_payment_id', 'idempotency_key', 'review_reason', 'checkout_url', 'from_plan_code', 'last_checked_at', 'receipt_sent_at', 'alert_sent_at', 'notice_attempted_at']) {
     refused.push(await denied(() => as('authenticated', sp.owner, (tx) => tx.query(`select ${c} from public.payments`))));
   }
   const star = await denied(() => as('authenticated', sp.owner, (tx) => tx.query(`select * from public.payments`)));

@@ -7,9 +7,9 @@
 //   2. les paiements FERMÉS (expirés, échoués) récents : de l'argent peut arriver après la fermeture, on relit 72 h (plus espacé après 36 h) ;
 //   3. les webhooks reçus mais pas traités (réception durable), dont chaque session n'est lue qu'UNE fois par passe (cache) ;
 //   4. les reçus et alertes « non partis » (jamais marqués) : on les renvoie, avec la même clé d'idempotence.
-// Appels à SasPay, pire cas d'une passe (limite : 300 requêtes par minute et par compte) : en attente 30 × 2 (annulation ou état, puis
-// transaction) = 60 ; fermés 40 × 2 = 80 ; webhooks : au plus 40 sessions distinctes lues une fois (cache) + 40 × 2 pour confirmer celles qui
-// sont payées = 120 ; au total 260, et les passes sont espacées de 5 minutes.
+// Appels à SasPay, pire cas d'une passe (limite : 300 requêtes par minute et par compte) : en attente 30 × 3 (annulation refusée à 24 h,
+// puis état, puis transaction) = 90 ; fermés 2 bandes × 10 × 2 (état, transaction) = 40 ; webhooks : au plus 40 sessions distinctes lues une fois (cache) + 40 × 2 pour confirmer celles qui
+// sont payées = 120 ; au total 250, soit une marge de 50 pour le webhook et l'écran, et les passes sont espacées de 5 minutes.
 // Un échec n'arrête pas les autres ; une limite de débit de SasPay (429) arrête les lectures de la passe. Le bilan ne contient que des
 // nombres et des codes : jamais un identifiant, un e-mail ni un numéro de téléphone.
 import { SaspayError } from '@pubeka/billing';
@@ -53,7 +53,7 @@ export const WEBHOOK_MAX_ATTEMPTS = 50;
 export const PENDING_LIMIT = 30;
 /** Un paiement dont la session est payée sans transaction confirmée depuis plus longtemps que ça fait échouer la tâche bruyamment. */
 export const INCONSISTENT_ALERT_MS = HOUR;
-export const CLOSED_LIMIT = 20;
+export const CLOSED_LIMIT = 10;
 export const WEBHOOK_LIMIT = 20;
 export const NOTICE_LIMIT = 20;
 
@@ -253,12 +253,26 @@ async function rereadClosed(run: Run): Promise<void> {
   report.more ||= near.length === CLOSED_LIMIT || far.length === CLOSED_LIMIT;
   for (const row of [...near, ...far]) {
     if (!isOpen(run)) return;
+    const failedBefore = totalFailed(report);
+    const wasOpen = isOpen(run);
     await attempt(run, async () => {
       const review = await onPaymentConfirmed(ctx, deps, row.id);
       report.closedReread += 1;
       if (review.state === 'inconsistent') noteInconsistent(run, row.created_at);
     });
+    // Une relecture qui échoue est notée relue (sauf arrêt par limite de débit : la ligne n'a pas eu son tour) : elle passe derrière.
+    if (wasOpen && isOpen(run) && totalFailed(report) > failedBefore) {
+      await markPaymentChecked(ctx.svc, row.id, ctx.now().toISOString()).catch(() => false);
+    }
   }
+}
+
+/** Note un essai d'envoi raté : le message passe derrière les autres, vingt messages qui échouent toujours ne bloquent pas les suivants. */
+async function noteNoticeAttempt(ctx: ServiceCtx, paymentId: string): Promise<void> {
+  await ctx.svc
+    .from('payments')
+    .update({ notice_attempted_at: ctx.now().toISOString() })
+    .eq('id', paymentId);
 }
 
 async function resendNotices(run: Run): Promise<void> {
@@ -271,6 +285,7 @@ async function resendNotices(run: Run): Promise<void> {
       .eq('status', 'succeeded')
       .is('receipt_sent_at', null)
       .lte('paid_at', cutoff)
+      .order('notice_attempted_at', { ascending: true, nullsFirst: true })
       .order('paid_at', { ascending: true })
       .limit(NOTICE_LIMIT),
   );
@@ -281,6 +296,7 @@ async function resendNotices(run: Run): Promise<void> {
       .eq('status', 'manual')
       .is('alert_sent_at', null)
       .lte('paid_at', cutoff)
+      .order('notice_attempted_at', { ascending: true, nullsFirst: true })
       .order('paid_at', { ascending: true })
       .limit(NOTICE_LIMIT),
   );
@@ -293,7 +309,10 @@ async function resendNotices(run: Run): Promise<void> {
         workspaceId: row.workspace_id,
       });
       if (sent) report.receipts += 1;
-      else report.failed.receipt_not_sent = (report.failed.receipt_not_sent ?? 0) + 1;
+      else {
+        report.failed.receipt_not_sent = (report.failed.receipt_not_sent ?? 0) + 1;
+        await noteNoticeAttempt(ctx, row.id);
+      }
     });
   }
   for (const row of alerts) {
@@ -305,7 +324,10 @@ async function resendNotices(run: Run): Promise<void> {
         reason: reasonCode(row.review_reason),
       });
       if (sent) report.alerts += 1;
-      else report.failed.alert_not_sent = (report.failed.alert_not_sent ?? 0) + 1;
+      else {
+        report.failed.alert_not_sent = (report.failed.alert_not_sent ?? 0) + 1;
+        await noteNoticeAttempt(ctx, row.id);
+      }
     });
   }
 }

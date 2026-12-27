@@ -1642,6 +1642,7 @@ export type Database = {
           idempotency_key: string;
           last_checked_at: string | null;
           method: string | null;
+          notice_attempted_at: string | null;
           paid_at: string | null;
           plan_code: string | null;
           provider: string;
@@ -1671,6 +1672,7 @@ export type Database = {
           idempotency_key: string;
           last_checked_at?: string | null;
           method?: string | null;
+          notice_attempted_at?: string | null;
           paid_at?: string | null;
           plan_code?: string | null;
           provider?: string;
@@ -1700,6 +1702,7 @@ export type Database = {
           idempotency_key?: string;
           last_checked_at?: string | null;
           method?: string | null;
+          notice_attempted_at?: string | null;
           paid_at?: string | null;
           plan_code?: string | null;
           provider?: string;

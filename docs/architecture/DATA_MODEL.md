@@ -1680,6 +1680,7 @@ RLS : activée · 2 politique(s)
 | last_checked_at | timestamp with time zone | oui |  |
 | receipt_sent_at | timestamp with time zone | oui |  |
 | alert_sent_at | timestamp with time zone | oui |  |
+| notice_attempted_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
