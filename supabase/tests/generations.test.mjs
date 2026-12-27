@@ -623,8 +623,14 @@ await check('un échec compte dans provider_usage (failures) et le coût réel d
 });
 await check('EC-CRED-12 retour en bonus inchangé : crédits mensuels rendus après la fin de période reviennent en bonus', async () => {
   const sp = await space();
-  await db.query(`insert into public.credit_ledger (workspace_id,bucket,kind,amount,period_end) values ($1,'monthly','grant_monthly',5, now() - interval '1 day')`, [sp.ws]);
+  // 0033 : un crédit échu n'est plus réservable. Le mois est donc encore en cours à la réservation ; on le fait ensuite « échoir »
+  // (le registre est en ajout seul : on lève le garde-fou le temps de reculer les dates, comme si la génération avait chevauché la fin du mois).
+  await db.query(`insert into public.credit_ledger (workspace_id,bucket,kind,amount,period_end) values ($1,'monthly','grant_monthly',5, now() + interval '1 day')`, [sp.ws]);
   const g = await create(sp, { count: 2, credits: 2 });
+  await db.exec('alter table public.credit_ledger disable trigger credit_ledger_no_update');
+  await db.query(`update public.credit_ledger set period_end = now() - interval '1 hour', created_at = now() - interval '2 days' where workspace_id=$1 and kind='grant_monthly'`, [sp.ws]);
+  await db.query(`update public.credit_ledger set created_at = now() - interval '2 hours' where generation_job_id=$1 and kind='reserve'`, [g.job_id]);
+  await db.exec('alter table public.credit_ledger enable trigger credit_ledger_no_update');
   await svc(`select * from public.cancel_generation($1,$2)`, [g.job_id, sp.ws]);
   const rel = (await ledgerOf(g.job_id)).filter((r) => r.k === 'release');
   return rel.length === 1 && rel[0].b === 'bonus' && rel[0].amount === 2;

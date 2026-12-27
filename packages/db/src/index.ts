@@ -1,3 +1,4 @@
+export * from './billing';
 export * from './client';
 export * from './credits';
 export * from './errors';

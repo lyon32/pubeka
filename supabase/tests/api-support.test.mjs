@@ -169,8 +169,9 @@ await check('E4 : génération inconnue → 0 crédit rendu', () => as('service_
   (await rows(tx, `select private.release_credits($1, 1) n`, [J(99)]))[0].n === 0));
 
 await check('EC-CRED-12 : période terminée → crédits mensuels rendus en bonus, avec motif', () => as('service_role', null, async (tx) => {
-  await tx.query(`insert into public.credit_ledger (workspace_id,bucket,kind,amount,period_end) values ($1,'monthly','grant_monthly',4, now() - interval '1 day')`, [WB]);
-  await tx.query(`select private.reserve_credits($1, 3, $2)`, [WB, J(5)]);
+  // 0033 : un crédit échu n'est plus réservable (reserve_credits règle d'abord). On pose donc la réservation AVANT la fin du mois.
+  await tx.query(`insert into public.credit_ledger (workspace_id,bucket,kind,amount,period_end,created_at) values ($1,'monthly','grant_monthly',4, now() - interval '1 day', now() - interval '30 days')`, [WB]);
+  await tx.query(`insert into public.credit_ledger (workspace_id,bucket,kind,amount,generation_job_id,created_at) values ($1,'monthly','reserve',-3,$2, now() - interval '2 days')`, [WB, J(5)]);
   const r = (await rows(tx, `select private.release_credits($1, 2) n`, [J(5)]))[0].n;
   const rel = (await rows(tx, `select bucket, amount, reason from public.credit_ledger where generation_job_id=$1 and kind='release'`, [J(5)]));
   const b = await bal(tx, WB);
