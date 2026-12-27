@@ -48,8 +48,8 @@
 - **Reste ouvert** (S23, « Hors périmètre signalé ») : scène gardée ou annulée en deux PATCH non atomiques ; `GET /generations?campaign_id=` absent ; `Generation` sans `edit_of_visual_id` ni `download_urls` ; « Créer une campagne avec ce visuel » non proposé.
 
 ### Correctif hors session · Deux défauts notés en S24 — 2026-12-27
-- **PR** : à renseigner à la fusion. Demandé par la personne (« Oui, corrige »), avant S25.
-- **Menu** : la barre latérale écrivait « Essai gratuit » sans abonnement, car le contrat renvoie `plan: trial` aussi dans ce cas. La session reçoit maintenant `period_end` ; sans fin de période (ou sans espace), le menu écrit « Aucune formule » / « No plan ». Contrat et serveur inchangés. Test rouge avant (3 échecs), vert après.
+- **PR** : [#170](https://github.com/lyon32/pubeka/pull/170). Demandé par la personne (« Oui, corrige »), avant S25.
+- **Menu** : la barre latérale écrivait « Essai gratuit » sans abonnement, car le contrat renvoie `plan: trial` aussi dans ce cas. La session reçoit maintenant `period_end` ; sans fin de période (ou sans espace), le menu écrit « Aucune formule » / « No plan » ; un essai terminé (`status_cause = trial_ended`, donné par le serveur) écrit « Essai terminé » / « Trial ended ». Contrat et serveur inchangés. Test rouge avant (3 échecs), vert après.
 - **Parcours hors Internet** : l'ouverture de session des comptes de test passait par le vrai formulaire, donc par Cloudflare (script Turnstile, puis `siteverify` appelé par Supabase Auth). Elle passe par `openSession` : `generate_link` d'administration puis `verifyOtp`, qui n'exigent pas de CAPTCHA. Rien n'est affaibli : CAPTCHA actif dans `supabase/config.toml`, pile locale seulement, aucune route de test dans l'application. Seul le parcours « connexion par l'écran » (`auth.spec.ts`) dépend encore d'Internet. Le 503 de la CI 52122841826 reste une cause probable, sans journal d'Auth.
 - **Proposition, non faite** : un faux `siteverify` local pour ce dernier parcours demanderait de changer la configuration d'Auth (hors périmètre, réglage de sécurité).
 

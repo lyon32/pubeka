@@ -4,6 +4,7 @@
 import { deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { createServerClient } from '@supabase/ssr';
+import { z } from 'zod';
 import { expect, type Page } from '@playwright/test';
 
 const LOCAL_SUPABASE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
@@ -110,7 +111,9 @@ export async function openSession(page: Page, user: TestUser): Promise<void> {
     body: JSON.stringify({ type: 'magiclink', email: user.email }),
   });
   if (!link.ok) throw new Error(`Lien de session refusé (${String(link.status)}).`);
-  const { hashed_token: tokenHash } = (await link.json()) as { hashed_token: string };
+  const parsed = z.object({ hashed_token: z.string().min(1) }).safeParse(await link.json());
+  if (!parsed.success) throw new Error('Lien de session sans jeton (hashed_token absent).');
+  const tokenHash = parsed.data.hashed_token;
   const jar = new Map<string, string>();
   const client = createServerClient(url, requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'), {
     cookies: {
