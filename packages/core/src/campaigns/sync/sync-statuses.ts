@@ -23,6 +23,7 @@ import { recordRejection } from '../rejections/record-rejection';
 import type { ReadBudget } from '../rejections/read-budget';
 import { loadCampaignAds, reviewAds } from '../rejections/review-ads';
 import { applyTransition, recordStatusEvent } from '../publish/transitions';
+import { markAttempt } from './mark-attempt';
 import { metaRateLimitScope } from './meta-limits';
 import { decideStatusEvent, type StatusDecisionReason } from './status-decision';
 import type { SyncDeps } from './sync-deps';
@@ -111,8 +112,8 @@ async function selectCandidates(
   scope: StatusSyncScope,
   limit: number,
 ): Promise<Candidate[]> {
-  // Le TRI et la LIMITE se font dans la base : jamais synchronisées d'abord, puis les plus anciennes (`status_synced_at` croissant,
-  // nulles en premier). Lire un lot puis trier en mémoire laisserait de côté, au-delà de la limite de lignes, exactement celles qui
+  // Le TRI et la LIMITE se font dans la base : d'abord celles dont le dernier ESSAI est le plus ancien (un échec permanent ne garde
+  // pas la tête de file), puis les plus anciennement synchronisées (nulles en premier). Lire un lot puis trier en mémoire laisserait de côté, au-delà de la limite de lignes, exactement celles qui
   // attendent depuis le plus longtemps. Les campagnes qui ont reçu un signal de Meta passent avant (requête à part, par identifiants).
   const signals = await pendingSignals(ctx);
   const ordered = () =>
@@ -121,6 +122,7 @@ async function selectCandidates(
       .select('id, workspace_id, status_synced_at, meta_campaign_id, ad_account_id')
       .in('status', [...EXAMINED])
       .not('meta_campaign_id', 'is', null)
+      .order('status_attempted_at', { ascending: true, nullsFirst: true })
       .order('status_synced_at', { ascending: true, nullsFirst: true });
   const clean = (rows: Candidate[]): Candidate[] =>
     rows.map((row) => ({ ...row, status_synced_at: row.status_synced_at ?? null }));
@@ -223,7 +225,7 @@ async function syncOne(
   // chaque publicité refusée a son refus enregistré, pour que le Modérateur l'explique (S18).
   if (row.status === 'rejected') {
     const caught = await catchUpRejections(ctx, deps, row, accessToken, refs, report, budget);
-    // Budget épuisé : on ne marque pas la campagne comme synchronisée, elle reste en tête de la prochaine passe.
+    // Budget épuisé : on ne marque pas la campagne comme synchronisée, elle passe avant celles qui l'ont été dans la même passe.
     if (!caught.exhausted) await markSynced(ctx, row);
     return caught.found ? 'changed' : 'skipped';
   }
@@ -355,6 +357,7 @@ export async function syncCampaignStatuses(
         report.skipped += 1;
         continue;
       }
+      await markAttempt(ctx, candidate, 'status_attempted_at');
       try {
         const outcome = await syncOne(ctx, deps, candidate, tokens, report, budget);
         report[outcome] += 1;

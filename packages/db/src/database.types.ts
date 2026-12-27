@@ -666,10 +666,12 @@ export type Database = {
           published_at: string | null;
           quota_state: string;
           start_date: string | null;
+          stats_attempted_at: string | null;
           stats_refresh_requested_at: string | null;
           stats_sync_error: string | null;
           stats_synced_at: string | null;
           status: Database['public']['Enums']['campaign_status'];
+          status_attempted_at: string | null;
           status_synced_at: string | null;
           targeting: NonNullable<Json>;
           tracking: Json | null;
@@ -718,10 +720,12 @@ export type Database = {
           published_at?: string | null;
           quota_state?: string;
           start_date?: string | null;
+          stats_attempted_at?: string | null;
           stats_refresh_requested_at?: string | null;
           stats_sync_error?: string | null;
           stats_synced_at?: string | null;
           status?: Database['public']['Enums']['campaign_status'];
+          status_attempted_at?: string | null;
           status_synced_at?: string | null;
           targeting?: NonNullable<Json>;
           tracking?: Json | null;
@@ -770,10 +774,12 @@ export type Database = {
           published_at?: string | null;
           quota_state?: string;
           start_date?: string | null;
+          stats_attempted_at?: string | null;
           stats_refresh_requested_at?: string | null;
           stats_sync_error?: string | null;
           stats_synced_at?: string | null;
           status?: Database['public']['Enums']['campaign_status'];
+          status_attempted_at?: string | null;
           status_synced_at?: string | null;
           targeting?: NonNullable<Json>;
           tracking?: Json | null;
