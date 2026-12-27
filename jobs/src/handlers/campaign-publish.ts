@@ -35,7 +35,7 @@ export const campaignPublishHandler: JobHandlerDefinition<
     return runPublication(
       { requestId: createRequestId(), svc, now: ctx.now },
       payload,
-      createRunPublicationDeps(env, ctx.now),
+      createRunPublicationDeps(env, ctx.now, svc),
     );
   },
 };

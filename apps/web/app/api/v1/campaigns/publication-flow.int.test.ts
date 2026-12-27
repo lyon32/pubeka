@@ -31,6 +31,11 @@ beforeAll(async () => {
 beforeEach(async () => {
   await resetRateLimits();
   overridePublishDeps(undefined);
+  // Cet espace publie beaucoup de campagnes pour prouver AUTRE chose que le quota : les places des tests précédents sont libérées
+  // (le quota lui-même est prouvé dans quota.int.test.ts).
+  await queryTestDb('delete from private.campaign_quota_uses where workspace_id = $1', [
+    s.workspace.id,
+  ]);
 });
 
 describe('publication de bout en bout (fausse Meta, tâche inline)', () => {

@@ -33,7 +33,7 @@ export const campaignReconcileHandler: JobHandlerDefinition<
     });
     return reconcilePublications(
       { requestId: createRequestId(), svc, now: ctx.now },
-      createRunPublicationDeps(env, ctx.now),
+      createRunPublicationDeps(env, ctx.now, svc),
     );
   },
 };

@@ -563,10 +563,17 @@ export function lockAt(sub: AccessSubscription): Date | null;
 // (api(), callback Meta, acceptation d'invitation) : aucune tâche planifiée n'est nécessaire pour finir la grâce. La base applique la
 // même règle (`private.ws_access`, `ws_writable`, migration 0021), comparée à celle-ci par un test sur une grille.
 
-export function upgradeQuote(current: Plan, target: Plan, sub: { period_end: Date }, now: Date):
-  { amount_xaf: number; extra_credits: number; keeps_period_end: Date };
-// montant = prix(cible) − prix(actuelle) ; crédits = crédits(cible) − crédits(actuelle) ; même date de fin.
-// Lève si la cible n'est pas supérieure.
+export function upgradeQuote(current: PlanPrice, target: PlanPrice, period: { period_end: Date | string }):
+  { amount_xaf: number; extra_credits: number; keeps_period_end: true };
+// S24 (livrée) : PlanPrice = { code, price_xaf, monthly_credits }. montant = prix(cible) − prix(actuelle) ; crédits = crédits(cible) −
+// crédits(actuelle) ; même date de fin (`keeps_period_end` vaut toujours true : la fin de période ne bouge pas). Lève RangeError si la
+// cible n'est pas supérieure ou si la fin de période est illisible. Starter→Pro 7 000 et +5 ; Pro→Business 13 000 et +15 ; Starter→Business 20 000 et +20.
+export function creditsAmountXaf(qty: number, creditPriceXaf: number): number;     // entiers, qty 1 à 1000, sinon RangeError
+export function billingMonthAt(anchor: Date, at: Date): { start: Date; end: Date };  // EC-PAY-09, même règle que private.billing_month (test de parité sur une grille)
+export function sameCfaValue(a: string, b: string): boolean;                          // EC-PAY-10 : XAF et XOF valent la même chose, jamais de taux
+// S24 (livrée) : core/billing = getBilling(ctx), startWorkspaceTrial(ctx), listCreditLedger(ctx, input, codec) (propriétaire),
+// createCampaignQuotaHooks(svc, now) (beforeSpend / afterAccepted / release de PublishHooks), settleCreditsSweep(ctx) (tâche `credits.settle`).
+// `createRunPublicationDeps(env, now, svc)` prend désormais le client service (les points d'accroche du quota en ont besoin).
 
 export function checkoutAmount(args: { purpose: PaymentPurpose; plan?: Plan; creditsQty?: number;
                                        creditPriceXaf: number; saspayFeeRate: number }): { amount_xaf: number; fees_xaf: number; total_xaf: number };

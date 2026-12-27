@@ -13,6 +13,7 @@ import { campaignLockPauseHandler } from './handlers/campaign-lock-pause';
 import { campaignPublishHandler } from './handlers/campaign-publish';
 import { campaignReconcileHandler } from './handlers/campaign-reconcile';
 import { campaignSyncStatsHandler, campaignSyncStatusHandler } from './handlers/campaign-sync';
+import { creditsSettleHandler } from './handlers/credits-settle';
 import { fxRefreshHandler } from './handlers/fx-refresh';
 import { mediaCleanupHandler } from './handlers/media-cleanup';
 import { mediaCollectHandler } from './handlers/media-collect';
@@ -26,6 +27,7 @@ export const inlineHandlers = [
   registerHandler(systemPingHandler),
   registerHandler(analysisRunHandler),
   registerHandler(fxRefreshHandler),
+  registerHandler(creditsSettleHandler),
   registerHandler(campaignPublishHandler),
   registerHandler(campaignReconcileHandler),
   registerHandler(campaignLockPauseHandler),

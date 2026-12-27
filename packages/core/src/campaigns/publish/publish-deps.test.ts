@@ -2,7 +2,12 @@
 // l'environnement : préproduction (Meta RÉEL, faux services sans `meta`) désactivée par défaut ; fausse Meta jamais bloquée.
 import { parseEnv, type EnvSource } from '@pubeka/shared';
 import { describe, expect, it } from 'vitest';
-import { createCampaignControlDeps, createRunPublicationDeps } from './publish-deps';
+import { FakeClient } from '../../fake-client.test-helper';
+import {
+  createCampaignControlDeps,
+  createRunPublicationDeps,
+  type PublicationEnv,
+} from './publish-deps';
 
 // Valeurs factices de la seule forme attendue : aucun vrai secret.
 const KEY_32 = Buffer.alloc(32, 7).toString('base64');
@@ -29,7 +34,11 @@ function env(overrides: EnvSource = {}) {
 
 const now = () => new Date('2026-10-17T10:00:00Z');
 const builders = [
-  ['tâche campaign.publish', createRunPublicationDeps],
+  [
+    'tâche campaign.publish',
+    (e: PublicationEnv, n: () => Date) =>
+      createRunPublicationDeps(e, n, new FakeClient().asService()),
+  ],
   ['pause / reprise / relance', createCampaignControlDeps],
 ] as const;
 
