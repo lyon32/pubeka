@@ -186,7 +186,12 @@ describe('S16b — variables minimales des tâches planifiées', () => {
         );
       const message = messagesOf(error);
       expect(message).toContain(name);
-      for (const secret of ['sb_secret_factice', 'ab'.repeat(16), 'cle-ia-factice', 'sk_test_factice']) {
+      for (const secret of [
+        'sb_secret_factice',
+        'ab'.repeat(16),
+        'cle-ia-factice',
+        'sk_test_factice',
+      ]) {
         expect(message).not.toContain(secret);
       }
       expect(state.used).toEqual([]);

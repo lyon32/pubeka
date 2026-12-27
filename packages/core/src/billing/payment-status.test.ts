@@ -61,7 +61,11 @@ describe('EC-PAY-02 : la lecture d’un paiement en attente relit chez SasPay, a
     const fake = new FakeSaspay({ now: () => NOW });
     for (const status of ['succeeded', 'manual', 'expired', 'failed']) {
       const svc = new FakeClient();
-      await readPayment(memberCtx(new FakeClient().reply(ok([view(status)])), svc), testDeps(fake), PAY);
+      await readPayment(
+        memberCtx(new FakeClient().reply(ok([view(status)])), svc),
+        testDeps(fake),
+        PAY,
+      );
       expect(svc.calls).toEqual([]);
     }
     expect(fake.calls).toEqual([]);

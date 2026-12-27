@@ -228,7 +228,7 @@ VisualSpec (Designer) ──►│──► génération de la scène (modèle c
 
 `media.design` (S22) précède `media.submit` pour une génération de visuel (C1, C2) : (a) relit le design, s'il existe elle passe à (f) ; (b) interrupteur et budget ; (c) le Designer ; (d) le détourage de la photo (coût compté dès l'envoi accepté, **jamais renvoyé** : résultat incertain = `uncertain`, génération abandonnée, crédits rendus) ; (e) écriture unique du design ; (f) mise en file des `media.submit`. Un `media.submit` d'une génération à design sans design est ignoré. La scène est générée **sans** la photo du produit ; `media.collect` pose le produit et les calques (sharp, satori : hors du paquet, `jobs/trigger.config.ts` et `next.config.ts`). Autre format = recadrage de la scène par le code (C4 non branché).
 
-`media.submit` part sur la file du fournisseur (`media-fal` ou `media-higgsfield`, choisie au lancement), `maxAttempts` 1. Limite de tâches planifiées de l'offre gratuite de Trigger.dev : 10 ([tarifs](https://trigger.dev/pricing)) ; il y en a 9 déclarées (`media.design` n'est pas planifiée) (fx.refresh, credits.settle, campaign.reconcile, campaign.lock-pause, campaign.sync-status, campaign.sync-stats, campaign.explain-rejections, media.sweep, media.cleanup).
+`media.submit` part sur la file du fournisseur (`media-fal` ou `media-higgsfield`, choisie au lancement), `maxAttempts` 1. Limite de tâches planifiées de l'offre gratuite de Trigger.dev : 10 ([tarifs](https://trigger.dev/pricing)) ; il y en a **10** déclarées depuis S25 (`media.design` n'est pas planifiée) (fx.refresh, credits.settle, payments.sweep, campaign.reconcile, campaign.lock-pause, campaign.sync-status, campaign.sync-stats, campaign.explain-rejections, media.sweep, media.cleanup) : **la limite de 10 est atteinte**, toute nouvelle tâche planifiée demande de revoir l'offre ou de regrouper des tâches.
 Interrupteur (S21) : tant que `PUBEKA_MEDIA_GENERATE` n'est pas `enabled`, aucune génération réelle ne part (ENV_SETUP).
 Interrupteur de sécurité (S16) : tant que `PUBEKA_META_PUBLISH` n'est pas `enabled`, `campaign.publish` refuse quand Meta est réel (SECURITY_NOTES, « Interrupteur de la publication réelle »).
 
@@ -325,6 +325,7 @@ Détail chiffré : [plans-et-credits.md](../produit/plans-et-credits.md).
 | Vérification des versions de l'API Meta | Chaque semaine |
 | Rappels d'abonnement (J-3, J-1, J0, fin de grâce) | Chaque jour |
 | Attribution et expiration des crédits mensuels (`credits.settle`, S24 ; mois compté depuis la souscription, aussi réglé à la lecture du solde) | Chaque jour à 00:05 UTC |
+| Relecture des paiements chez SasPay (`payments.sweep`, S25) : webhooks gardés, paiements en attente, fermeture à 24 h (annulation chez SasPay d'abord), paiements fermés relus 72 h, reçus et alertes non partis ; 30 paiements par page et 3 pages au plus par passage (limite SasPay : 300 requêtes par minute), un seul essai | Toutes les 5 minutes |
 | Suppression des fichiers de plus de 7 jours (sauf campagnes) | Chaque jour |
 | Taux de change (`fx.refresh`; appelle le fournisseur une fois par jour au plus) | Toutes les 6 heures |
 | Reprise des publications restées « en publication » (`campaign.reconcile`, S16) : rapprochement en lecture seule chez Meta, 20 campagnes au plus par passage | Toutes les 10 minutes |

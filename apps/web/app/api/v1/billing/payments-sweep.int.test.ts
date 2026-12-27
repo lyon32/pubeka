@@ -101,7 +101,9 @@ describe('EC-PAY-02 : la tâche seule ne laisse perdre aucun paiement', () => {
     await sweep();
     expect(fake.session(checkoutId)?.status).toBe('CANCELLED');
     expect((await row(paymentId)).status).toBe('expired');
-    expect(() => fake.pay(checkoutId, 'success')).toThrow();
+    expect(() => {
+      fake.pay(checkoutId, 'success');
+    }).toThrow();
   });
 
   it('à 24 h, annulation refusée parce que le client vient de payer : la tâche relit et ACTIVE au lieu d’expirer', async () => {

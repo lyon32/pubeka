@@ -279,7 +279,7 @@
 #### S26 · Preuves de paiement, parrainage, rappels · M · après : S25
 - **But** : les chemins de secours et de croissance autour du paiement.
 - **Lire** : APPFLOW §15.5-15.6, §18 · TRD TR-PAY-06, TR-PAY-11.
-- **Livrables** : route `payment-proofs` (+ ticket « Paiement ») ; parrainage (2 + 2 crédits au premier paiement du filleul) ; rappels J-3, J-1, J0 et fin de grâce ; écrans `/abonnement/preuve`, `/parrainage`.
+- **Livrables** : route `payment-proofs` (+ ticket « Paiement ») ; parrainage (2 + 2 crédits au premier paiement du filleul) ; rappels : à J-3 et J-1 « Ton abonnement finit le JJ/MM » **sans bouton** (aucun paiement d'avance), puis le bouton [Payer] le jour de la fin (J0) et pendant les 3 jours de délai, et fin de grâce (décision du 27/12/2026) ; écrans `/abonnement/preuve`, `/parrainage`.
 - **Fait quand** : TR-PAY-11 ; EC-PAY-08, 12 ; tâches de rappel lancées avec une horloge fixée.
 - **Hors périmètre** : traitement des preuves par l'administration (S31).
 - **Dépendance (S19)** : la route `uploads` et la politique de stockage `storage_upload_own_workspace` exigent `ws_writable()` (état `active` seulement depuis la migration 0021) : un client en grâce ou verrouillé ne peut pas envoyer une preuve de paiement. Prévoir une route et une politique de dépôt dédiées aux actions ✱ (non suspendu), en nouvelle migration.

@@ -347,7 +347,9 @@ describe('EC-PAY-12 : le reçu et l’alerte sont envoyés AVANT d’être marqu
     const deps = testDeps(new FakeSaspay({ now: () => NOW }));
     const order: string[] = [];
     deps.sendReceipt = () => {
-      order.push(`envoi (marquages déjà faits : ${String(names(svc).filter((n) => n === 'rpc:mark_payment_notified').length)})`);
+      order.push(
+        `envoi (marquages déjà faits : ${String(names(svc).filter((n) => n === 'rpc:mark_payment_notified').length)})`,
+      );
       return Promise.resolve();
     };
     const review = await onPaymentConfirmed(ctxOf(svc), deps, PAY);
@@ -368,7 +370,12 @@ describe('EC-PAY-12 : le reçu et l’alerte sont envoyés AVANT d’être marqu
     );
     await onPaymentConfirmed(ctxOf(svc), deps, PAY);
     expect(deps.alerts).toEqual([
-      { paymentId: PAY, workspaceId: WORKSPACE, reason: 'upgrade_after_period_end', notifyCustomer: true },
+      {
+        paymentId: PAY,
+        workspaceId: WORKSPACE,
+        reason: 'upgrade_after_period_end',
+        notifyCustomer: true,
+      },
     ]);
     expect(argsOf(svc, 'rpc:mark_payment_notified')).toMatchObject({ p_kind: 'alert' });
   });

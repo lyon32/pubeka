@@ -309,6 +309,8 @@ const JOBS: Record<string, string> = {
   'credits-settle':
     'S24 : règle les crédits du mois de chaque espace (expire puis attribue selon l’abonnement) ; ne dépense rien, jamais de crédit hors de la formule',
   'fx-refresh': 'taux de change, aucun espace',
+  'payments-sweep':
+    'S25 : relit chez SasPay des paiements déjà créés par le propriétaire ; n’en crée jamais, n’active qu’après relecture (verify), ferme à 24 h en annulant chez SasPay d’abord ; aucune dépense de crédits ni de quota',
   'media-submit':
     'lancée par la route generations (writable) ou la bascule (writable) ; ne dépense que ce que la route a réservé, une seule fois (claim_attempt)',
   'media-design':
@@ -341,6 +343,9 @@ const LOCKED_OK = new Set([
   // S24, SECURITY_NOTES §2.5 ✱ « Voir abonnement, soldes, mouvements de crédits » : le propriétaire lit sa facturation pour s'abonner.
   `GET ${WS}/billing`,
   `GET ${WS}/credits/ledger`,
+  // S25 : le client qui vient de payer (ou dont l'accès est verrouillé) suit l'état de son paiement ; lecture seule.
+  `GET ${WS}/payments`,
+  `GET ${WS}/payments/{paymentId}`,
   `POST ${CAMPAIGN}/pause`,
   `POST ${WS}/campaigns/pause-all`,
   `POST ${WS}/checkout`,

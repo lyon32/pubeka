@@ -66,9 +66,8 @@ export async function resolveAndReview(
       .order('created_at', { ascending: false })
       .limit(budget),
   );
-  const candidates = rows.flatMap((row) =>
-    row.provider_checkout_id === null ? [] : [{ id: row.id, checkoutId: row.provider_checkout_id }],
-  );
+  // La lecture exclut déjà les lignes sans session (`not … is null`) : le type est restreint en conséquence.
+  const candidates = rows.map((row) => ({ id: row.id, checkoutId: row.provider_checkout_id }));
   const readings = await Promise.allSettled(
     candidates.map((c) => deps.saspay.getCheckoutStatus(c.checkoutId)),
   );
@@ -82,8 +81,7 @@ export async function resolveAndReview(
       continue;
     }
     const { status, transactionId } = reading.value;
-    const theirs =
-      signal.transactionId === undefined || transactionId === signal.transactionId;
+    const theirs = signal.transactionId === undefined || transactionId === signal.transactionId;
     if (status === 'PAID' && transactionId !== null && theirs) {
       await onPaymentConfirmed(ctx, deps, candidate.id);
       matched = true;

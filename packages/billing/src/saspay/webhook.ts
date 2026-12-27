@@ -63,7 +63,8 @@ export interface SaspayWebhookSignal {
 }
 
 function wholeAmount(amount: string | number | undefined): number | undefined {
-  if (amount === undefined || (typeof amount === 'string' && amount.trim() === '')) return undefined;
+  if (amount === undefined || (typeof amount === 'string' && amount.trim() === ''))
+    return undefined;
   const value = Number(amount);
   return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }

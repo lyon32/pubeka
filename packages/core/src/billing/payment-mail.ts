@@ -84,11 +84,7 @@ function object(p: PaymentFacts, locale: Locale): string {
 }
 
 /** Reçu : objet, prix, frais SasPay exacts, total débité, date, fin de l'abonnement ou crédits ajoutés, référence. Pas de TVA. */
-export function receiptMessage(
-  p: PaymentFacts,
-  to: string,
-  locale: Locale,
-): MailMessage {
+export function receiptMessage(p: PaymentFacts, to: string, locale: Locale): MailMessage {
   const fr = locale === 'fr';
   const ending =
     p.purpose === 'credits'
@@ -173,9 +169,7 @@ export function lateUpgradeMessage(p: PaymentFacts, to: string, locale: Locale):
       ];
   return {
     to,
-    subject: fr
-      ? 'Pubeka : nous avons bien reçu ton paiement'
-      : 'Pubeka: we received your payment',
+    subject: fr ? 'Pubeka : nous avons bien reçu ton paiement' : 'Pubeka: we received your payment',
     text: text.join('\n'),
     idempotencyKey: `payment-notice/${p.paymentId}`,
   };
@@ -185,7 +179,7 @@ const REASONS: Record<string, string> = {
   workspace_missing: "L'espace du client n'existe plus.",
   currency_mismatch: 'SasPay a débité une autre monnaie que le franc CFA.',
   amount_mismatch: "Le montant payé n'est pas celui qui était demandé.",
-  debited_invalid: "Le montant débité est anormal (plus petit que le prix demandé).",
+  debited_invalid: 'Le montant débité est anormal (plus petit que le prix demandé).',
   transaction_mismatch: "La transaction n'est pas celle qui était attendue pour ce paiement.",
   transaction_already_used: 'Cette transaction a déjà servi pour un autre paiement.',
   period_in_progress:
@@ -195,7 +189,7 @@ const REASONS: Record<string, string> = {
   upgrade_without_subscription: "La montée a été payée, mais le client n'a aucun abonnement.",
   upgrade_after_period_end:
     "La montée a été payée après la fin de l'abonnement. Le client a été prévenu par e-mail.",
-  upgrade_stale: "La formule du client a changé depuis la demande de montée.",
+  upgrade_stale: 'La formule du client a changé depuis la demande de montée.',
   upgrade_not_higher: "La formule demandée n'est pas plus élevée que celle du client.",
 };
 

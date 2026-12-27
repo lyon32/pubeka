@@ -22,7 +22,12 @@ import type { ServiceCtx } from '../context';
 import { onPaymentConfirmed, providerError } from './on-payment-confirmed';
 import type { ReviewDeps } from './payment-deps';
 import { deliverPaymentNotice, reasonCode } from './payment-notices';
-import { CANDIDATE_WINDOW_MS, resolveAndReview, SUCCESS_EVENT, SWEEP_CANDIDATES } from './saspay-webhook';
+import {
+  CANDIDATE_WINDOW_MS,
+  resolveAndReview,
+  SUCCESS_EVENT,
+  SWEEP_CANDIDATES,
+} from './saspay-webhook';
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -83,6 +88,9 @@ interface Run {
   saspayOpen: boolean;
 }
 
+/** Lecture de `saspayOpen` hors du raisonnement de types (il change pendant les boucles). */
+const isOpen = (run: Run): boolean => run.saspayOpen;
+
 /** Exécute une opération ; un échec est compté, une limite de débit ferme les lectures. */
 async function attempt(run: Run, operation: () => Promise<void>): Promise<void> {
   try {
@@ -105,7 +113,7 @@ async function retryWebhooks(run: Run): Promise<void> {
   });
   report.more ||= rows.length === WEBHOOK_LIMIT;
   for (const row of rows) {
-    if (!run.saspayOpen) return;
+    if (!isOpen(run)) return;
     await attempt(run, async () => {
       const at = ctx.now().toISOString();
       if (row.event !== SUCCESS_EVENT) {
@@ -137,18 +145,18 @@ async function retryWebhooks(run: Run): Promise<void> {
 }
 
 async function reviewPending(run: Run): Promise<void> {
-  const { ctx, deps, report } = run;
+  const { ctx, report } = run;
   const now = ctx.now();
   const before = new Date(now.getTime() - MIN_AGE_MS).toISOString();
   let after: string | undefined;
-  for (let page = 0; page < PENDING_PAGES && run.saspayOpen; page += 1) {
+  for (let page = 0; page < PENDING_PAGES && isOpen(run); page += 1) {
     const rows = await paymentsToReview(ctx.svc, {
       before,
       limit: PENDING_LIMIT,
       ...(after === undefined ? {} : { after }),
     });
     for (const row of rows) {
-      if (!run.saspayOpen) return;
+      if (!isOpen(run)) return;
       const failedBefore = Object.values(report.failed).reduce((sum, n) => sum + n, 0);
       await attempt(run, () => reviewOne(run, row, now));
       if (Object.values(report.failed).reduce((sum, n) => sum + n, 0) > failedBefore) {
@@ -213,14 +221,16 @@ async function rereadClosed(run: Run): Promise<void> {
       .or(`last_checked_at.is.null,last_checked_at.lte.${new Date(now - spacingMs).toISOString()}`);
     if (to !== null) query = query.lt('created_at', new Date(now - to).toISOString());
     return unwrap(
-      await query.order('last_checked_at', { ascending: true, nullsFirst: true }).limit(CLOSED_LIMIT),
+      await query
+        .order('last_checked_at', { ascending: true, nullsFirst: true })
+        .limit(CLOSED_LIMIT),
     );
   };
   const near = await band(CLOSED_NEAR_MS, null, CLOSED_SPACING_NEAR_MS);
   const far = await band(CANDIDATE_WINDOW_MS, CLOSED_NEAR_MS, CLOSED_SPACING_FAR_MS);
   report.more ||= near.length === CLOSED_LIMIT || far.length === CLOSED_LIMIT;
   for (const row of [...near, ...far]) {
-    if (!run.saspayOpen) return;
+    if (!isOpen(run)) return;
     await attempt(run, async () => {
       await onPaymentConfirmed(ctx, deps, row.id);
       report.closedReread += 1;

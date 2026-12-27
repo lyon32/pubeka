@@ -59,7 +59,11 @@ describe('E-mails du paiement (S25)', () => {
   });
 
   it('compte SasPay qui a ignoré ADD_ON : le reçu dit 0 frais et le total égale le prix', () => {
-    const mail = receiptMessage({ ...facts, feesXaf: 0, debitedXaf: 7000 }, 'awa@example.com', 'fr');
+    const mail = receiptMessage(
+      { ...facts, feesXaf: 0, debitedXaf: 7000 },
+      'awa@example.com',
+      'fr',
+    );
     expect(mail.text).toContain('Frais de paiement SasPay : 0 F');
     expect(mail.text).toContain('Total débité : 7\u202f000 F');
   });
@@ -71,7 +75,9 @@ describe('E-mails du paiement (S25)', () => {
       expect(mail.text).toContain(PAY);
       expect(mail.idempotencyKey).toBe(`payment-notice/${PAY}`);
     }
-    expect(lateUpgradeMessage(facts, 'a@b.c', 'fr').text).toContain('rien n’a été activé'.replace('’', "'"));
+    expect(lateUpgradeMessage(facts, 'a@b.c', 'fr').text).toContain(
+      'rien n’a été activé'.replace('’', "'"),
+    );
   });
 
   it('alerte : identifiants, motif en français simple, montants ; ni numéro de téléphone ni adresse du client', () => {
@@ -82,7 +88,9 @@ describe('E-mails du paiement (S25)', () => {
     expect(mail.text).toContain(`Espace : ${WORKSPACE}`);
     const withoutIds = mail.text.replaceAll(PAY, '').replaceAll(WORKSPACE, '');
     expect(withoutIds).not.toMatch(/msisdn|\+?\d{9,}/);
-    expect(alertMessage(facts, 'autre_chose', 'x@y.z').text).toContain('motif inconnu (autre_chose)');
+    expect(alertMessage(facts, 'autre_chose', 'x@y.z').text).toContain(
+      'motif inconnu (autre_chose)',
+    );
   });
 });
 
@@ -154,7 +162,12 @@ describe('createPaymentSenders', () => {
     const sent: MailMessage[] = [];
     const senders = createPaymentSenders(
       new FakeClient()
-        .reply(ok([{ ...paymentRow, purpose: 'upgrade' }]), ok([{ period_end: '2026-12-01T00:00:00Z' }]), ok([{ profile_id: 'u1' }]), ok([{ email: 'awa@example.com', ui_language: 'fr' }]))
+        .reply(
+          ok([{ ...paymentRow, purpose: 'upgrade' }]),
+          ok([{ period_end: '2026-12-01T00:00:00Z' }]),
+          ok([{ profile_id: 'u1' }]),
+          ok([{ email: 'awa@example.com', ui_language: 'fr' }]),
+        )
         .asService(),
       {
         transport: (m) => {
@@ -188,9 +201,10 @@ describe('resendTransport', () => {
     const message = receiptMessage(facts, 'awa@example.com', 'fr');
     await resendTransport({ apiKey: 're_test', from: 'Pubeka <a@b.c>' }, fake(200))(message);
     expect(seen[0]?.headers['idempotency-key']).toBe(`payment-receipt/${PAY}`);
-    const error: unknown = await resendTransport({ apiKey: 're_test', from: 'x' }, fake(422))(message).catch(
-      (e: unknown) => e,
-    );
+    const error: unknown = await resendTransport(
+      { apiKey: 're_test', from: 'x' },
+      fake(422),
+    )(message).catch((e: unknown) => e);
     expect((error as Error).message).toBe('Resend : statut 422');
   });
 });

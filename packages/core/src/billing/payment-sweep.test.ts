@@ -35,7 +35,6 @@ function bindAll(fake: FakeSaspay): SaspayPort {
 }
 
 /** Ordre des lectures d'une passe : webhooks, en attente, fermés (proches puis lointains), reçus, alertes. */
-const NONE = ok([]);
 function pass(steps: {
   webhooks?: unknown[];
   pending?: unknown[];
@@ -44,7 +43,10 @@ function pass(steps: {
   receipts?: unknown[];
   alerts?: unknown[];
 }) {
-  const stage = (rows: unknown[] | undefined, after: FakeResponse[] = []) => [ok(rows ?? []), ...after];
+  const stage = (rows: unknown[] | undefined, after: FakeResponse[] = []) => [
+    ok(rows ?? []),
+    ...after,
+  ];
   return {
     ...steps,
     replies: (between: Record<string, FakeResponse[]> = {}): FakeResponse[] => [
@@ -372,7 +374,10 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
       ...pass({
         pending: [
           pendingRow({ provider_checkout_id: a.checkoutId }),
-          pendingRow({ id: '66666666-6666-4666-8666-666666666666', provider_checkout_id: b.checkoutId }),
+          pendingRow({
+            id: '66666666-6666-4666-8666-666666666666',
+            provider_checkout_id: b.checkoutId,
+          }),
         ],
       }).replies({
         pending: [
@@ -395,7 +400,10 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
       ...pass({
         pending: [
           pendingRow({ provider_checkout_id: a.checkoutId }),
-          pendingRow({ id: '66666666-6666-4666-8666-666666666666', provider_checkout_id: b.checkoutId }),
+          pendingRow({
+            id: '66666666-6666-4666-8666-666666666666',
+            provider_checkout_id: b.checkoutId,
+          }),
         ],
       }).replies({ pending: [payRow('pending', a.checkoutId), ok(true)] }),
     );
@@ -407,9 +415,15 @@ describe('EC-PAY-02 : la tâche des paiements ne laisse rien en suspens', () => 
 
   it('une base qui échoue sur une étape n’empêche pas les suivantes', async () => {
     const deps = testDeps(new FakeSaspay({ now: () => NOW }));
-    const svc = new FakeClient().reply({ data: null, error: { message: 'base indisponible' } }, ...pass({
-      receipts: [{ id: PAY, workspace_id: WORKSPACE }],
-    }).replies().slice(1), ok(true));
+    const svc = new FakeClient().reply(
+      { data: null, error: { message: 'base indisponible' } },
+      ...pass({
+        receipts: [{ id: PAY, workspace_id: WORKSPACE }],
+      })
+        .replies()
+        .slice(1),
+      ok(true),
+    );
     const report = await sweepPayments(ctxOf(svc), deps);
     expect(report.failed).toEqual({ internal_error: 1 });
     expect(report.receipts).toBe(1);

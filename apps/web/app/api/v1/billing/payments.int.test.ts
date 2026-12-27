@@ -516,7 +516,7 @@ describe('EC-PAY-03 : l’écran, le webhook et la tâche en même temps : un se
       sweepPayments(sweepCtx, paymentDeps(svc())),
       getOne(s, s.owner, paymentId),
     ]);
-    expect((results[0] as Response).status).toBe(200);
+    expect(results[0].status).toBe(200);
     expect((await paymentRow(paymentId)).status).toBe('succeeded');
     expect(await subscriptionsOf(s)).toHaveLength(1);
     expect(await monthlyGrants(s)).toEqual([10]);

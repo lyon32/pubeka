@@ -255,7 +255,7 @@ describe('campaign.explain-rejections : Supabase et la passerelle IA', () => {
   });
 });
 
-describe('TR-SEC-05 : tâche des paiements en attente (Supabase et SasPay, rien d’autre)', () => {
+describe('TR-SEC-05 : tâche des paiements (Supabase, SasPay et l’envoi d’e-mails, rien d’autre)', () => {
   const payment = {
     ...supabase,
     NEXT_PUBLIC_APP_ENV: 'preview',
@@ -265,14 +265,29 @@ describe('TR-SEC-05 : tâche des paiements en attente (Supabase et SasPay, rien 
 
   it('liste exacte : aucun secret de Meta, de chiffrement ni de webhook', () => {
     expect([...PAYMENT_JOB_ENV_NAMES].sort()).toEqual([
+      'EMAIL_FROM_NOTIFICATIONS',
       'NEXT_PUBLIC_APP_ENV',
       'NEXT_PUBLIC_SUPABASE_URL',
+      'PAYMENT_ALERT_EMAIL',
       'PUBEKA_FAKE_PROVIDERS',
+      'RESEND_API_KEY',
       'SASPAY_API_URL',
       'SASPAY_SECRET_KEY',
       'SUPABASE_SECRET_KEY',
       'SUPABASE_URL',
     ]);
+  });
+
+  it('l’adresse de l’alerte doit être une adresse e-mail (sinon la variable est nommée, jamais sa valeur)', () => {
+    const problems = problemsOf(() =>
+      parsePaymentJobEnv({ ...payment, PAYMENT_ALERT_EMAIL: 'pas-une-adresse' }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['PAYMENT_ALERT_EMAIL']);
+    expect(JSON.stringify(problems)).not.toContain('pas-une-adresse');
+    expect(
+      parsePaymentJobEnv({ ...payment, PAYMENT_ALERT_EMAIL: 'gestion@example.com' })
+        .PAYMENT_ALERT_EMAIL,
+    ).toBe('gestion@example.com');
   });
 
   it('démarre avec l’adresse de test et une clé de test hors production', () => {

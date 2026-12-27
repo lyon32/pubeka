@@ -16,7 +16,10 @@ const names = (svc: FakeClient): string[] => svc.calls.map((c) => c.target);
 const argsOf = (svc: FakeClient, target: string): unknown =>
   svc.calls.find((c) => c.target === target)?.ops.find(([op]) => op === 'args')?.[1];
 const opOf = (svc: FakeClient, table: string, op: string): unknown[] | undefined =>
-  svc.calls.find((c) => c.target === table)?.ops.find(([name]) => name === op)?.slice(1);
+  svc.calls
+    .find((c) => c.target === table)
+    ?.ops.find(([name]) => name === op)
+    ?.slice(1);
 
 const input = {
   amountXaf: 7000,
@@ -59,12 +62,10 @@ describe('TR-PAY-05 : le webhook SasPay est un signal, jamais une preuve', () =>
 
   it('la réception ne garde que l’empreinte du corps, l’événement, la transaction et la référence : ni numéro de téléphone ni corps', async () => {
     const svc = new FakeClient().reply(received, ok([]), ok([]), ok(true));
-    await receiveSaspayWebhook(
-      ctxOf(svc),
-      testDeps(new FakeSaspay({ now: () => NOW })),
-      BODY,
-      { ...signal, reference: 'TXN-1' },
-    );
+    await receiveSaspayWebhook(ctxOf(svc), testDeps(new FakeSaspay({ now: () => NOW })), BODY, {
+      ...signal,
+      reference: 'TXN-1',
+    });
     const sent = argsOf(svc, 'rpc:record_saspay_webhook') as Record<string, unknown>;
     expect(Object.keys(sent).sort()).toEqual(
       ['p_at', 'p_body_sha256', 'p_event', 'p_reference', 'p_transaction_id'].sort(),
@@ -235,7 +236,10 @@ describe('resolveAndReview : la même recherche pour le webhook et pour la tâch
     };
     const svc = new FakeClient().reply(
       ok([
-        { id: '11111111-1111-4111-8111-111111111111', provider_checkout_id: 'fake_checkout_broken' },
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          provider_checkout_id: 'fake_checkout_broken',
+        },
         { id: PAY, provider_checkout_id: checkoutId },
       ]),
       payRow('pending', checkoutId),
@@ -243,8 +247,13 @@ describe('resolveAndReview : la même recherche pour le webhook et pour la tâch
       confirmation(),
       ok(true),
     );
-    expect(await resolveAndReview(ctxOf(svc), testDeps(flaky), { transactionId: fake.session(checkoutId)?.transactionId ?? '' }, 8)).toBe(
-      'processed',
-    );
+    expect(
+      await resolveAndReview(
+        ctxOf(svc),
+        testDeps(flaky),
+        { transactionId: fake.session(checkoutId)?.transactionId ?? '' },
+        8,
+      ),
+    ).toBe('processed');
   });
 });

@@ -1513,7 +1513,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** État d'un paiement (sondé par l'écran « Paiement en cours de vérification ») */
+        /**
+         * État d'un paiement (sondé par l'écran « Paiement en cours de vérification »)
+         * @description Tant que le paiement est en attente, la lecture relit chez SasPay au plus une fois toutes les 15 secondes par paiement (jamais plus : 300 requêtes par minute pour le compte SasPay) ; une panne de SasPay ne fait pas échouer la lecture, l'état connu est rendu. Permise quand l'espace est verrouillé ou suspendu.
+         */
         get: operations["getPayment"];
         put?: never;
         post?: never;
@@ -1728,7 +1731,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Événements de paiement SasPay */
+        /**
+         * Événements de paiement SasPay (un signal : le paiement est relu chez SasPay avant toute activation)
+         * @description Signature X-Webhook-Signature (HMAC-SHA256 de « horodatage.corps brut ») et X-Webhook-Timestamp (5 minutes au plus) vérifiées sur le corps brut avant toute lecture du JSON ; fausse ou absente : 401 webhook_signature_invalid. Le corps n'est qu'un signal : la session puis la transaction sont relues chez SasPay, jamais crues. 200 avec status processed (relu), duplicate (même corps déjà traité), deferred (paiement pas encore trouvé : réception gardée, reprise par la tâche toutes les 5 minutes) ou ignored (webhook.test, événement inconnu, corps illisible). Panne de SasPay : 502 payment_provider_error, SasPay réessaie ; secret non réglé : 503 provider_unavailable. Aucune donnée personnelle n'est gardée.
+         */
         post: operations["saspayWebhook"];
         delete?: never;
         options?: never;
@@ -6102,14 +6108,21 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Traité (ou déjà traité — idempotent) */
+            /** @description Traité, déjà traité, gardé ou ignoré (champ status) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "processed" | "duplicate" | "deferred" | "ignored";
+                    };
+                };
             };
             401: components["responses"]["Unauthorized"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     metaWebhookVerify: {

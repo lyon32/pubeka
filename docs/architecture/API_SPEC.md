@@ -328,7 +328,7 @@ Les tentatives de connexion (5 échecs → blocage 15 min) sont gérées par Sup
 
 | Point d'entrée | Fournisseur | Vérification |
 |---|---|---|
-| `POST /webhooks/saspay` | SasPay | `X-Webhook-Signature` = HMAC-SHA256 (hexadécimal) de `"<X-Webhook-Timestamp>.<corps brut>"` avec le secret de signature ; horodatage à ±5 min ; puis **nouvelle lecture du paiement chez SasPay** avant d'activer quoi que ce soit |
+| `POST /webhooks/saspay` | SasPay | `X-Webhook-Signature` = HMAC-SHA256 (hexadécimal) de `"<X-Webhook-Timestamp>.<corps brut>"` avec le secret de signature ; horodatage à ±5 min ; puis **nouvelle lecture de la session et de la transaction chez SasPay** (`status`, puis `verify`) avant d'activer quoi que ce soit ; le corps n'est qu'un signal (ni session ni metadata) |
 | `GET /webhooks/meta` | Meta | `hub.verify_token` comparé en temps constant, renvoie `hub.challenge` |
 | `POST /webhooks/meta` | Meta | `X-Hub-Signature-256` (HMAC-SHA256 avec le secret de l'app) |
 | `POST /webhooks/higgsfield` | Higgsfield | Signature du fournisseur |
@@ -343,6 +343,21 @@ Règles communes :
 3. Identifiant d'événement enregistré : un événement déjà vu → `200`, sans rien refaire.
 4. Réponse rapide (`200` en moins de 2 s) : le traitement lourd part dans une tâche Trigger.dev.
 5. **Un webhook ne fait jamais confiance au montant reçu** : le montant attendu est celui enregistré à la création du paiement.
+
+**Réponses du webhook SasPay** (`POST /webhooks/saspay`, S25). Signature et horodatage vérifiés sur le corps brut avant tout ; le corps n'est qu'un signal :
+
+| Réponse | Quand | Suite |
+|---|---|---|
+| `200 {"status":"processed"}` | La session et la transaction ont été relues chez SasPay ; le paiement est confirmé (ou déjà réglé) | La réception est close |
+| `200 {"status":"duplicate"}` | Le même corps a déjà été traité avec succès | Rien n'est refait |
+| `200 {"status":"deferred"}` | Aucun paiement récent ne correspond encore (budget de 8 sessions relues, moins de 2 s) | Réception gardée ; la tâche `payments.sweep` la reprend toutes les 5 min (abandon après 50 essais) |
+| `200 {"status":"ignored"}` | `webhook.test`, événement inconnu, corps signé mais illisible | Aucun effet, rien n'est enregistré |
+| `401 webhook_signature_invalid` | Signature fausse ou absente, horodatage absent ou à plus de 5 min | Aucun effet |
+| `502 payment_provider_error` | SasPay en panne pendant la relecture | Réception gardée **et** SasPay réessaie (tout de suite, 30 s, 5 min, 30 min, 2 h) |
+| `503 provider_unavailable` | `SASPAY_WEBHOOK_SECRET` non réglé | Rien n'est confirmé ; SasPay réessaie, la tâche rattrape |
+| `500 internal_error` | La base répond mal | Réception gardée, SasPay réessaie |
+
+Un corps relivré après un échec est **retraité** ; après un succès il ne fait rien. La réception ne garde que l'empreinte SHA-256 du corps, l'événement, l'identifiant de transaction et la référence : **jamais** de numéro de téléphone ni de corps complet (journal compris). Un webhook ne réussit jamais avant sa signature, et une panne n'est jamais confondue avec un paiement introuvable.
 
 ---
 
