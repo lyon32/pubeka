@@ -25,6 +25,16 @@
 
 ## Sessions terminées
 
+### Correctif hors session · Cinq défauts notés en S23 — 2026-12-27
+- **PR** : #164 (`b150819`), #165 (`0e8a490`), à la demande de la personne, avant S24. Le contrôleur est d'accord sur chaque tête fusionnée ; un refus sur #164 (`8a5aac5`), corrigé.
+- **Journal d'erreurs** : la cause d'une erreur enveloppée est écrite (nom, message, code, statut). Jetons et e-mails masqués, `details` et `hint` de la base jamais écrits, message coupé à 1 000 caractères. Le refus portait sur ce point : sans coupe, un message de 100 000 caractères prenait 20 s.
+- **Message trompeur** : « lancement non abouti (voir la cause) » remplace « envoi non mis en file » dans les trois routes.
+- **Détourage repayé** : `existsVisual` lit la liste du dossier. Une erreur 400 n'est plus prise pour « absent ». Essayé sur le vrai Supabase local.
+- **Textes bloqués** : cause précisée. Une publication retirée chez Meta laissait `ads.visual_id` en place ; il est maintenant vidé. Un visuel dont la publicité est en ligne reste protégé, c'est voulu (migration 0031).
+- **Statuts retardés** : migration 0032, tri sur l'heure du dernier essai. Les statistiques avaient le même défaut, corrigé aussi. Limite connue : les campagnes d'un compte publicitaire limité par Meta gardent leur place en tête tant que la limite dure.
+- **Preuves** : chaque défaut de comportement a un test rouge avant, vert après ; CI verte sur `f9d9f66` et `18778e0`, sans relance.
+- **Reste ouvert** (S23, « Hors périmètre signalé ») : scène gardée ou annulée en deux PATCH non atomiques ; `GET /generations?campaign_id=` absent ; `Generation` sans `edit_of_visual_id` ni `download_urls` ; « Créer une campagne avec ce visuel » non proposé.
+
 ### S23 · Écrans des visuels — ⏳ 2026-12-26 (code fusionné, essai réel en attente)
 - **PR** : #155 (`bfc8d81`, serveur), #156 (`cc4f9eb`, écrans), #157 (`d48581d`, icône d'onglet et préchargement du menu), #158 (`3618b6d`, position dans la file), #159 (`5e8bd40`, génération avec photo de départ qui restait « En file »), #161 (`35517bc`, parcours et boutons qui bougeaient). Hors session : #160 (`32b4a48`, rechargement du script anti-robot, correction hors session selon ROADMAP §8.3), #162 (`96f9698`, retrait de l'exception de 14 jours de hono, tâche annexe demandée pour S23). Le contrôleur est d'accord sur chaque tête ; un refus sur #155 (`13c9888`), corrigé.
 - **Fait** : écran « Créer un visuel » (usage, modèle recommandé, 2 niveaux, coût affiché avant) ; attente (visuels un par un, position dans la file, bascule après 60 s) ; atelier `/visuels` ; étape Visuel de l'assistant de campagne ; « 3 autres » et « similaire » ; le visuel choisi est celui qui est publié.
