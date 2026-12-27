@@ -456,6 +456,37 @@ await check('EC-CAMP-02 : supprimer une campagne ne rend PAS le quota ; la campa
   await svc(`select public.release_campaign_quota($1,$2)`, [other.ws, c2]);
   return kept && refused && unknown && (await q(`select 1 from private.campaign_quota_uses where campaign_id=$1`, [c2])).length === 1;
 });
+await check('EC-CAMP-02 : release ne rend RIEN tant que la campagne est « held » ou « counted » (le second clic perdant ne vole pas la place du gagnant)', async () => {
+  const sp = await space();
+  await subscribe(sp, { plan: 'pro', start: '2027-01-01T00:00:00Z', end: '2027-12-01T00:00:00Z' });
+  const out = [];
+  for (const state of ['held', 'counted']) {
+    const c = await campaign(sp);
+    await hold(sp, c, '2027-02-10T00:00:00Z');
+    await db.query(`update public.campaigns set quota_state=$2 where id=$1`, [c, state]);
+    await svc(`select public.release_campaign_quota($1,$2)`, [sp.ws, c]);
+    out.push((await q(`select 1 from private.campaign_quota_uses where campaign_id=$1`, [c])).length === 1);
+  }
+  return out.every(Boolean);
+});
+await check('EC-CAMP-02 : release normal : « released » (posé avant), brouillon « none » ou campagne supprimée → la place est rendue', async () => {
+  const sp = await space();
+  await subscribe(sp, { plan: 'pro', start: '2027-01-01T00:00:00Z', end: '2027-12-01T00:00:00Z' });
+  const out = [];
+  for (const state of ['released', 'none']) {
+    const c = await campaign(sp);
+    await hold(sp, c, '2027-02-10T00:00:00Z');
+    await db.query(`update public.campaigns set quota_state=$2 where id=$1`, [c, state]);
+    await svc(`select public.release_campaign_quota($1,$2)`, [sp.ws, c]);
+    out.push((await q(`select 1 from private.campaign_quota_uses where campaign_id=$1`, [c])).length === 0);
+  }
+  const gone = await campaign(sp);
+  await hold(sp, gone, '2027-02-10T00:00:00Z');
+  await db.query(`delete from public.campaigns where id=$1`, [gone]);
+  await svc(`select public.release_campaign_quota($1,$2)`, [sp.ws, gone]);
+  out.push((await q(`select 1 from private.campaign_quota_uses where campaign_id=$1`, [gone])).length === 0);
+  return out.every(Boolean);
+});
 await check('EC-CAMP-02 : la ligne du quota disparaît avec l’espace supprimé (cascade) mais pas avec la campagne (pas de clé vers campaigns)', async () => {
   const fk = await q(`select confrelid::regclass::text t from pg_constraint where conrelid='private.campaign_quota_uses'::regclass and contype='f'`);
   return fk.length === 1 && fk[0].t === 'workspaces';

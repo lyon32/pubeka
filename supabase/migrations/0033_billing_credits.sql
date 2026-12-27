@@ -410,10 +410,19 @@ begin
 end $$;
 
 -- Rend la place de cette campagne dans cet espace. Idempotent.
+-- Garde (EC-CAMP-02) : deux clics simultanés sur la MÊME campagne partagent une seule ligne. A et B retiennent la place ; A passe en
+-- « publishing » (quota_state 'held'), B perd le verrou optimiste puis appelle release : sans cette garde la ligne de A disparaîtrait
+-- et la campagne serait publiée sans être comptée. Sous le verrou de l'espace, on n'efface donc RIEN tant que la campagne existe
+-- dans cet espace avec quota_state 'held' ou 'counted'. La libération normale (failPublication) pose 'released' AVANT d'appeler
+-- release : elle efface. Brouillon ('none'), 'released' ou campagne supprimée : effacement permis.
 create or replace function private.release_campaign_quota(p_workspace uuid, p_campaign uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtextextended(p_workspace::text, 0));
+  if exists (select 1 from public.campaigns c
+             where c.id = p_campaign and c.workspace_id = p_workspace and c.quota_state in ('held', 'counted')) then
+    return;
+  end if;
   delete from private.campaign_quota_uses u where u.campaign_id = p_campaign and u.workspace_id = p_workspace;
 end $$;
 
