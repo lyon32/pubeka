@@ -1,0 +1,290 @@
+'use client';
+// Récapitulatif avant paiement (S25, APPFLOW §15.2) : ce que le propriétaire paie, le prix « + frais de paiement SasPay » SANS montant de frais
+// (ils dépendent de l'opérateur choisi sur la page SasPay), puis [Payer]. Une montée dit sa date de fin et ses crédits d'après `plan.upgrade`
+// (calculé par le serveur) ; jamais pendant l'essai ni abonnement terminé (`upgradeOffer`). Le prix n'est JAMAIS envoyé : le serveur le calcule.
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  Field,
+  cn,
+  formatXaf,
+} from '@pubeka/ui';
+import { useTranslations } from 'next-intl';
+import { useState, type ReactNode } from 'react';
+import { useUiLocale } from '../campaigns/money';
+import { useCheckout, type Billing, type BillingPlan, type PlanCode } from './api';
+import { formatLongDate, lastUsableDay, upgradeOffer, type BillingState } from './billing-model';
+import {
+  CREDIT_PRESETS,
+  checkoutErrorKind,
+  isRetryable,
+  parseCreditsQty,
+  type CheckoutErrorKind,
+} from './payment-model';
+
+export type CheckoutRequest =
+  { purpose: 'subscription' | 'upgrade'; planCode: PlanCode } | { purpose: 'credits' };
+
+/** Ces erreurs se règlent en changeant quelque chose : le bouton [Payer] disparaît, il reste [Fermer]. */
+const DEAD_ENDS: readonly CheckoutErrorKind[] = [
+  'period_in_progress',
+  'upgrade_period_too_long',
+  'no_subscription',
+  'not_higher_plan',
+  'payment_not_pending',
+  'conflict',
+  'forbidden',
+  'suspended',
+];
+
+function QuantityPicker({
+  text,
+  onChange,
+  unitPrice,
+}: {
+  text: string;
+  onChange: (text: string) => void;
+  unitPrice: string;
+}): ReactNode {
+  const t = useTranslations('billing.checkout');
+  const qty = parseCreditsQty(text);
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="font-semibold">{t('qty_label')}</legend>
+      <div className="flex flex-wrap gap-2">
+        {CREDIT_PRESETS.map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={qty === n}
+            onClick={() => {
+              onChange(String(n));
+            }}
+            className={cn(
+              'min-h-11 min-w-14 rounded-md border px-4 font-bold tabular-nums transition-colors motion-reduce:transition-none',
+              qty === n ? 'bg-ink text-bg border-ink' : 'border-field-line text-ink hover:bg-panel',
+            )}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <Field
+        label={t('qty_custom')}
+        inputMode="numeric"
+        autoComplete="off"
+        value={text}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        hint={t('qty_hint')}
+        error={text.trim() !== '' && qty === null ? t('qty_invalid') : undefined}
+      />
+      <p className="text-meta text-muted">{t('qty_unit', { price: unitPrice })}</p>
+    </fieldset>
+  );
+}
+
+function UpgradeFacts({ plan }: { plan: BillingPlan }): ReactNode {
+  const t = useTranslations('billing');
+  const locale = useUiLocale();
+  const offer = plan.upgrade;
+  if (offer === null) return null;
+  const name = t(`plan.${plan.code}`);
+  return (
+    <div className="border-line bg-bg flex flex-col gap-2 rounded-md border p-4">
+      <p className="font-semibold">
+        {t('checkout.upgrade_ends', {
+          plan: name,
+          date: formatLongDate(lastUsableDay(offer.period_end), locale),
+        })}
+      </p>
+      <p className="text-muted">
+        {t('checkout.credits_left', { count: offer.credits_now })}{' '}
+        {t('checkout.credits_gain', {
+          plan: name,
+          extra: offer.extra_credits,
+          total: offer.credits_after,
+        })}{' '}
+        {t('checkout.credits_next', { plan: name, count: offer.next_month_credits })}
+      </p>
+    </div>
+  );
+}
+
+function CheckoutBody({
+  workspaceId,
+  billing,
+  state,
+  request,
+  onClose,
+}: {
+  workspaceId: string;
+  billing: Billing;
+  state: BillingState;
+  request: CheckoutRequest;
+  onClose: () => void;
+}): ReactNode {
+  const t = useTranslations('billing');
+  const common = useTranslations('common');
+  const locale = useUiLocale();
+  const checkout = useCheckout(workspaceId);
+  const [qtyText, setQtyText] = useState('5');
+
+  const plan =
+    request.purpose === 'credits'
+      ? null
+      : (billing.plans.find((candidate) => candidate.code === request.planCode) ?? null);
+  const offer = plan === null ? null : upgradeOffer(plan, state);
+  const qty = request.purpose === 'credits' ? parseCreditsQty(qtyText) : null;
+
+  // Montant affiché : celui du serveur (formule, montée) ; pour des crédits, quantité × prix d'un crédit (le serveur le recalcule).
+  let amountXaf: number | null = null;
+  let item = '';
+  if (request.purpose === 'credits') {
+    amountXaf = qty === null ? null : qty * billing.credit_price.xaf;
+    item = qty === null ? '' : t('checkout.item_credits', { count: qty });
+  } else if (plan !== null) {
+    const planName = t(`plan.${plan.code}`);
+    if (request.purpose === 'upgrade') {
+      amountXaf = offer === null ? null : offer.amount.xaf;
+      item = t('checkout.item_upgrade', { plan: planName });
+    } else {
+      amountXaf = plan.price.xaf;
+      item = t('checkout.item_subscription', { plan: planName });
+    }
+  }
+  const unavailable = request.purpose === 'upgrade' && offer === null;
+
+  const kind = checkout.isError ? checkoutErrorKind(checkout.error) : null;
+  const deadEnd = kind !== null && DEAD_ENDS.includes(kind);
+  const busy = checkout.isPending || checkout.isSuccess;
+  const ready = amountXaf !== null && !unavailable;
+
+  const pay = (): void => {
+    if (busy || !ready) return;
+    checkout.mutate(
+      request.purpose === 'credits'
+        ? { purpose: 'credits', creditsQty: qty ?? undefined }
+        : { purpose: request.purpose, planCode: request.planCode },
+    );
+  };
+
+  return (
+    <div className="flex max-h-[calc(100dvh-5rem)] flex-col gap-5 overflow-y-auto">
+      <div>
+        <DialogTitle>{t('checkout.title')}</DialogTitle>
+      </div>
+      {request.purpose === 'credits' ? (
+        <QuantityPicker
+          text={qtyText}
+          onChange={setQtyText}
+          unitPrice={formatXaf(billing.credit_price.xaf, locale)}
+        />
+      ) : null}
+      <dl className="border-line divide-line divide-y border-y">
+        <div className="flex items-baseline justify-between gap-4 py-3">
+          <dt className="text-muted">{t('checkout.you_pay')}</dt>
+          <dd className="text-right font-semibold">{item || '—'}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 py-3">
+          <dt className="text-muted">{t('checkout.price')}</dt>
+          <dd className="flex flex-col items-end text-right tabular-nums">
+            <span className="text-2xl font-bold">
+              {amountXaf === null ? '—' : formatXaf(amountXaf, locale)}
+            </span>
+            <span className="text-meta text-muted">{t('checkout.fees')}</span>
+          </dd>
+        </div>
+      </dl>
+      {request.purpose === 'upgrade' && plan !== null && offer !== null ? (
+        <UpgradeFacts plan={plan} />
+      ) : null}
+      <p className="text-meta text-muted">
+        {request.purpose === 'credits' ? t('checkout.note_credits') : t('checkout.note_plan')}
+      </p>
+      {kind === null ? null : (
+        <p role="alert" className="text-error font-semibold">
+          {t(`checkout.error.${kind}`)}
+        </p>
+      )}
+      <div role="status" className="sr-only">
+        {checkout.isPending ? t('checkout.paying') : ''}
+      </div>
+      <div className="flex flex-col gap-3 sm:flex-row-reverse">
+        {deadEnd || unavailable ? null : (
+          <Button
+            type="button"
+            disabled={busy || !ready}
+            onClick={pay}
+            className="w-full sm:w-auto"
+          >
+            {busy
+              ? t('checkout.paying')
+              : kind !== null && isRetryable(kind)
+                ? common('retry')
+                : t('checkout.pay')}
+          </Button>
+        )}
+        <DialogClose asChild>
+          <Button type="button" variant="quiet" onClick={onClose} className="w-full sm:w-auto">
+            {deadEnd || unavailable ? common('close') : t('checkout.cancel')}
+          </Button>
+        </DialogClose>
+      </div>
+    </div>
+  );
+}
+
+export function CheckoutDialog({
+  workspaceId,
+  billing,
+  state,
+  request,
+  onClose,
+  returnFocusTo,
+}: {
+  workspaceId: string;
+  billing: Billing;
+  state: BillingState;
+  /** Ce que l'on veut payer ; `null` : fermé. */
+  request: CheckoutRequest | null;
+  onClose: () => void;
+  /** Le bouton qui a ouvert la fenêtre : il retrouve le focus à la fermeture (clavier et lecteur d'écran). */
+  returnFocusTo: () => HTMLElement | null;
+}): ReactNode {
+  const t = useTranslations('billing.checkout');
+  return (
+    <Dialog
+      open={request !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        closeLabel={t('close')}
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusTo();
+          if (target !== null) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+      >
+        {request === null ? null : (
+          <CheckoutBody
+            workspaceId={workspaceId}
+            billing={billing}
+            state={state}
+            request={request}
+            onClose={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

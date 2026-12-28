@@ -1,16 +1,17 @@
 'use client';
 // Écran VERROUILLÉ (décision de la personne du 26/10/2026) : essai terminé sans abonnement, ou grâce de 3 jours écoulée. L'API refuse
 // tout (`403 workspace_locked`), lecture des statistiques comprise ; il ne reste qu'un écran qui propose de s'abonner ou de renouveler.
-// Un seul message, une seule action, la cause exacte vient du serveur (`status_cause`). La page `/abonnement` (S24, S25) n'existe pas
-// encore : le bouton est affiché mais grisé, avec l'infobulle « Bientôt disponible ». S19b (EC-PAY-11) : la tâche planifiée
+// Un seul message, une seule action, la cause exacte vient du serveur (`status_cause`) : le bouton mène à `/abonnement`, où payer reste
+// possible quand l'espace est verrouillé (S25). S19b (EC-PAY-11) : la tâche planifiée
 // `campaign.lock-pause` met les publicités en pause chez Meta dans les minutes qui suivent le verrouillage, et le propriétaire ou
 // l'éditeur peut le faire tout de suite (`PauseAllPanel`). La reprise est MANUELLE (`ResumeBanner`, « Reprendre mes pubs »). Les textes
 // ne promettent rien de plus. Couleurs : jetons existants.
+import { Button } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PauseAllPanel } from './pause-all-panel';
 import { useSession } from './session-context';
-import { SoonButton } from './soon-button';
 
 export function LockedScreen(): ReactNode {
   const t = useTranslations('shell.locked');
@@ -30,7 +31,9 @@ export function LockedScreen(): ReactNode {
       </h1>
       <p className="text-muted max-w-[65ch]">{t(`${cause}_body`)}</p>
       {showAction ? (
-        <SoonButton soonLabel={t('soon')}>{t(`${cause}_cta`)}</SoonButton>
+        <Button asChild className="w-full sm:w-auto sm:self-start">
+          <Link href="/abonnement">{t(`${cause}_cta`)}</Link>
+        </Button>
       ) : (
         <p className="font-semibold">{t('ask_owner')}</p>
       )}

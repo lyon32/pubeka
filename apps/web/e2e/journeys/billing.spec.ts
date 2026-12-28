@@ -16,7 +16,14 @@ import {
   type Lang,
   type Theme,
 } from './billing-kit';
-import { createConfirmedUser, patchMe, serviceRest, openSession, workspaceIdOf } from './support';
+import {
+  createConfirmedUser,
+  patchMe,
+  serviceRest,
+  openSession,
+  workspaceIdOf,
+  type TestUser,
+} from './support';
 
 const FCFA = String.raw`[\s\u202f\u00a0]FCFA`;
 
@@ -141,7 +148,7 @@ for (const role of ['editor', 'viewer'] as const) {
 interface Case {
   name: string;
   /** Prépare la base ; le titre de l'état suit dans `title`. */
-  setup: (ctx: { workspaceId: string; page: Page }) => Promise<void>;
+  setup: (ctx: { workspaceId: string; page: Page; user: TestUser }) => Promise<void>;
   title: Record<Lang, string>;
   check?: (page: Page, lang: Lang) => Promise<void>;
 }
@@ -149,7 +156,7 @@ interface Case {
 const noPayButtons = async (page: Page) => {
   await expect(
     page.getByRole('button', {
-      name: /^(Payer|Pay|Changer de formule|Change plan|Commencer mon essai|Start my trial)$/,
+      name: /^(Payer |Pay |Passer à |Upgrade to |Commencer mon essai$|Start my trial$)/,
     }),
   ).toHaveCount(0);
 };
@@ -171,9 +178,35 @@ const CASES: Case[] = [
       await expect(
         page.getByText(lang === 'fr' ? 'Aucun mouvement pour le moment' : 'No movements yet'),
       ).toBeVisible();
-      await expect(page.getByRole('button', { name: lang === 'fr' ? 'Payer' : 'Pay' })).toHaveCount(
-        3,
-      );
+      await expect(
+        page.getByRole('button', { name: lang === 'fr' ? /^Payer / : /^Pay / }),
+      ).toHaveCount(3);
+    },
+  },
+  {
+    name: 'essai-utilise',
+    setup: async ({ workspaceId, user }) => {
+      await clearSubscription(workspaceId);
+      await markTrialUsed(user);
+    },
+    title: { fr: 'Aucune formule pour le moment', en: 'No plan yet' },
+    // S25, décision du 28/12/2026 : « Ton essai a déjà été utilisé » est affiché ; la phrase qui invite à commencer l'essai ne l'est plus.
+    check: async (page, lang) => {
+      await expect(
+        page.getByText(
+          lang === 'fr' ? 'Ton essai a déjà été utilisé' : 'Your trial has already been used',
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          lang === 'fr'
+            ? 'Commence ton essai gratuit pour créer et publier ta première campagne.'
+            : 'Start your free trial to create and publish your first campaign.',
+        ),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: lang === 'fr' ? /^Payer / : /^Pay / }),
+      ).toHaveCount(3);
     },
   },
   {
@@ -187,7 +220,7 @@ const CASES: Case[] = [
       }),
     title: { fr: 'Ton essai est terminé', en: 'Your trial has ended' },
     check: async (page) => {
-      await expect(page.getByRole('button', { name: 'Payer' })).toHaveCount(3);
+      await expect(page.getByRole('button', { name: /^Payer / })).toHaveCount(3);
       await expect(page.getByRole('button', { name: 'Commencer mon essai' })).toHaveCount(0);
     },
   },
@@ -202,15 +235,33 @@ const CASES: Case[] = [
         calendarMonth: true,
       }),
     title: { fr: 'Formule active', en: 'Plan active' },
-    check: async (page) => {
-      await expect(plan(page, 'Starter').getByText('Ta formule')).toBeVisible();
+    check: async (page, lang) => {
+      const fr = lang === 'fr';
+      await expect(plan(page, 'Starter').getByText(fr ? 'Ta formule' : 'Your plan')).toBeVisible();
+      // Valeurs calculées par le serveur ; pas de bouton [Payer] pendant la période payée, seulement [Passer à …].
       await expect(
         plan(page, 'Pro').getByText(
-          new RegExp(`Tu paies la différence : 7[\\s\\u202f\\u00a0]000${FCFA}.*5 crédits de plus`),
+          fr
+            ? new RegExp(
+                `Passe à Pro pour 7[\\s\\u202f\\u00a0]000${FCFA} au lieu de 12[\\s\\u202f\\u00a0]000${FCFA}\\. Tu économises 5[\\s\\u202f\\u00a0]000${FCFA}\\.`,
+              )
+            : /^Upgrade to Pro for .*7.?000.* instead of .*12.?000.*\. You save .*5.?000/,
         ),
       ).toBeVisible();
-      await expect(plan(page, 'Business').getByText(/Tu paies la différence/)).toBeVisible();
+      await expect(
+        plan(page, 'Business').getByText(fr ? /Passe à Business pour/ : /Upgrade to Business for/),
+      ).toBeVisible();
+      await expect(
+        plan(page, 'Pro').getByRole('button', { name: fr ? 'Passer à Pro' : 'Upgrade to Pro' }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: fr ? /^Payer / : /^Pay / })).toHaveCount(0);
       await expect(plan(page, 'Starter').getByRole('button')).toHaveCount(0);
+      // Décision du 28/12/2026 : aucune explication sur le paiement d'avance.
+      await expect(
+        page.getByText(
+          /Ton abonnement est payé|Tu pourras choisir|Your subscription is paid|You can choose your next plan/,
+        ),
+      ).toHaveCount(0);
     },
   },
   {
@@ -232,19 +283,15 @@ const CASES: Case[] = [
       if (lang === 'fr') {
         await expect(
           business.getByText(
-            new RegExp(
-              `Tu paies la différence : 13[\\s\\u202f\\u00a0]000${FCFA}.*15 crédits de plus`,
-            ),
+            new RegExp(`Passe à Business pour 13[\\s\\u202f\\u00a0]000${FCFA} au lieu de`),
           ),
         ).toBeVisible();
       } else {
         await expect(
-          business.getByText(
-            /You pay the difference: 13,000[\s\u202f\u00a0]FCFA\. You get 15 more credits\./,
-          ),
+          business.getByText(/Upgrade to Business for 13,000[\s\u202f\u00a0]FCFA instead of/),
         ).toBeVisible();
       }
-      await expect(plan(page, 'Starter').getByText(/différence|difference/)).toHaveCount(0);
+      await expect(plan(page, 'Starter').getByText(/Passe à|Upgrade to/)).toHaveCount(0);
     },
   },
   {
@@ -259,7 +306,7 @@ const CASES: Case[] = [
       }),
     title: { fr: 'Formule active', en: 'Plan active' },
     check: async (page) => {
-      await expect(page.getByText(/Tu paies la différence/)).toHaveCount(0);
+      await expect(page.getByText(/Passe à /)).toHaveCount(0);
       await expect(plan(page, 'Business').getByText('Ta formule')).toBeVisible();
     },
   },
@@ -279,7 +326,7 @@ const CASES: Case[] = [
         page.getByText(lang === 'fr' ? /Date limite : \d/ : /Deadline: \p{L}+ \d/u),
       ).toBeVisible();
       await expect(
-        plan(page, 'Pro').getByRole('button', { name: lang === 'fr' ? 'Payer' : 'Pay' }),
+        plan(page, 'Pro').getByRole('button', { name: lang === 'fr' ? 'Payer Pro' : 'Pay Pro' }),
       ).toBeVisible();
     },
   },
@@ -341,7 +388,7 @@ async function runCases(
       // Un compte neuf par état : le registre de crédits ne garde que ce que cet état a produit.
       await page.context().clearCookies();
       const owner = await newOwner(page, { lang, theme });
-      await c.setup({ workspaceId: owner.workspaceId, page });
+      await c.setup({ workspaceId: owner.workspaceId, page, user: owner.user });
       await page.goto('/abonnement');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(
@@ -368,6 +415,7 @@ test('S24 : états de /abonnement en français (clair)', async ({ page }, info) 
 test('S24 : états de /abonnement en français (sombre)', async ({ page }, info) => {
   const errors = await runCases(page, info, 'fr', 'dark', [
     'aucun',
+    'essai-utilise',
     'starter',
     'pro',
     'grace',
@@ -378,16 +426,28 @@ test('S24 : états de /abonnement en français (sombre)', async ({ page }, info)
 });
 
 test('S24 : états de /abonnement en anglais (clair)', async ({ page }, info) => {
-  const errors = await runCases(page, info, 'en', 'light', ['aucun', 'pro', 'grace']);
+  const errors = await runCases(page, info, 'en', 'light', [
+    'aucun',
+    'essai-utilise',
+    'starter',
+    'pro',
+    'grace',
+  ]);
   expect(errors).toEqual([]);
 });
 
 test('S24 : états de /abonnement en anglais (sombre)', async ({ page }, info) => {
-  const errors = await runCases(page, info, 'en', 'dark', ['aucun', 'pro', 'grace']);
+  const errors = await runCases(page, info, 'en', 'dark', [
+    'aucun',
+    'essai-utilise',
+    'starter',
+    'pro',
+    'grace',
+  ]);
   expect(errors).toEqual([]);
 });
 
-test('S24 : boutons de paiement grisés, « Bientôt disponible », au clavier et pour un lecteur d’écran', async ({
+test('S25 : boutons de paiement réels, au clavier : [Passer à Pro] ouvre le récapitulatif sans rien payer', async ({
   page,
 }) => {
   const errors = watchConsole(page);
@@ -400,26 +460,26 @@ test('S24 : boutons de paiement grisés, « Bientôt disponible », au clavier e
     calendarMonth: true,
   });
   await page.goto('/abonnement');
-  const change = plan(page, 'Pro').getByRole('button', { name: 'Changer de formule' });
-  await expect(change).toHaveAttribute('aria-disabled', 'true');
-  await expect(change).toHaveAccessibleDescription('Bientôt disponible');
-  const buy = page.getByRole('button', { name: 'Acheter des crédits' });
-  await expect(buy).toHaveAccessibleDescription('Bientôt disponible');
+  const upgrade = plan(page, 'Pro').getByRole('button', { name: 'Passer à Pro' });
+  await expect(upgrade).toBeEnabled();
+  await expect(upgrade).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText('Bientôt disponible')).toHaveCount(0);
 
-  // Atteint au clavier (Tab), sans rien déclencher (ni page, ni appel) sur Entrée.
+  // Atteint au clavier (Tab), ouvre la fenêtre avec Entrée ; Échap la ferme et le focus revient sur le bouton.
   let reached = false;
   for (let n = 0; n < 60 && !reached; n += 1) {
     await page.keyboard.press('Tab');
-    reached = await change.evaluate((el) => el === document.activeElement);
+    reached = await upgrade.evaluate((el) => el === document.activeElement);
   }
   expect(reached).toBe(true);
-  const calls = watchRequests(page, /./);
-  const before = page.url();
+  const posts = watchRequests(page, /\/checkout$/);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Space');
-  await expect(change).toBeFocused();
-  expect(page.url()).toBe(before);
-  expect(calls).toEqual([]);
+  const dialog = page.getByRole('dialog', { name: 'Avant de payer' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(upgrade).toBeFocused();
+  expect(posts).toEqual([]);
   expect(errors).toEqual([]);
 });
 

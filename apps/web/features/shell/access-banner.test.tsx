@@ -57,6 +57,15 @@ const ws = (over: Partial<NonNullable<SessionValue['workspace']>>) => ({
 afterEach(cleanup);
 
 /** Bouton d'une page à venir : focalisable (pas `disabled`), `aria-disabled`, et le texte « bientôt disponible » est AFFICHÉ et relié. */
+/** S25 : le bouton de paiement est un vrai lien vers `/abonnement` (focalisable, jamais grisé). */
+function expectPayLink(link: HTMLElement) {
+  expect(link.tagName).toBe('A');
+  expect(link.getAttribute('href')).toBe('/abonnement');
+  expect(link.hasAttribute('aria-disabled')).toBe(false);
+  link.focus();
+  expect(document.activeElement).toBe(link);
+}
+
 function expectSoon(button: HTMLElement, label: string) {
   expect(button.hasAttribute('disabled')).toBe(false);
   expect(button.getAttribute('aria-disabled')).toBe('true');
@@ -75,7 +84,7 @@ describe('AccessBanner', () => {
     expect(renderBanner(null).container.textContent).toBe('');
   });
 
-  it('TR-PAY-07 : grâce : date limite, compte à rebours en jours, promesse de pause, bouton Payer grisé avec infobulle', () => {
+  it('TR-PAY-07 : grâce : date limite, compte à rebours en jours, promesse de pause, bouton Payer vers l’abonnement', () => {
     renderBanner(ws({ status: 'grace', graceUntil: '2026-11-13T09:00:00.000Z' }));
     expect(screen.getByRole('heading').textContent).toBe('Renouvelle avant le 13 novembre');
     const text = document.body.textContent;
@@ -85,8 +94,7 @@ describe('AccessBanner', () => {
     );
     expect(text).toContain('acheter des crédits et les mettre en pause');
     expect(text).toContain('Reprendre mes pubs');
-    const pay = screen.getByRole('button', { name: 'Payer' });
-    expectSoon(pay, 'Bientôt disponible');
+    expectPayLink(screen.getByRole('link', { name: 'Payer' }));
   });
 
   it('TR-PAY-07 : grâce, dernier jour : « 1 jour », au singulier', () => {
@@ -101,7 +109,7 @@ describe('AccessBanner', () => {
     expect(document.body.textContent).toContain(
       'After November 13, you will lose access to everything and all your ads will be paused automatically.',
     );
-    expectSoon(screen.getByRole('button', { name: 'Pay' }), 'Coming soon');
+    expectPayLink(screen.getByRole('link', { name: 'Pay' }));
   });
 
   it('TR-PAY-07 : lecture seule décidée par l’administration : message dédié, bouton « support » grisé, même pour un éditeur', () => {
@@ -160,12 +168,11 @@ describe('AccessBanner', () => {
   });
 });
 
-describe('LockedScreen : un seul écran, la cause exacte, le bouton grisé', () => {
+describe('LockedScreen : un seul écran, la cause exacte, le bouton vers l’abonnement', () => {
   it('TR-PAY-07 : essai terminé : « Choisis une formule »', () => {
     renderLocked(ws({ status: 'locked', statusCause: 'trial_ended' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ton essai est terminé');
-    const cta = screen.getByRole('button', { name: 'Choisir une formule' });
-    expectSoon(cta, 'Bientôt disponible');
+    expectPayLink(screen.getByRole('link', { name: 'Choisir une formule' }));
     // S19b : la promesse est tenue, le texte décrit ce qui existe (pause automatique, bouton, reprise manuelle).
     expect(document.body.textContent).toContain('met tes publicités en pause chez Meta');
     expect(document.body.textContent).toContain('Reprendre mes pubs');
@@ -181,7 +188,7 @@ describe('LockedScreen : un seul écran, la cause exacte, le bouton grisé', () 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'Ton abonnement est terminé',
     );
-    expect(screen.getByRole('button', { name: 'Renouveler' })).toBeTruthy();
+    expectPayLink(screen.getByRole('link', { name: 'Renouveler' }));
     cleanup();
     renderLocked(ws({ status: 'locked' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
@@ -209,7 +216,7 @@ describe('LockedScreen : un seul écran, la cause exacte, le bouton grisé', () 
   it('TR-PAY-07 : anglais', () => {
     renderLocked(ws({ status: 'locked', statusCause: 'trial_ended' }), 'en');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your trial has ended');
-    expect(screen.getByRole('button', { name: 'Choose a plan' })).toBeTruthy();
+    expectPayLink(screen.getByRole('link', { name: 'Choose a plan' }));
     expect(screen.getByRole('button', { name: 'Pause all my ads' })).toBeTruthy();
   });
 });

@@ -163,6 +163,8 @@ export const ENV_FIELDS = {
   PUBLIC_WEBHOOK_BASE_URL: url.optional(),
   PUBEKA_JOB_DISPATCH: z.enum(['trigger', 'inline']).default('trigger'),
   PUBEKA_FAKE_PROVIDERS: fakeProviders.optional(),
+  // Dossier d'issues du faux SasPay pour le parcours P4 (S25) : refusé en production, sans effet sans faux SasPay.
+  PUBEKA_FAKE_SASPAY_DIR: optionalText,
   // Interrupteur de la publication RÉELLE chez Meta : seule la valeur exacte `enabled` l'autorise. Non forcé ici, y compris en
   // production : il reste désactivé tant que le chef de projet ne le règle pas (ENV_SETUP §1.1).
   PUBEKA_META_PUBLISH: z.string().optional(),
@@ -236,6 +238,9 @@ const EnvSchema = z.object(ENV_FIELDS).superRefine((env, ctx) => {
   }
   if (isProduction && env.PUBEKA_FAKE_PROVIDERS !== undefined) {
     fail('PUBEKA_FAKE_PROVIDERS', 'interdite en production');
+  }
+  if (isProduction && env.PUBEKA_FAKE_SASPAY_DIR !== undefined) {
+    fail('PUBEKA_FAKE_SASPAY_DIR', 'interdite en production');
   }
   if (isProduction && env.PUBEKA_JOB_DISPATCH === 'inline') {
     fail('PUBEKA_JOB_DISPATCH', 'inline interdit en production');

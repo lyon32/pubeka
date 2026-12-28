@@ -4,6 +4,7 @@ export { createSaspayClient, type FetchLike, type SaspayClientOptions } from './
 export {
   FakeSaspay,
   type FakeCall,
+  type FakeOutcomeCommand,
   type FakePayOutcome,
   type FakeSaspayOptions,
   type FakeSession,

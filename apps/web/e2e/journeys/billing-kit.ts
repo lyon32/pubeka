@@ -154,11 +154,23 @@ export async function addMember(
   );
 }
 
-/** Erreurs de console et exceptions de page : à vérifier vides à la fin du parcours. */
-export function watchConsole(page: Page): string[] {
+/** Une erreur de console voulue par le test : son texte ET l'adresse de la requête (le plus étroit possible). */
+export interface ExpectedConsoleError {
+  text: RegExp;
+  url: RegExp;
+}
+
+/**
+ * Erreurs de console et exceptions de page : à vérifier vides à la fin du parcours. Le tableau rendu reste VIVANT (jamais copié).
+ * `expected` : seules les erreurs que le test provoque lui-même (404 d'un paiement inconnu, coupure réseau simulée) ; tout le reste compte.
+ */
+export function watchConsole(page: Page, expected: ExpectedConsoleError[] = []): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() !== 'error') return;
+    const url = message.location().url;
+    if (expected.some((e) => e.text.test(message.text()) && e.url.test(url))) return;
+    errors.push(message.text());
   });
   page.on('pageerror', (error) => {
     errors.push(error.message);

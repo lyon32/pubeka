@@ -39,6 +39,7 @@ const BILLING = {
   period_start: '2026-12-27T00:00:00.000Z',
   period_end: '2027-01-24T00:00:00.000Z',
   grace_until: GRACE_UNTIL,
+  can_subscribe: true,
   trial: { available: false, campaigns: 1, visuals: 3, days: 7 },
   credits: { monthly: 0, bonus: 0, purchased: 0, total: 0 },
   credits_expire_at: null,
@@ -59,12 +60,9 @@ describe('date de la grâce : bandeau et page', () => {
       'fetch',
       vi.fn((input: RequestInfo | URL) =>
         Promise.resolve(
-          (typeof input === 'string'
-            ? input
-            : input instanceof URL
-              ? input.href
-              : input.url
-          ).includes('/credits/ledger')
+          /\/credits\/ledger|\/payments/.test(
+            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+          )
             ? Response.json({ data: [] })
             : Response.json(BILLING),
         ),

@@ -39,7 +39,19 @@ export interface FakeCall {
   readonly id?: string;
 }
 
+/** Issue posée de l'extérieur (parcours P4) : `key` change à chaque nouvelle consigne, `transactionId` fixe l'identifiant de la transaction. */
+export interface FakeOutcomeCommand {
+  readonly key: string;
+  readonly outcome: FakePayOutcome | 'expired';
+  readonly transactionId?: string;
+}
+
 export interface FakeSaspayOptions {
+  /**
+   * Source d'issues, interrogée avant chaque lecture ou annulation : une consigne nouvelle (clé jamais appliquée) paie, fait échouer,
+   * laisse en attente ou expire la session. Une source qui lève une erreur fait échouer la lecture, rien n'est payé.
+   */
+  readonly outcomeSource?: (checkoutId: string) => FakeOutcomeCommand | undefined;
   readonly now?: () => Date;
   /** Frais en millièmes du montant, à la charge du client en `ADD_ON` (25 = 2,5 %). */
   readonly feeRatePerThousand?: number;
@@ -73,6 +85,8 @@ export class FakeSaspay implements SaspayPort {
   private readonly feeRate: number;
   private readonly baseUrl: string;
   private readonly idPrefix: string;
+  private readonly outcomeSource: FakeSaspayOptions['outcomeSource'];
+  private readonly appliedKeys = new Map<string, string>();
   private counter = 0;
   private nextCreate: 'created' | 'lost' | { rejected: string } | undefined;
   private brokenReads = 0;
@@ -82,6 +96,7 @@ export class FakeSaspay implements SaspayPort {
     this.feeRate = options.feeRatePerThousand ?? 25;
     this.baseUrl = options.checkoutBaseUrl ?? 'https://pay.saspay.test';
     this.idPrefix = options.idPrefix ?? '';
+    this.outcomeSource = options.outcomeSource;
   }
 
   // ---- pilotage -----------------------------------------------------------------------------------------------------------------
@@ -112,7 +127,12 @@ export class FakeSaspay implements SaspayPort {
   pay(
     checkoutId: string,
     outcome: FakePayOutcome,
-    options: { requestedAmountXaf?: number; debitedAmountXaf?: number; currency?: string } = {},
+    options: {
+      requestedAmountXaf?: number;
+      debitedAmountXaf?: number;
+      currency?: string;
+      transactionId?: string;
+    } = {},
   ): void {
     const session = this.mustHave(checkoutId);
     this.refresh(session);
@@ -121,7 +141,7 @@ export class FakeSaspay implements SaspayPort {
     const fee = this.ignoreAddOn ? 0 : Math.round((requested * this.feeRate) / 1000);
     this.counter += 1;
     const transaction: FakeTransaction = {
-      id: `fake_tx_${this.idPrefix}${String(this.counter)}`,
+      id: options.transactionId ?? `fake_tx_${this.idPrefix}${String(this.counter)}`,
       status: outcome === 'success' ? 'SUCCESS' : outcome === 'failed' ? 'FAILED' : 'PENDING',
       requestedAmount: requested,
       debitedAmount: options.debitedAmountXaf ?? requested + fee,
@@ -207,6 +227,7 @@ export class FakeSaspay implements SaspayPort {
   getCheckoutStatus(checkoutId: string): Promise<CheckoutStatusReading> {
     this.calls.push({ operation: 'getCheckoutStatus', id: checkoutId });
     return this.read(() => {
+      this.applyOutcomes();
       const session = this.mustFind(checkoutId);
       this.refresh(session);
       const transaction =
@@ -223,6 +244,7 @@ export class FakeSaspay implements SaspayPort {
   verifyTransaction(transactionId: string): Promise<VerifiedTransaction> {
     this.calls.push({ operation: 'verifyTransaction', id: transactionId });
     return this.read(() => {
+      this.applyOutcomes();
       const transaction = this.transactions.get(transactionId);
       if (transaction === undefined)
         throw new SaspayError('not_found', 'Transaction inconnue.', 404);
@@ -240,6 +262,7 @@ export class FakeSaspay implements SaspayPort {
   cancelCheckout(checkoutId: string): Promise<{ cancelled: boolean }> {
     this.calls.push({ operation: 'cancelCheckout', id: checkoutId });
     return this.read(() => {
+      this.applyOutcomes();
       const session = this.mustFind(checkoutId);
       this.refresh(session);
       if (session.status !== 'PENDING') return { cancelled: false };
@@ -278,6 +301,24 @@ export class FakeSaspay implements SaspayPort {
       return Promise.resolve(action());
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error('Erreur inconnue'));
+    }
+  }
+
+  /** Applique, une seule fois chacune, les consignes nouvelles de la source (toutes les sessions : `verifyTransaction` ne connaît que la transaction). */
+  private applyOutcomes(): void {
+    const source = this.outcomeSource;
+    if (source === undefined) return;
+    for (const session of this.sessionsById.values()) {
+      const command = source(session.id);
+      if (command === undefined || this.appliedKeys.get(session.id) === command.key) continue;
+      if (command.outcome === 'expired') this.expire(session.id);
+      else
+        this.pay(
+          session.id,
+          command.outcome,
+          command.transactionId === undefined ? {} : { transactionId: command.transactionId },
+        );
+      this.appliedKeys.set(session.id, command.key);
     }
   }
 

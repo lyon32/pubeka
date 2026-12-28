@@ -36,7 +36,15 @@ function plans(withUpgrade = false): Billing['plans'] {
       max_members: 2,
       features: { optimizer: true, pdf_export: true, comparative_stats: false },
       upgrade: withUpgrade
-        ? { amount: XAF(7000), extra_credits: 5, period_end: '2027-02-12T00:00:00.000Z' }
+        ? {
+            amount: XAF(7000),
+            savings: XAF(5000),
+            extra_credits: 5,
+            credits_now: 6,
+            credits_after: 11,
+            next_month_credits: 15,
+            period_end: '2027-02-12T00:00:00.000Z',
+          }
         : null,
     },
     {
@@ -48,7 +56,15 @@ function plans(withUpgrade = false): Billing['plans'] {
       max_pages: 10,
       max_members: 5,
       upgrade: withUpgrade
-        ? { amount: XAF(20000), extra_credits: 20, period_end: '2027-02-12T00:00:00.000Z' }
+        ? {
+            amount: XAF(20000),
+            savings: XAF(5000),
+            extra_credits: 20,
+            credits_now: 6,
+            credits_after: 26,
+            next_month_credits: 30,
+            period_end: '2027-02-12T00:00:00.000Z',
+          }
         : null,
     },
   ];
@@ -61,6 +77,7 @@ function billing(over: Partial<Billing> = {}): Billing {
     period_start: null,
     period_end: null,
     grace_until: null,
+    can_subscribe: true,
     trial: { available: true, campaigns: 1, visuals: 3, days: 7 },
     credits: { monthly: 0, bonus: 0, purchased: 0, total: 0 },
     credits_expire_at: null,
@@ -86,6 +103,7 @@ const ACTIVE = billing({
   period_end: '2027-02-12T00:00:00.000Z',
   credits: { monthly: 10, bonus: 2, purchased: 4, total: 16 },
   credits_expire_at: '2027-02-12T00:00:00.000Z',
+  can_subscribe: false,
   quotas: {
     campaigns_used: 1,
     campaigns_limit: 2,
@@ -133,6 +151,7 @@ function setup(reply: Reply) {
       if (reply.billing === 'error') return Promise.resolve(Response.json({}, { status: 500 }));
       return Promise.resolve(Response.json(reply.billing ?? billing()));
     }
+    if (url.includes('/payments')) return Promise.resolve(Response.json({ data: [] }));
     if (url.includes('/credits/ledger')) {
       if (reply.ledger === 'error') return Promise.resolve(Response.json({}, { status: 500 }));
       const pages = reply.ledger ?? [{ data: [] }];
@@ -210,6 +229,10 @@ describe('aucun abonnement et essai', () => {
       screen.getByText('2 campagnes, 6 visuels, 14 jours. Aucune carte demandée.'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Commencer mon essai' })).toBeTruthy();
+    // Essai encore disponible : la phrase qui l'invite reste.
+    expect(
+      screen.getByText('Commence ton essai gratuit pour créer et publier ta première campagne.'),
+    ).toBeTruthy();
   });
 
   it('[Commencer mon essai] : un seul POST même en double clic', async () => {
@@ -261,6 +284,9 @@ describe('aucun abonnement et essai', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Commencer mon essai' }));
     expect(await screen.findByText('Ton essai a déjà été utilisé')).toBeTruthy();
+    expect(
+      screen.queryByText('Commence ton essai gratuit pour créer et publier ta première campagne.'),
+    ).toBeNull();
     expect(screen.getByRole('link', { name: 'Choisir une formule' }).getAttribute('href')).toBe(
       '#formules',
     );
@@ -271,6 +297,10 @@ describe('aucun abonnement et essai', () => {
     setup({ billing: billing({ trial: { available: false, campaigns: 1, visuals: 3, days: 7 } }) });
     renderPage();
     expect(await screen.findByText('Ton essai a déjà été utilisé')).toBeTruthy();
+    // « Ton essai a déjà été utilisé » est juste dessous : la phrase qui invite à commencer l'essai disparaît.
+    expect(
+      screen.queryByText('Commence ton essai gratuit pour créer et publier ta première campagne.'),
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: 'Commencer mon essai' })).toBeNull();
   });
 
@@ -293,7 +323,7 @@ describe('aucun abonnement et essai', () => {
     });
     renderPage();
     expect(await screen.findByText('Ton essai est terminé')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Payer' })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /^Payer / })).toHaveLength(3);
   });
 });
 
@@ -319,25 +349,32 @@ describe('formule active', () => {
     renderPage();
     await screen.findByText('Les formules');
     expect(screen.getByText('Ta formule', { selector: 'span' })).toBeTruthy();
+    // Valeurs du serveur (`upgrade`), jamais calculées par l'écran.
     expect(
       screen.getByText(
-        /Tu paies la différence : 7\s000 FCFA, tu reçois 5 crédits de plus, même date de fin \(11 février\)\./,
+        /Passe à Pro pour 7\s000 FCFA au lieu de 12\s000 FCFA\. Tu économises 5\s000 FCFA\./,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Passe à Business pour 20\s000 FCFA au lieu de 25\s000 FCFA\. Tu économises 5\s000 FCFA\./,
       ),
     ).toBeTruthy();
     expect(screen.getByText('Conseils de l’Optimiseur')).toBeTruthy();
     expect(screen.queryByText('Statistiques comparées')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Changer de formule' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Passer à / })).toHaveLength(2);
   });
 
-  it('boutons de paiement : grisés, focalisables, « Bientôt disponible » relié au bouton (clavier et lecteur d’écran)', async () => {
+  it('boutons de paiement : de vrais boutons (plus de « Bientôt disponible »), focalisables au clavier', async () => {
     setup({ billing: ACTIVE });
     renderPage();
     await screen.findByText('Les formules');
-    const [button] = screen.getAllByRole('button', { name: 'Changer de formule' });
-    expect(button?.getAttribute('aria-disabled')).toBe('true');
+    const [button] = screen.getAllByRole('button', { name: /^Passer à / });
+    expect(button?.hasAttribute('aria-disabled')).toBe(false);
     expect(button?.hasAttribute('disabled')).toBe(false);
-    const note = document.getElementById(button?.getAttribute('aria-describedby') ?? '');
-    expect(note?.textContent).toBe('Bientôt disponible');
+    button?.focus();
+    expect(document.activeElement).toBe(button);
+    expect(screen.queryByText('Bientôt disponible')).toBeNull();
     expect(screen.getByRole('button', { name: 'Acheter des crédits' })).toBeTruthy();
   });
 
@@ -372,13 +409,14 @@ describe('grâce, lecture seule, suspension', () => {
         ...ACTIVE,
         status: 'grace',
         grace_until: '2027-02-15T00:00:00.000Z',
+        can_subscribe: true,
         plans: plans(),
       },
     });
     renderPage({ workspaceStatus: 'grace' });
     expect(await screen.findByText('Ton abonnement est arrivé à échéance')).toBeTruthy();
     expect(screen.getByText('Date limite : 15 février')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Payer' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Payer / }).length).toBe(3);
   });
 
   it('lecture seule', async () => {
@@ -391,8 +429,8 @@ describe('grâce, lecture seule, suspension', () => {
     setup({ billing: ACTIVE });
     renderPage({ workspaceStatus: 'suspended' });
     expect(await screen.findByText('Ton espace est suspendu')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Payer' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Changer de formule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Payer / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Passer à / })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Acheter des crédits' })).toBeNull();
   });
 });
@@ -460,8 +498,8 @@ describe('anglais', () => {
     renderPage({}, 'en');
     expect(await screen.findByText('Plan active')).toBeTruthy();
     expect(screen.getByText('Period: 01/12 to 02/11')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Change plan' }).length).toBe(2);
-    expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Upgrade to / }).length).toBe(2);
+    expect(screen.queryByText('Coming soon')).toBeNull();
   });
 });
 
@@ -497,7 +535,9 @@ describe('une seule date de fin partout', () => {
     await screen.findByText('Formule active');
     expect(screen.getByText('Elle court jusqu’au 11 février.')).toBeTruthy();
     expect(screen.getByText('Expirent le 11 février')).toBeTruthy();
-    expect(screen.getAllByText(/même date de fin \(11 février\)/).length).toBeGreaterThan(0);
     expect(screen.getByText('Période : du 12/01 au 11/02')).toBeTruthy();
+    expect(screen.queryByText(/Tu pourras choisir|ton abonnement est payé/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Passer à Pro' }));
+    expect(await screen.findByText('Ton abonnement Pro finira le 11 février.')).toBeTruthy();
   });
 });

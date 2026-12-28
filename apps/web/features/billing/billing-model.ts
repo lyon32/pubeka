@@ -137,13 +137,20 @@ export function meters(quotas: Billing['quotas']): Meter[] {
   return result;
 }
 
-export type PlanAction = 'pay' | 'change' | null;
+export type PlanAction = 'pay' | 'upgrade' | null;
 
-/** Quel bouton sur une formule : « Payer » sans formule payée (ou à renouveler), « Changer de formule » sur les autres. Jamais sur la formule active. */
+/** Une montée se propose seulement pendant une période payée EN COURS : jamais pendant l'essai, ni abonnement terminé ou en délai. */
+export function upgradeOffer(plan: BillingPlan, state: BillingState): BillingPlan['upgrade'] {
+  return state === 'active' || state === 'read_only' ? plan.upgrade : null;
+}
+
+/**
+ * Quel bouton sur une formule. Aucun paiement d'avance : pendant une période payée (`can_subscribe` faux) seule la montée existe, sur les
+ * formules plus chères ; la même formule et les moins chères n'ont aucun bouton. Sinon (essai, aucune formule, délai, terminé) : [Payer].
+ */
 export function planAction(plan: BillingPlan, billing: Billing, state: BillingState): PlanAction {
-  const isCurrent = billing.plan === plan.code && hasPaidPlan(state);
-  if (isCurrent) return state === 'grace' || state === 'read_only' ? 'pay' : null;
-  return hasPaidPlan(state) ? 'change' : 'pay';
+  if (upgradeOffer(plan, state) !== null) return 'upgrade';
+  return billing.can_subscribe ? 'pay' : null;
 }
 
 /** Les options de la formule que le serveur dit comprises (les clés inconnues de l'écran sont ignorées). */

@@ -3,10 +3,25 @@
 // d'autres fichiers (sessions inconnues de ce faux SasPay) font échouer leurs lectures : on prouve donc des EFFETS précis, pas un bilan vide.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { paymentDeps } from './payment-services';
-import { reserveCheckout, recordSaspayWebhook, saspayWebhooksToRetry, expirePayment } from '@pubeka/db';
-import { sharedFakeSaspay, sweepPayments } from '@pubeka/core';
+import {
+  expirePayment,
+  paymentsToReview,
+  recordSaspayWebhook,
+  reserveCheckout,
+  saspayWebhooksToRetry,
+} from '@pubeka/db';
+import {
+  CANDIDATE_WINDOW_MS,
+  CLOSED_LIMIT,
+  MIN_AGE_MS,
+  NOTICE_LIMIT,
+  PENDING_LIMIT,
+  sharedFakeSaspay,
+  sweepPayments,
+  WEBHOOK_LIMIT,
+} from '@pubeka/core';
 import { seedWorkspace, testServiceClient, type SeededWorkspace } from '@pubeka/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetRateLimits } from '../campaigns/int-support';
 import { fakeOutbox } from '../invitations/invitation-services';
 import { call, json, ws } from '../meta/int-support';
@@ -16,8 +31,50 @@ const svc = () => testServiceClient();
 const fake = sharedFakeSaspay();
 const HOUR = 3_600_000;
 
+// File chargée À CHAQUE TEST : PENDING_LIMIT + 1 paiements en attente, sans session, plus anciens que celui du test et jamais relus. Ils
+// remplissent à eux seuls le premier lot de la tâche, comme les restes d'autres parcours sur une base locale partagée : le paiement du test
+// n'est traité qu'à la passe suivante. Ils expirent à la première passe (aucune session depuis plus de 10 minutes) : rien ne reste.
+// Un seul paiement en attente par espace et par objet (EC-PAY-03) : deux fillers (crédits, formule) par espace.
+const FILLERS = PENDING_LIMIT + 1;
+const fillerIds: string[] = [];
+const fillerWorkspaces: SeededWorkspace[] = [];
+
+beforeAll(async () => {
+  for (let n = 0; n < Math.ceil(FILLERS / 2); n += 1) fillerWorkspaces.push(await seedWorkspace());
+});
+
 beforeEach(async () => {
   await resetRateLimits();
+  // Un test précédent arrêté en route aurait pu en laisser : on ferme NOS lignes seulement.
+  if (fillerIds.length > 0) {
+    await svc()
+      .from('payments')
+      .update({ status: 'expired' })
+      .in('id', fillerIds)
+      .eq('status', 'pending');
+  }
+  fillerIds.length = 0;
+  for (let n = 0; n < FILLERS; n += 1) {
+    const id = randomUUID();
+    const owner = fillerWorkspaces[Math.floor(n / 2)];
+    if (owner === undefined) throw new Error('espace de file absent');
+    const common = {
+      id,
+      workspace_id: owner.workspace.id,
+      idempotency_key: randomUUID(),
+      status: 'pending' as const,
+      created_at: new Date(Date.now() - 2 * HOUR + n * 1000).toISOString(),
+    };
+    const inserted = await svc()
+      .from('payments')
+      .insert(
+        n % 2 === 0
+          ? { ...common, purpose: 'credits', credits_qty: 2, amount_xaf: 2000 }
+          : { ...common, purpose: 'subscription', plan_code: 'starter', amount_xaf: 5000 },
+      );
+    expect(inserted.error).toBeNull();
+    fillerIds.push(id);
+  }
 });
 
 async function openCheckout(s: SeededWorkspace) {
@@ -32,7 +89,11 @@ async function openCheckout(s: SeededWorkspace) {
   );
   expect(res.status).toBe(201);
   const paymentId = String((await json(res)).payment_id);
-  const row = await svc().from('payments').select('provider_checkout_id').eq('id', paymentId).single();
+  const row = await svc()
+    .from('payments')
+    .select('provider_checkout_id')
+    .eq('id', paymentId)
+    .single();
   return { paymentId, checkoutId: row.data?.provider_checkout_id ?? '' };
 }
 async function row(paymentId: string) {
@@ -45,15 +106,62 @@ async function row(paymentId: string) {
   if (r.data === null) throw new Error('paiement introuvable');
   return r.data;
 }
-const sweep = () =>
+const sweepOnce = () =>
   sweepPayments({ requestId: 'req_sweep', svc: svc(), now: () => new Date() }, paymentDeps(svc()));
+const countRows = async (query: PromiseLike<{ count: number | null; error: unknown }>) => {
+  const r = await query;
+  expect(r.error).toBeNull();
+  return r.count ?? 0;
+};
+/**
+ * Enchaîne autant de passes que la tâche planifiée en a besoin pour VIDER la file telle qu'elle est au départ : chaque passe ne traite
+ * qu'un lot borné, et ce qui est relu passe derrière (jamais relu à moins d'une minute). Le nombre de passes vient donc de la taille de la
+ * file : paiements en attente / PENDING_LIMIT, fermés des 72 dernières heures / CLOSED_LIMIT, webhooks à reprendre / WEBHOOK_LIMIT,
+ * reçus non partis / NOTICE_LIMIT, au plus grand de ces quotients. Jamais une relance « jusqu'à ce que ça passe » : les assertions des
+ * tests (une activation, un reçu, aucun double effet) valent après TOUTES les passes, et elles échouent si une ligne n'a pas été traitée.
+ */
+async function sweep(): Promise<number> {
+  const before = new Date(Date.now() - MIN_AGE_MS).toISOString();
+  const pending = (await paymentsToReview(svc(), { before, limit: 1000 })).length;
+  const closed = await countRows(
+    svc()
+      .from('payments')
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['expired', 'failed'])
+      .not('provider_checkout_id', 'is', null)
+      .gte('created_at', new Date(Date.now() - CANDIDATE_WINDOW_MS).toISOString()),
+  );
+  const hooks = (
+    await saspayWebhooksToRetry(svc(), {
+      before: new Date(Date.now() - 2 * MIN_AGE_MS).toISOString(),
+      limit: 1000,
+    })
+  ).length;
+  const notices = await countRows(
+    svc()
+      .from('payments')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'succeeded')
+      .is('receipt_sent_at', null),
+  );
+  const passes = Math.max(
+    1,
+    Math.ceil(pending / PENDING_LIMIT),
+    Math.ceil(closed / CLOSED_LIMIT),
+    Math.ceil(hooks / WEBHOOK_LIMIT),
+    Math.ceil(notices / NOTICE_LIMIT),
+  );
+  for (let n = 0; n < passes; n += 1) await sweepOnce();
+  return passes;
+}
 const age = (paymentId: string, ms: number) =>
   svc()
     .from('payments')
     .update({ created_at: new Date(Date.now() - ms).toISOString(), last_checked_at: null })
     .eq('id', paymentId);
 const subscriptions = async (s: SeededWorkspace) =>
-  (await svc().from('subscriptions').select('plan_code, status').eq('workspace_id', s.workspace.id)).data ?? [];
+  (await svc().from('subscriptions').select('plan_code, status').eq('workspace_id', s.workspace.id))
+    .data ?? [];
 const receipts = (paymentId: string) =>
   fakeOutbox.filter((m) => m.idempotencyKey === `payment-receipt/${paymentId}`);
 
@@ -68,6 +176,26 @@ describe('EC-PAY-02 : la tâche seule ne laisse perdre aucun paiement', () => {
     expect(await subscriptions(s)).toEqual([{ plan_code: 'starter', status: 'active' }]);
     expect(receipts(paymentId)).toHaveLength(1);
     await sweep();
+    expect(await subscriptions(s)).toHaveLength(1);
+    expect(receipts(paymentId)).toHaveLength(1);
+  });
+
+  it('EC-PAY-02 : plus de paiements en attente que le lot : un paiement payé en fin de file reste en attente après la 1re passe, activé UNE fois à la 2e', async () => {
+    const s = await seedWorkspace();
+    const { paymentId, checkoutId } = await openCheckout(s);
+    fake.pay(checkoutId, 'success');
+    await age(paymentId, 5 * 60_000);
+    // La file chargée (PENDING_LIMIT + 1 plus anciens) remplit le premier lot : le paiement du test attend, sans être perdu.
+    const first = await sweepOnce();
+    expect(first.more).toBe(true);
+    expect((await row(paymentId)).status).toBe('pending');
+    expect(await subscriptions(s)).toEqual([]);
+    const second = await sweepOnce();
+    expect((await row(paymentId)).status).toBe('succeeded');
+    expect(second.settled).toBeGreaterThanOrEqual(1);
+    expect(await subscriptions(s)).toEqual([{ plan_code: 'starter', status: 'active' }]);
+    expect(receipts(paymentId)).toHaveLength(1);
+    await sweepOnce();
     expect(await subscriptions(s)).toHaveLength(1);
     expect(receipts(paymentId)).toHaveLength(1);
   });

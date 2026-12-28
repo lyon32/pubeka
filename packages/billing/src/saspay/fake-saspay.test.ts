@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakeSaspay } from './fake-saspay';
+import { FakeSaspay, type FakeOutcomeCommand } from './fake-saspay';
 import { SaspayError } from './types';
 import { parseSaspayWebhook, verifySaspayWebhook } from './webhook';
 
@@ -240,5 +240,81 @@ describe('TESTING §6 : faux SasPay pilotable', () => {
     expect(sb.checkoutId).not.toBe(sa.checkoutId);
     a.pay(sa.checkoutId, 'success');
     expect(a.session(sa.checkoutId)?.transactionId).toBe('fake_tx_aa_2');
+  });
+});
+
+describe('S25 P4 : issues posées de l’extérieur (source d’issues injectée)', () => {
+  function withSource(): { fake: FakeSaspay; set: (c: FakeOutcomeCommand | undefined) => void } {
+    let current: FakeOutcomeCommand | undefined;
+    const fake = new FakeSaspay({ now: () => NOW, outcomeSource: () => current });
+    return { fake, set: (c) => (current = c) };
+  }
+
+  it('applique l’issue « success » avant la lecture, avec l’identifiant de transaction demandé, une seule fois', async () => {
+    const { fake, set } = withSource();
+    const { checkoutId } = await fake.createCheckout(input);
+    set({ key: 'a', outcome: 'success', transactionId: 'tx_p4_1' });
+    expect(await fake.getCheckoutStatus(checkoutId)).toMatchObject({
+      status: 'PAID',
+      transactionId: 'tx_p4_1',
+      transactionStatus: 'SUCCESS',
+    });
+    expect(await fake.verifyTransaction('tx_p4_1')).toMatchObject({
+      status: 'SUCCESS',
+      requestedAmount: 7000,
+    });
+    await fake.getCheckoutStatus(checkoutId);
+    expect(fake.sessions()).toHaveLength(1);
+    expect(fake.signedWebhook(checkoutId, { secret: 's' }).body).toContain('tx_p4_1');
+  });
+
+  it('un échec puis un succès sur la même session (« Réessayer » sur place)', async () => {
+    const { fake, set } = withSource();
+    const { checkoutId } = await fake.createCheckout(input);
+    set({ key: 'f', outcome: 'failed', transactionId: 'tx_fail' });
+    expect(await fake.getCheckoutStatus(checkoutId)).toMatchObject({
+      status: 'PENDING',
+      transactionStatus: 'FAILED',
+    });
+    set({ key: 's', outcome: 'success', transactionId: 'tx_ok' });
+    expect(await fake.getCheckoutStatus(checkoutId)).toMatchObject({
+      status: 'PAID',
+      transactionId: 'tx_ok',
+    });
+  });
+
+  it('« expired » expire la session ; « pending » laisse une transaction en attente', async () => {
+    const a = withSource();
+    const first = await a.fake.createCheckout(input);
+    a.set({ key: 'e', outcome: 'expired' });
+    expect(await a.fake.getCheckoutStatus(first.checkoutId)).toMatchObject({ status: 'EXPIRED' });
+    const b = withSource();
+    const second = await b.fake.createCheckout(input);
+    b.set({ key: 'p', outcome: 'pending' });
+    expect(await b.fake.getCheckoutStatus(second.checkoutId)).toMatchObject({
+      status: 'PENDING',
+      transactionStatus: 'PENDING',
+    });
+  });
+
+  it('une source qui échoue rejette la lecture et ne paie rien', async () => {
+    const fake = new FakeSaspay({
+      now: () => NOW,
+      outcomeSource: () => {
+        throw new Error('fichier invalide');
+      },
+    });
+    const { checkoutId } = await fake.createCheckout(input);
+    await expect(fake.getCheckoutStatus(checkoutId)).rejects.toThrow('fichier invalide');
+    expect(fake.session(checkoutId)?.status).toBe('PENDING');
+  });
+
+  it('sans source, rien ne change', async () => {
+    const fake = setup();
+    const { checkoutId } = await fake.createCheckout(input);
+    expect(await fake.getCheckoutStatus(checkoutId)).toMatchObject({
+      status: 'PENDING',
+      transactionId: null,
+    });
   });
 });

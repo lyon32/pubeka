@@ -316,6 +316,8 @@ Cas limites ajoutés à chaque fois : 0, 1, la valeur juste sous un seuil et jus
 | `FakeMailer` | Resend | garde les e-mails envoyés pour que le test les lise |
 | `InlineJobDispatcher` | Trigger.dev | exécute la tâche dans le même processus ; `PUBEKA_JOB_DISPATCH=inline`, **refusé en production** 🔶 |
 
+Parcours P4 sur `next start` : `PUBEKA_FAKE_SASPAY_DIR` (ENV_SETUP §1.1) laisse le test écrire `<dossier>/<checkoutId>.json` pour payer, faire échouer ou expirer la session du faux SasPay (jamais en production, aucune route ajoutée).
+
 Ce sont **les mêmes** que celles activées par `PUBEKA_FAKE_PROVIDERS` en développement (ENV_SETUP §1.1) : une seule fausse implémentation par service.
 
 ### 6.2 Contrat commun

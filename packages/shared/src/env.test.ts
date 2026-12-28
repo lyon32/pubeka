@@ -76,6 +76,21 @@ describe('parseEnv (ENV_SETUP §1.12)', () => {
     expect(problems.map((p) => p.name)).toEqual(['PUBEKA_FAKE_PROVIDERS']);
   });
 
+  it('S25 P4 : PUBEKA_FAKE_SASPAY_DIR est refusée en production et acceptée ailleurs', () => {
+    const problems = problemsOf(
+      validEnv({
+        NEXT_PUBLIC_APP_ENV: 'production',
+        PUBEKA_JOB_DISPATCH: 'trigger',
+        TRIGGER_SECRET_KEY: 'tr_prod_factice',
+        PUBEKA_FAKE_SASPAY_DIR: 'test-results/saspay',
+      }),
+    );
+    expect(problems.map((p) => p.name)).toEqual(['PUBEKA_FAKE_SASPAY_DIR']);
+    expect(
+      parseEnv(validEnv({ PUBEKA_FAKE_SASPAY_DIR: 'test-results/saspay' })).PUBEKA_FAKE_SASPAY_DIR,
+    ).toBe('test-results/saspay');
+  });
+
   it('accepte PUBEKA_FAKE_PROVIDERS hors production, en liste', () => {
     expect(parseEnv(validEnv({ PUBEKA_FAKE_PROVIDERS: 'meta,saspay' })).PUBEKA_FAKE_PROVIDERS).toBe(
       'meta,saspay',
