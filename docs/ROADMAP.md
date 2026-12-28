@@ -47,7 +47,7 @@
 | 4. Agents et création de campagne | S13-S16 | ✅ ⬜ ⬜ ⬜ |
 | 5. Vie de la campagne | S17-S19b | ✅ ⏳ ✅ ✅ |
 | 6. Images | S20-S23 | ✅ ⏳ ⏳ ⏳ |
-| 7. Argent | S24-S26 | ✅ ⬜ ⬜ |
+| 7. Argent | S24-S26 | ✅ ⏳ ⬜ |
 | 8. Notifications, support, Optimiseur | S27-S29 | ⬜ ⬜ ⬜ |
 | 9. Administration, site public, lancement | S30-S36 | ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ ⬜ |
 
@@ -275,6 +275,7 @@
 - **Livrables** : client SasPay ; route `checkout` (montant calculé par le serveur, frais, idempotence, une seule session en attente) ; webhook SasPay (HMAC sur horodatage et corps) ; `onPaymentConfirmed` (relecture chez SasPay) ; passage à une formule supérieure ; achat de crédits ; écran « Paiement en cours de vérification » ; vérification planifiée des paiements sans webhook ; reçu par e-mail.
 - **Fait quand** : TR-SEC-05, TR-PAY-05, TR-PAY-08 ; EC-PAY-01 à 07 ; parcours P4 au vert ; **un paiement réel en clé `sk_test_` active un abonnement** (TRD §17, critère 3).
 - **Hors périmètre** : preuves de paiement (S26).
+- **État (S25, 28/12/2026)** : ⏳ code fusionné (PR #171 `f62c3ec` ; PR #172 `À_COMPLÉTER_172`), test réel en attente : aucun vrai SasPay, même de test, n'a été appelé ; « un paiement en clé `sk_test_` active un abonnement » n'est pas prouvé. Le reste du « Fait quand » est prouvé avec le faux SasPay : TR-SEC-05, TR-PAY-05, TR-PAY-08, EC-PAY-01 à 07, parcours P4 (`p4` + `payment-screens` + `billing` 80/80 sur `68c3485`). Ne bloque pas S26. Détail : JOURNAL S25 et [suivi S25](suivi/S25.md).
 
 #### S26 · Preuves de paiement, parrainage, rappels · M · après : S25
 - **But** : les chemins de secours et de croissance autour du paiement.

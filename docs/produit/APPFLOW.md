@@ -55,7 +55,7 @@
 | Visuels (atelier) | `/visuels`, `/visuels/nouveau`, `/visuels/{id}` |
 | Statistiques | `/statistiques` |
 | Réglages | `/reglages/{profil|kit-de-marque|pages|comptes-meta|notifications|equipe|abonnement|mes-donnees}` |
-| Crédits et paiement | `/abonnement`, `/abonnement/payer`, `/credits/acheter`, `/abonnement/preuve` |
+| Crédits et paiement | `/abonnement` (la fenêtre d'achat de crédits s'ouvre dessus), `/abonnement/verification`, `/abonnement/preuve` |
 | Support | `/support`, `/support/{ticket}` |
 | Parrainage | `/parrainage` |
 | Administration | `/{chemin-secret}/…` (404 pour tout non-administrateur) |
@@ -494,7 +494,8 @@ Webhook Meta « refusée » ⟶ Modérateur ⟶ rapport
 
 ### 15.1 Écran Abonnement `/abonnement`
 - Formule actuelle, période (du JJ/MM au JJ/MM), crédits du mois restants, crédits achetés, historique des paiements (reçus téléchargeables).
-- **[Changer de formule]** · **[Acheter des crédits]**. Pas de bouton « Payer le mois suivant » : **aucun paiement d'avance** (décision du 27/12/2026). Pendant la période payée, seule la montée vers une formule plus chère est possible ; une fois la période finie, le client paie le mois suivant (n'importe quelle formule).
+- Sur chaque formule plus chère que la sienne : **[Passer à Pro]** (le nom de la formule change), au prix de la différence ; **[Acheter des crédits]** ouvre une fenêtre sur cet écran. Pas de bouton « Payer le mois suivant » : **aucun paiement d'avance** (décisions du 27/12 et du 28/12/2026). L'écran n'explique rien à ce sujet et ne propose jamais 2 mois ou plus : pendant la période payée, seule la montée vers une formule plus chère est possible ; une fois la période finie, le client paie un mois, n'importe quelle formule.
+- Sans formule et essai déjà utilisé : la phrase « Commence ton essai gratuit… » n'est pas affichée (« Ton essai a déjà été utilisé » suffit) ; elle reste si l'essai est encore disponible (décision du 28/12/2026).
 
 ### 15.2 Payer une formule
 ```mermaid
@@ -510,13 +511,13 @@ flowchart LR
 - Récapitulatif : « Starter — 5 000 F + frais de paiement SasPay » (prix + frais de paiement SasPay, **sans montant** : les frais dépendent de l'opérateur choisi sur la page SasPay ; le montant exact est écrit sur le reçu). « Aucun remboursement. Pas de prélèvement automatique : tu renouvelles chaque mois. »
 - Retour de SasPay : écran « Paiement en cours de vérification… » jusqu'au webhook (rafraîchi seul).
 
-### 15.3 Acheter des crédits `/credits/acheter`
+### 15.3 Acheter des crédits (fenêtre sur `/abonnement`)
 - Choix de la quantité (1, 5, 10, 20, saisie libre) × **1 000 XAF** ; rappel : « 1 crédit = 1 image standard · vidéo à partir de 2 crédits · ces crédits n'expirent jamais ».
 - Même parcours de paiement.
 
 ### 15.4 Changer de formule
 - **Monter** (ex. Starter → Pro) : le client **paie la différence de prix** (Pro 12 000 − Starter 5 000 = **7 000 XAF**) ; la **période reste la même** (même date de fin) ; il reçoit **la différence de crédits** du mois (15 − 10 = **+5 crédits**) et les nouvelles limites (Pages, campagnes, membres) immédiatement.
-- **Descendre** : effective à la fin de la période ; avertissement sur les Pages en trop (campagnes non modifiables).
+- **Descendre** : rien n'est programmé (aucun engagement, décision du 27/12/2026). À la fin de la période, le client choisit librement une formule moins chère ou plus chère, au prix plein ; avertissement sur les Pages en trop (campagnes non modifiables).
 
 ### 15.5 Preuve de paiement `/abonnement/preuve`
 Formulaire : numéro de transaction, capture, montant, date → **[Envoyer]** ⟶ ticket « Paiement » créé ⟶ visible dans l'administration ⟶ activation manuelle ⟶ notification + e-mail.
