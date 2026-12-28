@@ -11,13 +11,10 @@ import { FxAttributionLink } from '../campaigns/money';
 import type { Billing, BillingPlan } from './api';
 import type { CheckoutRequest } from './checkout-dialog';
 import {
-  formatLongDate,
   hasPaidPlan,
   includedFeatures,
-  lastUsableDay,
   planAction,
   upgradeOffer,
-  waitsForPeriodEnd,
   type BillingState,
 } from './billing-model';
 import { PriceBlock } from './price-text';
@@ -122,8 +119,6 @@ export function PlansPanel({
   onPay: (request: CheckoutRequest, opener: HTMLElement) => void;
 }): ReactNode {
   const t = useTranslations('billing.plans');
-  const locale = useUiLocale();
-  const wait = canPay && waitsForPeriodEnd(billing, state);
   if (billing.plans.length === 0) return null;
   return (
     <section
@@ -134,16 +129,6 @@ export function PlansPanel({
       <h2 id="plans-title" className="text-xl font-bold">
         {t('title')}
       </h2>
-      {wait ? (
-        <p className="text-muted max-w-[65ch]">
-          {billing.period_end === null
-            ? t('wait_nodate')
-            : t('wait', {
-                end: formatLongDate(lastUsableDay(billing.period_end), locale),
-                next: formatLongDate(billing.period_end, locale),
-              })}
-        </p>
-      ) : null}
       <ul className="grid gap-4 min-[980px]:grid-cols-3">
         {billing.plans.map((plan) => (
           <PlanColumn

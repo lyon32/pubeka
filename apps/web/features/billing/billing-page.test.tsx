@@ -229,6 +229,10 @@ describe('aucun abonnement et essai', () => {
       screen.getByText('2 campagnes, 6 visuels, 14 jours. Aucune carte demandée.'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Commencer mon essai' })).toBeTruthy();
+    // Essai encore disponible : la phrase qui l'invite reste.
+    expect(
+      screen.getByText('Commence ton essai gratuit pour créer et publier ta première campagne.'),
+    ).toBeTruthy();
   });
 
   it('[Commencer mon essai] : un seul POST même en double clic', async () => {
@@ -280,6 +284,9 @@ describe('aucun abonnement et essai', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Commencer mon essai' }));
     expect(await screen.findByText('Ton essai a déjà été utilisé')).toBeTruthy();
+    expect(
+      screen.queryByText('Commence ton essai gratuit pour créer et publier ta première campagne.'),
+    ).toBeNull();
     expect(screen.getByRole('link', { name: 'Choisir une formule' }).getAttribute('href')).toBe(
       '#formules',
     );
@@ -290,6 +297,10 @@ describe('aucun abonnement et essai', () => {
     setup({ billing: billing({ trial: { available: false, campaigns: 1, visuals: 3, days: 7 } }) });
     renderPage();
     expect(await screen.findByText('Ton essai a déjà été utilisé')).toBeTruthy();
+    // « Ton essai a déjà été utilisé » est juste dessous : la phrase qui invite à commencer l'essai disparaît.
+    expect(
+      screen.queryByText('Commence ton essai gratuit pour créer et publier ta première campagne.'),
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: 'Commencer mon essai' })).toBeNull();
   });
 
@@ -525,9 +536,7 @@ describe('une seule date de fin partout', () => {
     expect(screen.getByText('Elle court jusqu’au 11 février.')).toBeTruthy();
     expect(screen.getByText('Expirent le 11 février')).toBeTruthy();
     expect(screen.getByText('Période : du 12/01 au 11/02')).toBeTruthy();
-    expect(
-      screen.getByText(/Tu pourras choisir ta prochaine formule dès le 12 février\./),
-    ).toBeTruthy();
+    expect(screen.queryByText(/Tu pourras choisir|ton abonnement est payé/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Passer à Pro' }));
     expect(await screen.findByText('Ton abonnement Pro finira le 11 février.')).toBeTruthy();
   });

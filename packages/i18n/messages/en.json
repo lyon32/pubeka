@@ -232,9 +232,7 @@
       },
       "approx": "≈ {amount}",
       "billed": "Billed: {amount}",
-      "upgrade_offer": "Upgrade to {plan} for {amount} instead of {price}. You save {savings}.",
-      "wait": "Your subscription is paid until {end}. You can choose your next plan from {next}.",
-      "wait_nodate": "Your subscription is already paid. You can choose your next plan once it has ended."
+      "upgrade_offer": "Upgrade to {plan} for {amount} instead of {price}. You save {savings}."
     },
     "ledger": {
       "title": "Credit movements",

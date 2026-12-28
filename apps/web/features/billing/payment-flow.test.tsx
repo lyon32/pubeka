@@ -547,15 +547,12 @@ describe('montée de formule (valeurs du serveur)', () => {
 });
 
 describe('aucun paiement d’avance', () => {
-  it('pendant une période payée : pas de bouton pour la même formule ni une moins chère, et on dit quand choisir', async () => {
+  it('pendant une période payée : pas de bouton pour la même formule ni une moins chère, et aucune explication sur le paiement d’avance', async () => {
     setup({ billing: { ...PAID_STARTER, plan: 'pro', plans: PAID_STARTER.plans } });
     renderPage();
     await screen.findByText('Les formules');
-    expect(
-      screen.getByText(
-        'Ton abonnement est payé jusqu’au 6 février. Tu pourras choisir ta prochaine formule dès le 7 février.',
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByText(/Ton abonnement est payé/)).toBeNull();
+    expect(screen.queryByText(/Tu pourras choisir/)).toBeNull();
     expect(screen.queryByRole('button', { name: /^Payer / })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Passer à Starter' })).toBeNull();
   });

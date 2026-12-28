@@ -183,7 +183,7 @@ for (const theme of ['light', 'dark'] as const) {
         ),
       ),
     ).toBeVisible();
-    await expect(page.getByText(/Tu pourras choisir ta prochaine formule dès le/)).toBeVisible();
+    await expect(page.getByText(/Ton abonnement est payé|Tu pourras choisir/)).toHaveCount(0);
     await checkScreen(page, 'paiement-montee-offre-fr', info, theme);
 
     await page.getByRole('button', { name: 'Passer à Pro' }).click();

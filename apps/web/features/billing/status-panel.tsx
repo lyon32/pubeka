@@ -60,7 +60,11 @@ export function StatusPanel({
       )}
       <div className="flex flex-col gap-2">
         <h2 className="text-2xl leading-tight font-bold">{t(`state.${state}.title`)}</h2>
-        <p className="text-muted max-w-[60ch]">{t(`state.${state}.body`, { date: dateOfState })}</p>
+        {trialGone || used ? null : (
+          <p className="text-muted max-w-[60ch]">
+            {t(`state.${state}.body`, { date: dateOfState })}
+          </p>
+        )}
         {state === 'none' && showTrial ? (
           <p className="text-meta text-muted">
             {t('trial.summary', {

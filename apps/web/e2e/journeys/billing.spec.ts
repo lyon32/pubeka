@@ -16,7 +16,14 @@ import {
   type Lang,
   type Theme,
 } from './billing-kit';
-import { createConfirmedUser, patchMe, serviceRest, openSession, workspaceIdOf } from './support';
+import {
+  createConfirmedUser,
+  patchMe,
+  serviceRest,
+  openSession,
+  workspaceIdOf,
+  type TestUser,
+} from './support';
 
 const FCFA = String.raw`[\s\u202f\u00a0]FCFA`;
 
@@ -141,7 +148,7 @@ for (const role of ['editor', 'viewer'] as const) {
 interface Case {
   name: string;
   /** Prépare la base ; le titre de l'état suit dans `title`. */
-  setup: (ctx: { workspaceId: string; page: Page }) => Promise<void>;
+  setup: (ctx: { workspaceId: string; page: Page; user: TestUser }) => Promise<void>;
   title: Record<Lang, string>;
   check?: (page: Page, lang: Lang) => Promise<void>;
 }
@@ -177,6 +184,32 @@ const CASES: Case[] = [
     },
   },
   {
+    name: 'essai-utilise',
+    setup: async ({ workspaceId, user }) => {
+      await clearSubscription(workspaceId);
+      await markTrialUsed(user);
+    },
+    title: { fr: 'Aucune formule pour le moment', en: 'No plan yet' },
+    // S25, décision du 28/12/2026 : « Ton essai a déjà été utilisé » est affiché ; la phrase qui invite à commencer l'essai ne l'est plus.
+    check: async (page, lang) => {
+      await expect(
+        page.getByText(
+          lang === 'fr' ? 'Ton essai a déjà été utilisé' : 'Your trial has already been used',
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          lang === 'fr'
+            ? 'Commence ton essai gratuit pour créer et publier ta première campagne.'
+            : 'Start your free trial to create and publish your first campaign.',
+        ),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: lang === 'fr' ? /^Payer / : /^Pay / }),
+      ).toHaveCount(3);
+    },
+  },
+  {
     name: 'essai-termine',
     setup: ({ workspaceId }) =>
       setSubscription(workspaceId, {
@@ -202,20 +235,33 @@ const CASES: Case[] = [
         calendarMonth: true,
       }),
     title: { fr: 'Formule active', en: 'Plan active' },
-    check: async (page) => {
-      await expect(plan(page, 'Starter').getByText('Ta formule')).toBeVisible();
+    check: async (page, lang) => {
+      const fr = lang === 'fr';
+      await expect(plan(page, 'Starter').getByText(fr ? 'Ta formule' : 'Your plan')).toBeVisible();
       // Valeurs calculées par le serveur ; pas de bouton [Payer] pendant la période payée, seulement [Passer à …].
       await expect(
         plan(page, 'Pro').getByText(
-          new RegExp(
-            `Passe à Pro pour 7[\\s\\u202f\\u00a0]000${FCFA} au lieu de 12[\\s\\u202f\\u00a0]000${FCFA}\\. Tu économises 5[\\s\\u202f\\u00a0]000${FCFA}\\.`,
-          ),
+          fr
+            ? new RegExp(
+                `Passe à Pro pour 7[\\s\\u202f\\u00a0]000${FCFA} au lieu de 12[\\s\\u202f\\u00a0]000${FCFA}\\. Tu économises 5[\\s\\u202f\\u00a0]000${FCFA}\\.`,
+              )
+            : /^Upgrade to Pro for .*7.?000.* instead of .*12.?000.*\. You save .*5.?000/,
         ),
       ).toBeVisible();
-      await expect(plan(page, 'Business').getByText(/Passe à Business pour/)).toBeVisible();
-      await expect(plan(page, 'Pro').getByRole('button', { name: 'Passer à Pro' })).toBeVisible();
-      await expect(page.getByRole('button', { name: /^Payer / })).toHaveCount(0);
+      await expect(
+        plan(page, 'Business').getByText(fr ? /Passe à Business pour/ : /Upgrade to Business for/),
+      ).toBeVisible();
+      await expect(
+        plan(page, 'Pro').getByRole('button', { name: fr ? 'Passer à Pro' : 'Upgrade to Pro' }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: fr ? /^Payer / : /^Pay / })).toHaveCount(0);
       await expect(plan(page, 'Starter').getByRole('button')).toHaveCount(0);
+      // Décision du 28/12/2026 : aucune explication sur le paiement d'avance.
+      await expect(
+        page.getByText(
+          /Ton abonnement est payé|Tu pourras choisir|Your subscription is paid|You can choose your next plan/,
+        ),
+      ).toHaveCount(0);
     },
   },
   {
@@ -342,7 +388,7 @@ async function runCases(
       // Un compte neuf par état : le registre de crédits ne garde que ce que cet état a produit.
       await page.context().clearCookies();
       const owner = await newOwner(page, { lang, theme });
-      await c.setup({ workspaceId: owner.workspaceId, page });
+      await c.setup({ workspaceId: owner.workspaceId, page, user: owner.user });
       await page.goto('/abonnement');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(
@@ -369,6 +415,7 @@ test('S24 : états de /abonnement en français (clair)', async ({ page }, info) 
 test('S24 : états de /abonnement en français (sombre)', async ({ page }, info) => {
   const errors = await runCases(page, info, 'fr', 'dark', [
     'aucun',
+    'essai-utilise',
     'starter',
     'pro',
     'grace',
@@ -379,12 +426,24 @@ test('S24 : états de /abonnement en français (sombre)', async ({ page }, info)
 });
 
 test('S24 : états de /abonnement en anglais (clair)', async ({ page }, info) => {
-  const errors = await runCases(page, info, 'en', 'light', ['aucun', 'pro', 'grace']);
+  const errors = await runCases(page, info, 'en', 'light', [
+    'aucun',
+    'essai-utilise',
+    'starter',
+    'pro',
+    'grace',
+  ]);
   expect(errors).toEqual([]);
 });
 
 test('S24 : états de /abonnement en anglais (sombre)', async ({ page }, info) => {
-  const errors = await runCases(page, info, 'en', 'dark', ['aucun', 'pro', 'grace']);
+  const errors = await runCases(page, info, 'en', 'dark', [
+    'aucun',
+    'essai-utilise',
+    'starter',
+    'pro',
+    'grace',
+  ]);
   expect(errors).toEqual([]);
 });
 

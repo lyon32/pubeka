@@ -13,7 +13,6 @@ import {
   meters,
   planAction,
   upgradeOffer,
-  waitsForPeriodEnd,
   priceText,
   signedAmount,
 } from './billing-model';
@@ -207,11 +206,6 @@ describe('boutons des formules (aucun paiement d’avance)', () => {
       expect(upgradeOffer(higher, state)).toBeNull();
     }
     expect(upgradeOffer(higher, 'active')).toBe(UPGRADE);
-  });
-  it('on dit « tu pourras choisir le … » seulement pendant une période payée', () => {
-    expect(waitsForPeriodEnd(inPeriod, 'active')).toBe(true);
-    expect(waitsForPeriodEnd(billing(), 'none')).toBe(false);
-    expect(waitsForPeriodEnd({ ...inPeriod, can_subscribe: true }, 'active')).toBe(false);
   });
 });
 

@@ -153,11 +153,6 @@ export function planAction(plan: BillingPlan, billing: Billing, state: BillingSt
   return billing.can_subscribe ? 'pay' : null;
 }
 
-/** Pendant une période payée, il n'y a rien à payer avant la fin : vrai quand l'écran doit dire « tu pourras choisir le … ». */
-export function waitsForPeriodEnd(billing: Billing, state: BillingState): boolean {
-  return !billing.can_subscribe && (state === 'active' || state === 'read_only');
-}
-
 /** Les options de la formule que le serveur dit comprises (les clés inconnues de l'écran sont ignorées). */
 export const KNOWN_FEATURES = [
   'optimizer',

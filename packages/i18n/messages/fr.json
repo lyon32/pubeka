@@ -232,9 +232,7 @@
       },
       "approx": "≈ {amount}",
       "billed": "Facturé : {amount}",
-      "upgrade_offer": "Passe à {plan} pour {amount} au lieu de {price}. Tu économises {savings}.",
-      "wait": "Ton abonnement est payé jusqu’au {end}. Tu pourras choisir ta prochaine formule dès le {next}.",
-      "wait_nodate": "Ton abonnement est déjà payé. Tu pourras choisir ta prochaine formule quand il sera fini."
+      "upgrade_offer": "Passe à {plan} pour {amount} au lieu de {price}. Tu économises {savings}."
     },
     "ledger": {
       "title": "Mouvements de crédits",
