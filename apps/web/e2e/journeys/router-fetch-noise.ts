@@ -11,9 +11,9 @@
 // de navigation de la page principale (`page.goto`), et les mêmes adresses `?_rsc=` répondent 200 quand aucune navigation ne les coupe.
 // Playwright ne voit pas toujours la requête coupée (aucune ligne réseau pour l'une d'elles) : on ne la cherche donc pas.
 //
-// Ce module n'écarte QUE cela, et seulement dans WebKit : le texte exact, au moment où la page principale navigue (de sa requête jusqu'à
+// Ce module n'écarte QUE cela, et seulement dans WebKit et Firefox : le texte exact, au moment où la page principale navigue (de sa requête jusqu'à
 // `DOMContentLoaded` du nouveau document), ou dans les 200 ms qui précèdent la requête de navigation (l'ordre des deux événements n'est pas
-// garanti : dans les traces ils tombent à la même milliseconde). Toute autre erreur de console, exception d'un autre texte, échec hors
+// garanti : dans les traces ils tombent à la même milliseconde). Firefox, lui, écrit l'annulation en objet : l'erreur est relue. Toute autre erreur de console, exception d'un autre texte, échec hors
 // navigation ou réponse 4xx/5xx reste comptée.
 import type { ConsoleMessage, Page, Request } from '@playwright/test';
 
@@ -37,11 +37,32 @@ export class NavigationLedger {
     return error.name === CANCELLED_FETCH_NAME && CANCELLED_FETCH_MESSAGE.test(error.message);
   }
 
+  /**
+   * Firefox écrit la même annulation par `console.error(erreur)` : le texte est « JSHandle@object », l'erreur est un `TypeError` dont le
+   * message est celui de Firefox pour un `fetch` coupé (https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch#exceptions ).
+   * Exécution 52371635188 : ligne écrite par le même script de Next.js, 25 ms après la requête de navigation, `?_rsc=` sans réponse.
+   */
+  static isFirefoxFetchError(error: { name: string; message: string }): boolean {
+    return (
+      error.name === 'TypeError' &&
+      /^NetworkError when attempting to fetch resource\.?$/.test(error.message)
+    );
+  }
+
   /** La ligne de console de WebKit pour un chargement coupé, écrite par un script de Next.js ? (texte et origine seulement) */
   static isLoadFailedLine(message: { type: string; text: string; url: string }): boolean {
     return (
       message.type === 'error' &&
       message.text === LOAD_FAILED_TEXT &&
+      message.url.startsWith('http://app.localhost:5173/_next/static/')
+    );
+  }
+
+  /** Ligne de console « JSHandle@object » écrite par un script de Next.js (Firefox) : à confirmer en relisant l'objet. */
+  static isFirefoxObjectLine(message: { type: string; text: string; url: string }): boolean {
+    return (
+      message.type === 'error' &&
+      message.text === 'JSHandle@object' &&
       message.url.startsWith('http://app.localhost:5173/_next/static/')
     );
   }
@@ -92,44 +113,80 @@ export interface RouterFetchNoise {
 }
 
 /**
- * À appeler une fois par page, avant la première navigation. Hors WebKit : tout est ajouté tel quel (et aucun écouteur n'est posé).
+ * À appeler une fois par page, avant la première navigation. Chromium : tout est ajouté tel quel (et aucun écouteur n'est posé).
  * Événements : https://playwright.dev/docs/api/class-page#page-event-request , #page-event-dom-content-loaded , #page-event-page-error .
+ * Une erreur du bon texte est d'abord ajoutée, puis retirée seulement quand la navigation ET (pour Firefox) la lecture de l'erreur la
+ * confirment : tant que rien n'est prouvé, elle compte.
  */
 export function watchRouterFetchNoise(page: Page, errors: string[]): RouterFetchNoise {
-  if (page.context().browser()?.browserType().name() !== 'webkit') {
+  const engine = page.context().browser()?.browserType().name();
+  if (engine !== 'webkit' && engine !== 'firefox') {
     return {
       pageError: (_error, text) => void errors.push(text),
       consoleError: (_message, text) => void errors.push(text),
     };
   }
   const ledger = new NavigationLedger();
-  const keptText = new Map<object, string>();
-  const keep = (id: object, text: string, noise: boolean): void => {
-    if (noise && ledger.explain(id, Date.now())) return;
-    if (noise) keptText.set(id, text);
+  /** Messages candidats : leur texte, et ce qu'on a prouvé (navigation, nature de l'erreur). */
+  const candidates = new Map<object, { text: string; navigation: boolean; nature: boolean }>();
+  const settle = (id: object): void => {
+    const c = candidates.get(id);
+    if (c === undefined || !c.navigation || !c.nature) return;
+    candidates.delete(id);
+    const at = errors.lastIndexOf(c.text);
+    if (at >= 0) errors.splice(at, 1);
+  };
+  const candidate = (id: object, text: string, nature: Promise<boolean> | boolean): void => {
+    const entry = { text, navigation: ledger.explain(id, Date.now()), nature: nature === true };
     errors.push(text);
+    candidates.set(id, entry);
+    if (typeof nature !== 'boolean') {
+      void nature.then(
+        (confirmed) => {
+          entry.nature = confirmed;
+          settle(id);
+        },
+        () => undefined,
+      );
+    }
+    settle(id);
   };
   page.on('request', (request: Request) => {
     if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
     for (const id of ledger.navigationStarted(Date.now())) {
-      const text = keptText.get(id);
-      const at = text === undefined ? -1 : errors.lastIndexOf(text);
-      if (at >= 0) errors.splice(at, 1);
+      const c = candidates.get(id);
+      if (c !== undefined) c.navigation = true;
+      settle(id);
     }
-    keptText.clear();
   });
   page.on('domcontentloaded', () => {
     ledger.documentLoaded();
-    keptText.clear();
+    candidates.clear();
   });
   return {
     pageError: (error, text) => {
-      keep(error, text, NavigationLedger.isCancelledFetchError(error));
+      if (NavigationLedger.isCancelledFetchError(error)) candidate(error, text, true);
+      else errors.push(text);
     },
     consoleError: (message, text) => {
       const line = { type: message.type(), text: message.text(), url: message.location().url };
       if (NavigationLedger.isTurnstileBlobLine(line)) return;
-      keep(message, text, NavigationLedger.isLoadFailedLine(line));
+      if (NavigationLedger.isLoadFailedLine(line)) {
+        candidate(message, text, true);
+      } else if (engine === 'firefox' && NavigationLedger.isFirefoxObjectLine(line)) {
+        const first = message.args()[0];
+        const nature =
+          first === undefined
+            ? Promise.resolve(false)
+            : first
+                .evaluate((e: unknown) =>
+                  e instanceof Error ? { name: e.name, message: e.message } : null,
+                )
+                .then((e) => e !== null && NavigationLedger.isFirefoxFetchError(e));
+        candidate(message, text, nature);
+      } else {
+        errors.push(text);
+      }
     },
   };
 }

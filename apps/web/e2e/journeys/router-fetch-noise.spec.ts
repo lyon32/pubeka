@@ -100,3 +100,30 @@ test('connexion : seule la ligne du blob de Cloudflare est reconnue, un vrai éc
     false,
   );
 });
+
+test('Firefox : seul le TypeError de fetch coupé est reconnu, dans un script de Next.js', () => {
+  expect(
+    NavigationLedger.isFirefoxFetchError({
+      name: 'TypeError',
+      message: 'NetworkError when attempting to fetch resource.',
+    }),
+  ).toBe(true);
+  expect(
+    NavigationLedger.isFirefoxFetchError({ name: 'TypeError', message: 'x is undefined' }),
+  ).toBe(false);
+  expect(
+    NavigationLedger.isFirefoxFetchError({
+      name: 'RangeError',
+      message: 'NetworkError when attempting to fetch resource.',
+    }),
+  ).toBe(false);
+  const line = {
+    type: 'error',
+    text: 'JSHandle@object',
+    url: 'http://app.localhost:5173/_next/static/chunks/0eq1912--03uq.js',
+  };
+  expect(NavigationLedger.isFirefoxObjectLine(line)).toBe(true);
+  expect(
+    NavigationLedger.isFirefoxObjectLine({ ...line, url: 'http://app.localhost:5173/api/v1/me' }),
+  ).toBe(false);
+});
