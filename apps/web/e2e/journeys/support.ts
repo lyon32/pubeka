@@ -210,15 +210,21 @@ export async function ensureSubscribed(workspaceId: string): Promise<void> {
   if (!response.ok) throw new Error('Abonnement de test non écrit.');
 }
 
-/** Un taux d'ESSAI récent (valeur de test, pas une donnée du produit), pour que les montants en FCFA s'affichent. */
+/**
+ * Un taux d'ESSAI récent (valeur de test, pas une donnée du produit), pour que les montants en FCFA s'affichent avec le lien d'attribution.
+ * Le produit lit le taux LE PLUS RÉCENT : un taux plus récent d'une autre source (posé à la main sur une base locale partagée) cacherait
+ * celui-ci et supprimerait le lien. On n'en pose donc un neuf que si le plus récent n'est pas déjà un taux frais de cette source.
+ */
 export async function ensureTestRate(): Promise<void> {
-  const since = new Date(Date.now() - 12 * 3_600_000).toISOString();
-  const have = (await (
+  const since = Date.now() - 12 * 3_600_000;
+  const latest = (await (
     await serviceRest(
-      `exchange_rates?quote=eq.XAF&source=eq.exchangerate-api&fetched_at=gte.${since}&select=id&limit=1`,
+      'exchange_rates?quote=eq.XAF&select=source,fetched_at&order=fetched_at.desc&limit=1',
     )
-  ).json()) as unknown[];
-  if (have.length > 0) return;
+  ).json()) as { source: string; fetched_at: string }[];
+  const newest = latest[0];
+  if (newest?.source === 'exchangerate-api' && new Date(newest.fetched_at).getTime() >= since)
+    return;
   const created = await serviceRest('exchange_rates', {
     method: 'POST',
     body: JSON.stringify({

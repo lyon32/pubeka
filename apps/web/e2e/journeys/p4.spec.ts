@@ -28,26 +28,11 @@ import {
   type Owner,
   type Theme,
 } from './billing-kit';
+import { setAsideOldPayments } from './choice-kit';
 import { creditBalanceOf, grantCredits, serviceRest } from './support';
 
-// Le faux SasPay vit dans la MÉMOIRE du serveur : une session créée par un serveur précédent (autre lancement des parcours, même base
-// locale) lui est inconnue. Un webhook qui relit ces sessions-là recevrait « session inconnue » et répondrait 502, ce que SasPay ne
-// fait jamais. On met donc à l'écart, avant les tests, les paiements encore ouverts d'un serveur précédent (base locale seulement :
-// `serviceRest` refuse tout autre hôte). Sur une base neuve (la CI), il n'y en a aucun.
-test.beforeAll(async () => {
-  const response = await serviceRest(
-    'payments?status=in.(pending,expired,failed)&provider_checkout_id=not.is.null',
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status: 'manual',
-        review_reason: 'p4: session d’un serveur précédent',
-      }),
-    },
-  );
-  if (!response.ok)
-    throw new Error(`Paiements anciens non mis à l’écart (${String(response.status)}).`);
-});
+// Paiements d'un serveur précédent mis à l'écart (seulement ceux créés avant ce processus de test : voir `choice-kit.ts`).
+test.beforeAll(setAsideOldPayments);
 
 const OUTCOMES = resolve(process.cwd(), '../../test-results/saspay-outcomes');
 // Node ne résout pas `app.localhost` (le navigateur oui) : le webhook part vers 127.0.0.1 avec l'en-tête Host de l'application.
