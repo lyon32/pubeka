@@ -49,19 +49,17 @@ const TURNSTILE_FRAME_LINE =
 /** Erreurs de console et de page vues depuis maintenant (tableau rempli au fil des événements). */
 export function watchConsole(page: Page): string[] {
   const errors: string[] = [];
-  const noise = watchRouterFetchNoise(page);
+  const noise = watchRouterFetchNoise(page, errors);
   page.on('console', (message) => {
     const url = message.location().url;
-    if (
-      message.type() === 'error' &&
-      !TURNSTILE_FRAME_LINE.test(message.text()) &&
-      !noise.consoleError(message)
-    )
-      errors.push(`console: ${message.text().slice(0, 160)} @ ${url.slice(0, 120)}`);
+    if (message.type() === 'error' && !TURNSTILE_FRAME_LINE.test(message.text()))
+      noise.consoleError(
+        message,
+        `console: ${message.text().slice(0, 160)} @ ${url.slice(0, 120)}`,
+      );
   });
   page.on('pageerror', (error) => {
-    if (noise.pageError(error)) return;
-    errors.push(`page: ${error.message.slice(0, 200)}`);
+    noise.pageError(error, `page: ${error.message.slice(0, 200)}`);
   });
   return errors;
 }

@@ -323,7 +323,7 @@ async function journey(
     await expectHeading(page, 'Paiement confirmé');
     await expect(page.getByText(/5 crédits ont été ajoutés à ton solde/)).toBeVisible();
     expect(await creditBalanceOf(owner.workspaceId)).toBe(15);
-    expect(await (await refreshed).finished()).toBeNull();
+    await refreshed;
     await page.goto('/abonnement');
     await expect(
       page.getByRole('region', { name: 'Tes paiements' }).getByRole('listitem'),

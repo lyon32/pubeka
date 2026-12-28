@@ -167,17 +167,15 @@ export interface ExpectedConsoleError {
  */
 export function watchConsole(page: Page, expected: ExpectedConsoleError[] = []): string[] {
   const errors: string[] = [];
-  const noise = watchRouterFetchNoise(page);
+  const noise = watchRouterFetchNoise(page, errors);
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const url = message.location().url;
     if (expected.some((e) => e.text.test(message.text()) && e.url.test(url))) return;
-    if (noise.consoleError(message)) return;
-    errors.push(message.text());
+    noise.consoleError(message, message.text());
   });
   page.on('pageerror', (error) => {
-    if (noise.pageError(error)) return;
-    errors.push(error.message);
+    noise.pageError(error, error.message);
   });
   return errors;
 }

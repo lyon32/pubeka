@@ -1,6 +1,6 @@
 // Le filtre de router-fetch-noise.ts n'écarte que l'annulation d'un chargement du routeur par une navigation (WebKit). Sans navigateur.
 import { expect, test } from '@playwright/test';
-import { isRouterFetch, RouterFetchLedger } from './router-fetch-noise';
+import { NavigationLedger } from './router-fetch-noise';
 
 const PAGE_ERROR = {
   name: 'Fetch API cannot load http',
@@ -12,81 +12,91 @@ const LOAD_FAILED = {
   url: 'http://app.localhost:5173/_next/static/chunks/0dvjkgypstz_7.js',
 };
 
-/** Un chargement du routeur démarre, puis la page navigue. */
-function cancelled(): RouterFetchLedger {
-  const ledger = new RouterFetchLedger();
-  ledger.requestStarted({}, { routerFetch: true, mainNavigation: false });
-  ledger.requestStarted({}, { routerFetch: false, mainNavigation: true });
-  return ledger;
-}
+test('EC-PAY-02 : le texte exact de WebKit est reconnu', () => {
+  expect(NavigationLedger.isCancelledFetchError(PAGE_ERROR)).toBe(true);
+  expect(NavigationLedger.isLoadFailedLine(LOAD_FAILED)).toBe(true);
+});
 
-test('EC-PAY-02 : seules les requêtes GET avec _rsc sont des chargements du routeur', () => {
-  expect(isRouterFetch('GET', 'http://app.localhost:5173/campagnes?_rsc=abc')).toBe(true);
+test('EC-PAY-02 : une vraie erreur n’est jamais reconnue, même pendant une navigation', () => {
+  const real = NavigationLedger;
   expect(
-    isRouterFetch('GET', 'http://app.localhost:5173/abonnement/verification?payment=1&_rsc=abc'),
-  ).toBe(true);
-  expect(isRouterFetch('POST', 'http://app.localhost:5173/campagnes?_rsc=abc')).toBe(false);
-  expect(isRouterFetch('GET', 'http://app.localhost:5173/api/v1/me')).toBe(false);
-});
-
-test('annulation par une navigation : les deux messages de WebKit sont écartés', () => {
-  const ledger = cancelled();
-  expect(ledger.explainsPageError(PAGE_ERROR)).toBe(true);
-  expect(ledger.explainsConsoleError(LOAD_FAILED)).toBe(true);
-});
-
-test('hors navigation, le même message reste une erreur', () => {
-  const ledger = new RouterFetchLedger();
-  ledger.requestStarted({}, { routerFetch: true, mainNavigation: false });
-  expect(ledger.explainsPageError(PAGE_ERROR)).toBe(false);
-  expect(ledger.explainsConsoleError(LOAD_FAILED)).toBe(false);
-});
-
-test('navigation sans chargement du routeur coupé : le message reste une erreur', () => {
-  const ledger = new RouterFetchLedger();
-  ledger.requestStarted({}, { routerFetch: false, mainNavigation: true });
-  expect(ledger.explainsPageError(PAGE_ERROR)).toBe(false);
-  expect(ledger.explainsConsoleError(LOAD_FAILED)).toBe(false);
-});
-
-test('chargement du routeur terminé en entier : rien à excuser', () => {
-  const ledger = new RouterFetchLedger();
-  const fetch = {};
-  ledger.requestStarted(fetch, { routerFetch: true, mainNavigation: false });
-  ledger.requestStarted({}, { routerFetch: false, mainNavigation: true });
-  ledger.requestFinished(fetch);
-  expect(ledger.explainsPageError(PAGE_ERROR)).toBe(false);
-});
-
-test('le nouveau document chargé, la fenêtre se referme', () => {
-  const ledger = cancelled();
-  ledger.documentLoaded();
-  expect(ledger.explainsPageError(PAGE_ERROR)).toBe(false);
-  expect(ledger.explainsConsoleError(LOAD_FAILED)).toBe(false);
-});
-
-test('une vraie erreur reste détectée même pendant une navigation coupée', () => {
-  const ledger = cancelled();
-  expect(
-    ledger.explainsPageError({ name: 'TypeError', message: 'Cannot read properties of undefined' }),
+    real.isCancelledFetchError({
+      name: 'TypeError',
+      message: 'Cannot read properties of undefined',
+    }),
   ).toBe(false);
   expect(
-    ledger.explainsPageError({
+    real.isCancelledFetchError({
       ...PAGE_ERROR,
       message: '/evil.test/x?_rsc=a due to access control checks.',
     }),
   ).toBe(false);
   expect(
-    ledger.explainsPageError({
+    real.isCancelledFetchError({
       ...PAGE_ERROR,
       message: '/app.localhost:5173/api/v1/me due to access control checks.',
     }),
   ).toBe(false);
   expect(
-    ledger.explainsConsoleError({ ...LOAD_FAILED, text: 'Failed to load resource: 500' }),
+    real.isLoadFailedLine({
+      ...LOAD_FAILED,
+      text: 'Failed to load resource: the server responded with a status of 500',
+    }),
   ).toBe(false);
   expect(
-    ledger.explainsConsoleError({ ...LOAD_FAILED, url: 'http://app.localhost:5173/api/v1/me' }),
+    real.isLoadFailedLine({ ...LOAD_FAILED, url: 'http://app.localhost:5173/api/v1/me' }),
   ).toBe(false);
-  expect(ledger.explainsConsoleError({ ...LOAD_FAILED, type: 'warning' })).toBe(false);
+  expect(real.isLoadFailedLine({ ...LOAD_FAILED, type: 'warning' })).toBe(false);
+});
+
+test('pendant la navigation de la page principale, le message est écarté', () => {
+  const ledger = new NavigationLedger();
+  ledger.navigationStarted(1000);
+  expect(ledger.explain({}, 1010)).toBe(true);
+});
+
+test('hors navigation, le message est gardé : une erreur isolée reste comptée', () => {
+  const ledger = new NavigationLedger();
+  expect(ledger.explain({}, 1000)).toBe(false);
+});
+
+test('écrit à la même milliseconde que la requête de navigation : rendu à celle-ci', () => {
+  const ledger = new NavigationLedger();
+  const id = {};
+  expect(ledger.explain(id, 1000)).toBe(false);
+  expect(ledger.navigationStarted(1001)).toEqual([id]);
+});
+
+test('écrit bien avant la requête de navigation : il reste une erreur', () => {
+  const ledger = new NavigationLedger();
+  expect(ledger.explain({}, 1000)).toBe(false);
+  expect(ledger.navigationStarted(5000)).toEqual([]);
+});
+
+test('le nouveau document chargé, la fenêtre se referme', () => {
+  const ledger = new NavigationLedger();
+  ledger.navigationStarted(1000);
+  ledger.documentLoaded();
+  expect(ledger.explain({}, 3000)).toBe(false);
+});
+
+test('connexion : seule la ligne du blob de Cloudflare est reconnue, un vrai échec de chargement reste une erreur', () => {
+  const blob = {
+    type: 'error',
+    text: 'Failed to load resource',
+    url: 'blob:https://challenges.cloudflare.com/d593ce96-1c3e-4b4b-a143-62885878aa05',
+  };
+  expect(NavigationLedger.isTurnstileBlobLine(blob)).toBe(true);
+  expect(
+    NavigationLedger.isTurnstileBlobLine({ ...blob, url: 'http://app.localhost:5173/api/v1/me' }),
+  ).toBe(false);
+  expect(
+    NavigationLedger.isTurnstileBlobLine({
+      ...blob,
+      text: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+    }),
+  ).toBe(false);
+  expect(NavigationLedger.isTurnstileBlobLine({ ...blob, url: 'blob:https://evil.test/x' })).toBe(
+    false,
+  );
 });
