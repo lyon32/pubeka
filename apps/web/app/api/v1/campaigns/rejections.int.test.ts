@@ -9,7 +9,11 @@ import {
   createSyncDeps,
   explainPendingRejections,
   FakeMetaConnector,
+  loadWorkspaceAccess,
+  REJECTION_READS_PER_PASS,
+  STATUS_SYNC_BATCH,
   syncCampaignStatuses,
+  type StatusSyncReport,
 } from '@pubeka/core';
 import { getEnv } from '@pubeka/shared';
 import {
@@ -35,14 +39,21 @@ vi.setConfig({ testTimeout: 120_000 });
 type Who = SeededWorkspace['owner'];
 let s: SeededWorkspace;
 
+// File chargée À CHAQUE TEST : EXPLAIN_BATCH + 1 refus en attente, PLUS ANCIENS que celui du test, dans l'espace ACTIF du test. Ils
+// remplissent à eux seuls le premier lot du Modérateur, comme les refus d'autres parcours sur une base locale partagée : le refus du test
+// n'est expliqué qu'à la passe suivante. Ils sont expliqués (fausse IA) pendant le test : rien ne reste en attente.
+let fillerCampaignId = '';
+
 beforeAll(async () => {
   s = await seedWorkspace();
   await ensureTestFx('XAF', 600);
+  fillerCampaignId = (await publishedCampaign(s)).campaign.id;
 });
 beforeEach(async () => {
   await resetRateLimits();
   overridePublishDeps(undefined);
   overrideSyncJobs(undefined);
+  await loadOlderRejections();
 });
 afterAll(() => {
   overridePublishDeps(undefined);
@@ -87,12 +98,75 @@ async function refsOf(campaignId: string) {
 
 const serviceCtx = () => ({ requestId: 'req_INT', svc: svc(), now: () => new Date() });
 
-const runSync = () =>
+const syncOnce = () =>
   syncCampaignStatuses(
     serviceCtx(),
     createSyncDeps(getEnv(), () => new Date()),
   );
-const runExplain = () => explainPendingRejections(serviceCtx(), createExplainDeps(getEnv()));
+/** Lot de `explainPendingRejections` (son paramètre par défaut, packages/core/src/campaigns/rejections/explain-rejection.ts). */
+const EXPLAIN_BATCH = 10;
+
+/**
+ * Lit les refus de Meta comme la tâche planifiée : autant de passes qu'il en faut pour que la campagne du test ait son refus, au plus
+ * ceux de la file réelle. Une passe examine STATUS_SYNC_BATCH campagnes au plus (les moins récemment essayées d'abord) et lit
+ * REJECTION_READS_PER_PASS refus au plus ; sur une base partagée la file compte des centaines de campagnes. Borne : chaque passe essaie
+ * au moins min(lot, reste) campagnes et lit au moins min(budget, reste) refus, donc ceil(file / lot) + ceil(file / budget) passes
+ * suffisent à les traiter toutes. Ce n'est pas une relance : si la borne est atteinte sans refus enregistré, le test échoue.
+ */
+async function runSync(campaignId: string): Promise<StatusSyncReport> {
+  const queue = await svc()
+    .from('campaigns')
+    .select('id', { count: 'exact', head: true })
+    .in('status', ['in_review', 'active', 'paused', 'rejected', 'error'])
+    .not('meta_campaign_id', 'is', null);
+  expect(queue.error).toBeNull();
+  const size = queue.count ?? 0;
+  const bound = Math.max(
+    1,
+    Math.ceil(size / STATUS_SYNC_BATCH) + Math.ceil(size / REJECTION_READS_PER_PASS),
+  );
+  let total: StatusSyncReport | undefined;
+  for (let pass = 0; pass < bound; pass += 1) {
+    const report = await syncOnce();
+    total =
+      total === undefined
+        ? report
+        : {
+            ...report,
+            rejections: total.rejections + report.rejections,
+            scanned: total.scanned + report.scanned,
+          };
+    if ((await rejectionRows(campaignId)).length > 0) break;
+  }
+  if (total === undefined) throw new Error('aucune passe');
+  return total;
+}
+
+const explainOnce = () => explainPendingRejections(serviceCtx(), createExplainDeps(getEnv()));
+
+/**
+ * Explique les refus comme la tâche planifiée : une passe en explique EXPLAIN_BATCH au plus, les plus anciens d'abord ; sur une base
+ * partagée, des refus plus anciens (d'autres espaces) passent devant celui du test. Nombre de passes = ceil(refus en attente d'un espace
+ * ACTIF / lot) : un espace non actif (grâce, verrouillé, suspendu) garde ses refus « en attente » par conception, sans consommer le lot.
+ */
+async function runExplain(): Promise<number> {
+  const pending = await svc()
+    .from('rejections')
+    .select('workspace_id')
+    .eq('explain_status', 'pending');
+  expect(pending.error).toBeNull();
+  const perWorkspace = new Map<string, number>();
+  for (const row of pending.data ?? [])
+    perWorkspace.set(row.workspace_id, (perWorkspace.get(row.workspace_id) ?? 0) + 1);
+  let active = 0;
+  for (const [workspaceId, count] of perWorkspace) {
+    const access = await loadWorkspaceAccess(svc(), svc(), workspaceId, new Date());
+    if (access === 'active') active += count;
+  }
+  const passes = Math.max(1, Math.ceil(active / EXPLAIN_BATCH));
+  for (let pass = 0; pass < passes; pass += 1) await explainOnce();
+  return passes;
+}
 
 async function rejectionRows(campaignId: string) {
   const r = await svc()
@@ -102,6 +176,36 @@ async function rejectionRows(campaignId: string) {
     .order('created_at');
   expect(r.error).toBeNull();
   return r.data ?? [];
+}
+
+/** EXPLAIN_BATCH + 1 refus en attente, d'une publicité chacun (un seul refus ouvert par publicité), datés d'il y a un jour. */
+async function loadOlderRejections() {
+  for (let n = 0; n < EXPLAIN_BATCH + 1; n += 1) {
+    const ad = await svc()
+      .from('ads')
+      .insert({
+        workspace_id: s.workspace.id,
+        campaign_id: fillerCampaignId,
+        meta_ad_id: String(Math.floor(1e14 + Math.random() * 9e14)),
+        format: '4:5',
+        status: 'active',
+        variant: 'A',
+      })
+      .select('id')
+      .single();
+    expect(ad.error).toBeNull();
+    const inserted = await svc()
+      .from('rejections')
+      .insert({
+        workspace_id: s.workspace.id,
+        campaign_id: fillerCampaignId,
+        ad_id: ad.data?.id ?? null,
+        meta_reason: REASON,
+        explain_status: 'pending',
+        created_at: new Date(Date.now() - 24 * 3_600_000 + n * 1000).toISOString(),
+      });
+    expect(inserted.error).toBeNull();
+  }
 }
 
 /** Campagne publiée (fausse Meta), refusée par Meta, enregistrée puis expliquée par le Modérateur (fausse IA). */
@@ -118,7 +222,7 @@ async function refusedCampaign(
     expect(updated.error).toBeNull();
   }
   fakeMeta().simulateRejection(await refsOf(made.campaign.id), options.reason ?? REASON);
-  await runSync();
+  await runSync(made.campaign.id);
   await runExplain();
   const [rejection] = await rejectionRows(made.campaign.id);
   expect(rejection).toBeDefined();
@@ -314,6 +418,27 @@ describeRoute('applyRejectionFix', {
     expect((await campaignRow(campaign.id))?.status).toBe('rejected');
   },
   extra: {
+    'file de refus plus longue que le lot du Modérateur : après UNE passe le refus du test attend (409 rejection_not_explained), après les passes de la file il est expliqué (202)':
+      async () => {
+        const made = await publishedCampaign(s);
+        fakeMeta().simulateRejection(await refsOf(made.campaign.id), REASON);
+        await runSync(made.campaign.id);
+        const explainedOnce = await explainOnce();
+        expect(explainedOnce.explained).toBe(EXPLAIN_BATCH);
+        const [waiting] = await rejectionRows(made.campaign.id);
+        expect(waiting?.explain_status).toBe('pending');
+        const early = await apply(s, s.owner, made.campaign.id, waiting?.id ?? '');
+        expect(early.status).toBe(409);
+        expect((await problemOf(early)).meta).toMatchObject({
+          reason: 'rejection_not_explained',
+          explain_status: 'pending',
+        });
+        expect((await campaignRow(made.campaign.id))?.status).toBe('rejected');
+        expect(await runExplain()).toBeGreaterThanOrEqual(1);
+        const [ready] = await rejectionRows(made.campaign.id);
+        expect(ready?.explain_status).toBe('ready');
+        expect((await apply(s, s.owner, made.campaign.id, ready?.id ?? '')).status).toBe(202);
+      },
     'EC-CAMP-01 : la même Idempotency-Key rejouée ne republie pas une deuxième fois': async () => {
       const { campaign, rejectionId } = await refusedCampaign(s);
       const key = randomUUID();
@@ -459,7 +584,7 @@ describeRoute('applyRejectionFix', {
             ? Promise.resolve({ reason: REASON, adId: r.adId })
             : original(token, r);
         try {
-          const report = await runSync();
+          const report = await runSync(made.campaign.id);
           expect(report.rejections).toBeGreaterThanOrEqual(1);
           await runExplain();
         } finally {
