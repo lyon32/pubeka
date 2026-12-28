@@ -62,7 +62,13 @@ export default defineConfig({
     timeout: 120_000,
     // `next start` tourne en NODE_ENV=production : sans cette option explicite, le faux fournisseur de médias ne rendrait aucun
     // résultat (il ne sert que les faux, PUBEKA_FAKE_PROVIDERS, jamais la production). Il poste lui-même son webhook (S23).
-    env: { PUBEKA_FAKE_MEDIA_AUTO: '1' },
+    // Parcours P4 (S25) : le test dit « le client a payé » en écrivant `<dossier>/<checkoutId>.json` ; le secret du webhook est un
+    // secret de TEST, constant et factice, jamais un vrai (ENV_SETUP §1.5).
+    env: {
+      PUBEKA_FAKE_MEDIA_AUTO: '1',
+      PUBEKA_FAKE_SASPAY_DIR: '../../test-results/saspay-outcomes',
+      SASPAY_WEBHOOK_SECRET: 'whsec_test_factice_parcours_p4_ne_pas_utiliser',
+    },
   },
   projects: [
     {
