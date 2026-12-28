@@ -454,7 +454,7 @@ describe('PagesPanel', () => {
   it('TR-PLA-08 : liste les Pages et la limite de la formule, sans verrou de période', async () => {
     stubApi({ 'GET /pages': json(PAGES) });
     wrap(<PagesPanel workspaceId={WS} role="owner" />);
-    expect(await screen.findByText('1 sur 1 Pages actives')).toBeTruthy();
+    expect(await screen.findByText('1 sur 1 Page active')).toBeTruthy();
     expect(screen.getByText(/Tu es au maximum de ta formule/)).toBeTruthy();
     expect(screen.queryByText(/verrouillée/i)).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();

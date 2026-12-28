@@ -60,7 +60,7 @@ test('équipe : le propriétaire invite, la limite de la formule est expliquée'
   page,
 }, info) => {
   await page.goto('/reglages/equipe');
-  await expect(page.getByText('1 sur 1 membres')).toBeVisible();
+  await expect(page.getByText('1 sur 1 membre')).toBeVisible();
   await checkScreen(page, 'reglages-equipe', info.project.name);
 
   // Formule Starter : un seul membre, le propriétaire (plans-et-credits).

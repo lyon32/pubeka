@@ -241,7 +241,7 @@ describe('équipe', () => {
   it('équipe dans la formule ou autre rôle que propriétaire : aucun avertissement de limite', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json(members)));
     wrap(<TeamPanel workspaceId="w1" isOwner={false} membersLimit={1} />);
-    await screen.findByText('2 sur 1 membres');
+    await screen.findByText('2 sur 1 membre');
     expect(screen.queryByText(/Retire 1 personne/)).toBeNull();
   });
 

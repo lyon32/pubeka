@@ -279,7 +279,7 @@ function LeftNotice({ count }: { count: number }): ReactNode {
       className="border-warn flex flex-col items-start gap-3 rounded-md border border-l-4 p-4"
     >
       <p className="font-semibold">{t('left_title', { count })}</p>
-      <p>{t('left_body')}</p>
+      <p>{t('left_body', { count })}</p>
       <Button asChild variant="quiet" className="w-full sm:w-auto">
         <a href="https://adsmanager.facebook.com/" target="_blank" rel="noopener noreferrer">
           {t('left_cta')}
@@ -348,7 +348,7 @@ function DisconnectDialog({
                       : d('none')}
               </p>
               {mustPause || ads.isError ? (
-                <p>{mustPause ? d('live_body') : d('pause_first_body')}</p>
+                <p>{mustPause ? d('live_body', { count: live }) : d('pause_first_body')}</p>
               ) : null}
               {mustPause || pause.isPending || paused !== undefined ? (
                 <div className="flex flex-col gap-2 sm:flex-row">

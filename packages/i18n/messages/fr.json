@@ -490,7 +490,7 @@
     "team": {
       "title": "Équipe",
       "body": "Les personnes qui peuvent travailler dans cet espace.",
-      "count": "{count} sur {limit} membres",
+      "count": "{count} sur {limit, plural, one {# membre} other {# membres}}",
       "members_label": "Membres de l’espace",
       "loading": "Chargement de l’équipe…",
       "load_failed": "L’équipe n’a pas pu être chargée.",
@@ -692,7 +692,7 @@
         "pause_first_title": "Mets tes publicités en pause avant",
         "pause_first_body": "Pubeka ne déconnecte pas Meta tant que des publicités tournent. Si la déconnexion est refusée, mets-les en pause puis recommence.",
         "live_title": "{count, plural, one {# publicité tourne encore} other {# publicités tournent encore}}",
-        "live_body": "Mets-les en pause d’abord, puis déconnecte Meta. Tu pourras les relancer toi-même après t’être reconnecté.",
+        "live_body": "{count, plural, one {Mets-la en pause d’abord, puis déconnecte Meta. Tu pourras la relancer toi-même après t’être reconnecté.} other {Mets-les en pause d’abord, puis déconnecte Meta. Tu pourras les relancer toi-même après t’être reconnecté.}}",
         "pause": "Mettre mes publicités en pause",
         "pausing": "Mise en pause…",
         "see_campaigns": "Voir mes campagnes",
@@ -701,7 +701,7 @@
         "pause_failed": "{count, plural, one {# publicité n’a pas pu être mise en pause.} other {# publicités n’ont pas pu être mises en pause.}} Appuie encore sur Mettre mes publicités en pause.",
         "pause_error": "La mise en pause n’a pas abouti. Vérifie ton téléphone, puis réessaie.",
         "left_title": "{count, plural, one {# publicité tourne encore chez Meta} other {# publicités tournent encore chez Meta}}",
-        "left_body": "Ta connexion avait expiré : Pubeka ne peut plus les arrêter. Ouvre le Gestionnaire de publicités de Meta pour les mettre en pause.",
+        "left_body": "{count, plural, one {Ta connexion avait expiré : Pubeka ne peut plus l’arrêter. Ouvre le Gestionnaire de publicités de Meta pour la mettre en pause.} other {Ta connexion avait expiré : Pubeka ne peut plus les arrêter. Ouvre le Gestionnaire de publicités de Meta pour les mettre en pause.}}",
         "left_cta": "Ouvrir le Gestionnaire de publicités de Meta (nouvel onglet)"
       }
     },
@@ -864,7 +864,7 @@
       "empty_title": "Aucune Page pour le moment",
       "empty_body": "Connecte ton compte Meta pour retrouver tes Pages Facebook.",
       "empty_cta": "Connecter Meta",
-      "count": "{active} sur {limit} Pages actives",
+      "count": "{active} sur {limit, plural, one {# Page active} other {# Pages actives}}",
       "limit_reached": "Tu es au maximum de ta formule. Change de Page active, ou passe à la formule supérieure.",
       "active": "Active",
       "inactive": "Inactive",
@@ -885,11 +885,11 @@
         "stale": "Une Page a changé. Recharge la page, puis recommence."
       },
       "admin_read_only": "Cet espace est en lecture seule : l’équipe Pubeka l’a décidé.",
-      "over_limit": "Tu as {active} Pages actives, ta formule en permet {limit}. Choisis celles que tu gardes : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
+      "over_limit": "Tu as {active} Pages actives, ta formule en permet {limit}. {limit, plural, one {Choisis celle que tu gardes} other {Choisis celles que tu gardes}} : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
       "choose": "Choisir mes Pages",
       "change": {
         "title": "Changer de Page active",
-        "body": "Ta formule permet {limit, plural, one {# Page active} other {# Pages actives}}. Choisis celles que tu veux utiliser.",
+        "body": "Ta formule permet {limit, plural, one {# Page active} other {# Pages actives}}. {limit, plural, one {Choisis celle que tu veux utiliser.} other {Choisis celles que tu veux utiliser.}}",
         "legend": "Pages actives",
         "counter": "{chosen, plural, one {# sur {limit} choisie} other {# sur {limit} choisies}}",
         "limit_hint": "Tu as choisi le maximum. Décoche une Page pour en choisir une autre.",
@@ -912,7 +912,7 @@
       },
       "changed": "Tes Pages actives sont à jour.",
       "pause": {
-        "paused": "{count, plural, one {# publicité est en pause} other {# publicités sont en pause}}. Tu pourras les relancer toi-même.",
+        "paused": "{count, plural, one {# publicité est en pause. Tu pourras la relancer toi-même.} other {# publicités sont en pause. Tu pourras les relancer toi-même.}}",
         "paused_more": "{count, plural, one {# publicité est en pause} other {# publicités sont en pause}}. Il en reste à mettre en pause : Pubeka continue, regarde leur état dans tes campagnes.",
         "pending": "Pubeka n’a pas encore pu mettre en pause les publicités des Pages que tu as quittées. Il continue d’essayer : regarde leur état dans tes campagnes."
       },

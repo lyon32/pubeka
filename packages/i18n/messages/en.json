@@ -490,7 +490,7 @@
     "team": {
       "title": "Team",
       "body": "The people who can work in this workspace.",
-      "count": "{count} of {limit} members",
+      "count": "{count} of {limit, plural, one {# member} other {# members}}",
       "members_label": "Workspace members",
       "loading": "Loading the team…",
       "load_failed": "The team could not be loaded.",
@@ -692,7 +692,7 @@
         "pause_first_title": "Pause your ads first",
         "pause_first_body": "Pubeka does not disconnect Meta while ads are running. If the disconnection is refused, pause them, then try again.",
         "live_title": "{count, plural, one {# ad is still running} other {# ads are still running}}",
-        "live_body": "Pause them first, then disconnect Meta. You can relaunch them yourself after you reconnect.",
+        "live_body": "{count, plural, one {Pause it first, then disconnect Meta. You can relaunch it yourself after you reconnect.} other {Pause them first, then disconnect Meta. You can relaunch them yourself after you reconnect.}}",
         "pause": "Pause my ads",
         "pausing": "Pausing…",
         "see_campaigns": "See my campaigns",
@@ -701,7 +701,7 @@
         "pause_failed": "{count, plural, one {# ad could not be paused.} other {# ads could not be paused.}} Tap Pause my ads again.",
         "pause_error": "The pause did not go through. Check your connection, then try again.",
         "left_title": "{count, plural, one {# ad is still running at Meta} other {# ads are still running at Meta}}",
-        "left_body": "Your connection had expired: Pubeka can no longer stop them. Open Meta Ads Manager to pause them.",
+        "left_body": "{count, plural, one {Your connection had expired: Pubeka can no longer stop it. Open Meta Ads Manager to pause it.} other {Your connection had expired: Pubeka can no longer stop them. Open Meta Ads Manager to pause them.}}",
         "left_cta": "Open Meta Ads Manager (new tab)"
       }
     },
@@ -864,7 +864,7 @@
       "empty_title": "No Page yet",
       "empty_body": "Connect your Meta account to find your Facebook Pages.",
       "empty_cta": "Connect Meta",
-      "count": "{active} of {limit} Pages active",
+      "count": "{active} of {limit, plural, one {# Page active} other {# Pages active}}",
       "limit_reached": "You are at the maximum of your plan. Switch your active Page, or move to the next plan.",
       "active": "Active",
       "inactive": "Inactive",
@@ -885,11 +885,11 @@
         "stale": "A Page changed. Reload the page, then start again."
       },
       "admin_read_only": "This workspace is read-only: the Pubeka team set it so.",
-      "over_limit": "You have {active} active Pages, your plan allows {limit}. Choose the ones you keep: until you do, you cannot publish, edit or resume an ad.",
+      "over_limit": "You have {active} active Pages, your plan allows {limit}. {limit, plural, one {Choose the one you keep} other {Choose the ones you keep}}: until you do, you cannot publish, edit or resume an ad.",
       "choose": "Choose my Pages",
       "change": {
         "title": "Switch active Page",
-        "body": "Your plan allows {limit, plural, one {# active Page} other {# active Pages}}. Choose the ones you want to use.",
+        "body": "Your plan allows {limit, plural, one {# active Page} other {# active Pages}}. {limit, plural, one {Choose the one you want to use.} other {Choose the ones you want to use.}}",
         "legend": "Active Pages",
         "counter": "{chosen, plural, one {# of {limit} chosen} other {# of {limit} chosen}}",
         "limit_hint": "You chose the maximum. Untick a Page to choose another.",
@@ -912,7 +912,7 @@
       },
       "changed": "Your active Pages are up to date.",
       "pause": {
-        "paused": "{count, plural, one {# ad is paused} other {# ads are paused}}. You can relaunch them yourself.",
+        "paused": "{count, plural, one {# ad is paused. You can relaunch it yourself.} other {# ads are paused. You can relaunch them yourself.}}",
         "paused_more": "{count, plural, one {# ad is paused} other {# ads are paused}}. Some are still to pause: Pubeka keeps going, check their status in your campaigns.",
         "pending": "Pubeka has not been able to pause the ads of the Pages you left yet. It keeps trying: check their status in your campaigns."
       },

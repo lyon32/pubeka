@@ -31,7 +31,7 @@ test('EC-CAMP-03 : changer de Page active à tout moment, avec le nombre de publ
   expect((await campaignOf(campaign.id))?.status).toBe('in_review');
 
   await page.goto('/reglages/pages');
-  await expect(page.getByText('1 sur 1 Pages actives')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('1 sur 1 Page active')).toBeVisible({ timeout: 20_000 });
   await shoot(page, 'pages-1-reglages', info);
 
   const open = page.getByRole('button', { name: 'Changer de Page active' });
@@ -57,12 +57,9 @@ test('EC-CAMP-03 : changer de Page active à tout moment, avec le nombre de publ
   await confirm.click();
   await expect(dialog).toHaveCount(0);
   const result = page.getByRole('status').filter({ hasText: 'Tes Pages actives sont à jour.' });
-  await expect(result).toContainText(
-    '1 publicité est en pause. Tu pourras les relancer toi-même.',
-    {
-      timeout: 30_000,
-    },
-  );
+  await expect(result).toContainText('1 publicité est en pause. Tu pourras la relancer toi-même.', {
+    timeout: 30_000,
+  });
   await expect(result).not.toContainText('Pubeka continue');
   // Meta a confirmé la pause : la base le dit aussi, avec le motif du changement de Page.
   expect(await campaignOf(campaign.id)).toMatchObject({ status: 'paused' });
@@ -70,7 +67,7 @@ test('EC-CAMP-03 : changer de Page active à tout moment, avec le nombre de publ
   expect(after).toHaveLength(2);
   expect(after).toContainEqual({ name: 'Salon Awa', active: true });
   expect(after).toContainEqual({ name: currentName, active: false });
-  await expect(page.getByText('1 sur 1 Pages actives')).toBeVisible();
+  await expect(page.getByText('1 sur 1 Page active')).toBeVisible();
   await shoot(page, 'pages-4-resultat', info);
   expect(errors).toEqual([]);
 });
@@ -157,9 +154,7 @@ test('EC-META-02 : connexion EXPIRÉE avec une publicité qui tourne, la déconn
   await leave.click();
   const notice = page.getByRole('alert').filter({ hasText: 'tourne encore chez Meta' });
   await expect(notice).toBeVisible({ timeout: 20_000 });
-  await expect(notice).toContainText(
-    'Ta connexion avait expiré : Pubeka ne peut plus les arrêter.',
-  );
+  await expect(notice).toContainText('Ta connexion avait expiré : Pubeka ne peut plus l’arrêter.');
   const link = notice.getByRole('link', {
     name: 'Ouvrir le Gestionnaire de publicités de Meta (nouvel onglet)',
   });

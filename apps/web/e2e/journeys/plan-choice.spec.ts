@@ -21,21 +21,11 @@ import { createConfirmedUser, reachVisualStep, serviceRest, workspaceIdOf } from
 
 test.beforeAll(setAsideOldPayments);
 
-// Tant que l'espace est verrouillé, le serveur refuse (403) les lectures de la coque : le tableau de bord (`overview`) et la liste des
-// publicités en pause pour verrouillage (bandeau « Reprendre mes pubs »). Selon l'instant où elles partent (avant ou après la
-// confirmation du paiement), il y en a 0, 1 ou 2 : le navigateur les note dans la console. Adresses étroites, rien d'autre n'est toléré.
-const LOCKED_READS = [
-  {
-    text: /status of 403/,
-    url: /\/api\/v1\/workspaces\/[0-9a-f-]{36}\/(overview\?range=week|campaigns\?status=paused&pause_reason=billing_lock&limit=100)$/,
-  },
-];
-
 test('TR-PLA-08, EC-CAMP-09, EC-TEAM-07 : espace verrouillé après Pro (3 Pages, 2 membres), Starter : Payer inactif sans choix, une Page et l’équipe confirmées, paiement, 1 Page active et 1 membre', async ({
   page,
   request,
 }, info) => {
-  const errors = watchConsole(page, LOCKED_READS);
+  const errors = watchConsole(page);
   // Adresses des réponses refusées : si une erreur de console apparaît, le message dit laquelle (la console du navigateur ne donne pas l'adresse).
   const refused: string[] = [];
   page.on('response', (response) => {
@@ -46,6 +36,11 @@ test('TR-PLA-08, EC-CAMP-09, EC-TEAM-07 : espace verrouillé après Pro (3 Pages
   const owner = await newOwner(page);
   await markTrialUsed(owner.user);
   const { workspaceId } = owner;
+
+  // L'onglet qui vient de créer le compte reste ouvert sur le tableau de bord, dont les lectures (bandeau du haut, bandeau « Reprendre mes
+  // pubs ») repartent d'elles-mêmes : si l'espace se verrouille pendant ce temps, le serveur les refuse (403) et le navigateur le note
+  // dans la console. On quitte donc la page AVANT de verrouiller ; `/abonnement` s'ouvre ensuite déjà verrouillée, sans aucune de ces lectures.
+  await page.goto('about:blank');
 
   // Espace verrouillé : Pro échu depuis 5 jours, 3 Pages actives (limite Pro), 2 membres (limite Pro), une publicité vivante par Page.
   await setSubscription(workspaceId, {
@@ -162,7 +157,6 @@ test('TR-PLA-08, EC-CAMP-09 : paiement réussi avec un choix manquant, la page d
   // Les refus voulus (402 de la publication, 403 de l'estimation du coût tant que le choix manque) sont notés par le navigateur dans la
   // console : ce ne sont pas des erreurs de l'application. Adresses étroites, rien d'autre n'est toléré.
   const errors = watchConsole(page, [
-    ...LOCKED_READS,
     {
       text: /status of 40[23]/,
       url: /\/api\/v1\/workspaces\/[0-9a-f-]{36}\/campaigns\/[0-9a-f-]{36}\/(publish|estimate)$/,
@@ -180,7 +174,7 @@ test('TR-PLA-08, EC-CAMP-09 : paiement réussi avec un choix manquant, la page d
   const workspaceId = await workspaceIdOf(user);
   // L'assistant garde son état dans la page : le paiement se fait dans un AUTRE onglet, l'aperçu reste ouvert ici.
   const billing = await context.newPage();
-  const billingErrors = watchConsole(billing, LOCKED_READS);
+  const billingErrors = watchConsole(billing);
 
   // Espace verrouillé (Pro échu) avec UNE seule Page active : Starter se paie sans rien choisir.
   await setSubscription(workspaceId, {
