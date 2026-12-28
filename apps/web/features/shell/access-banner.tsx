@@ -3,11 +3,13 @@
 // compte à rebours), lecture seule ou suspension décidées par l'administration. L'espace VERROUILLÉ n'a pas de bandeau : il a
 // l'écran `LockedScreen`. Rien ne s'affiche quand l'espace est actif. L'état vient du serveur (`workspace.status`, calculé à chaque
 // requête avec l'échéance de l'abonnement) : le bandeau n'invente aucune règle. Couleurs : jetons existants.
-// Les pages `/abonnement` (S24, S25) et `/support` (S28) n'existent pas encore : les boutons sont affichés mais grisés, avec une
+// [Payer] (grâce) mène à `/abonnement` (S25). La page `/support` (S28) n'existe pas encore : ses boutons sont affichés mais grisés, avec une
 // infobulle « Bientôt disponible ».
 // PROMESSE DU BANDEAU DE GRÂCE : « toutes tes publicités seront mises en pause » à la fin de la grâce. Elle est honorée par la tâche
 // planifiée `campaign.lock-pause` (S19b, toutes les 10 minutes) ; la reprise est manuelle (`ResumeBanner`).
+import { Button } from '@pubeka/ui';
 import { useLocale, useTranslations } from 'next-intl';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useSession } from './session-context';
 import { SoonButton } from './soon-button';
@@ -85,8 +87,12 @@ export function AccessBanner(): ReactNode {
             : t(`${notice}_body`)}
         </p>
       </div>
-      {showAction ? (
-        <SoonButton variant={notice === 'grace' ? 'primary' : 'secondary'} soonLabel={t('soon')}>
+      {showAction && notice === 'grace' ? (
+        <Button asChild className="w-full sm:w-auto">
+          <Link href="/abonnement">{t('grace_cta')}</Link>
+        </Button>
+      ) : showAction ? (
+        <SoonButton variant="secondary" soonLabel={t('soon')}>
           {t(`${notice}_cta`)}
         </SoonButton>
       ) : (

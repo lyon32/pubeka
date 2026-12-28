@@ -219,6 +219,7 @@ describe('étape Essai (S24, APPFLOW §5)', () => {
     period_start: null,
     period_end: null,
     grace_until: null,
+    can_subscribe: true,
     trial,
     credits: { monthly: 0, bonus: 0, purchased: 0, total: 0 },
     credits_expire_at: null,

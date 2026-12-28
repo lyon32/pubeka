@@ -1,15 +1,18 @@
 'use client';
 // `/abonnement` (S24, APPFLOW §15). Une seule action principale : [Commencer mon essai] tant qu'il n'a pas été pris ; ensuite l'écran se lit.
 // Les routes de facturation sont réservées au propriétaire : un éditeur ou un lecteur voit une explication et AUCUN appel n'est fait.
-// Les paiements (S25) sont affichés grisés « Bientôt disponible ». Pas d'historique des paiements : il n'existe qu'en S25.
+// Paiements (S25) : seul le propriétaire paie ; [Payer], [Passer à …] et [Acheter des crédits] ouvrent le récapitulatif (`CheckoutDialog`), un
+// paiement commencé se reprend en haut de page, l'historique est en bas. Espace suspendu : on lit, on ne paie pas ; verrouillé : on peut payer.
 import { Button, Card } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
-import { useBilling } from './api';
+import { useRef, useState, type ReactNode } from 'react';
+import { useBilling, usePayments } from './api';
 import { billingState, type WorkspaceStatus } from './billing-model';
+import { CheckoutDialog, type CheckoutRequest } from './checkout-dialog';
 import { CreditsPanel } from './credits-panel';
 import { LedgerPanel } from './ledger-panel';
 import { LimitsPanel } from './limits-panel';
+import { PaymentsPanel, PendingPayment } from './payments-panel';
 import { PlansPanel } from './plans-panel';
 import { StatusPanel } from './status-panel';
 
@@ -56,6 +59,16 @@ export function BillingPage({
   const common = useTranslations('common');
   const isOwner = role === 'owner';
   const billing = useBilling(workspaceId, isOwner);
+  const payments = usePayments(workspaceId, isOwner);
+  const [request, setRequest] = useState<CheckoutRequest | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const openCheckout = (next: CheckoutRequest, from: HTMLElement): void => {
+    opener.current = from;
+    setRequest(next);
+  };
+  const pending = payments.data?.pages
+    .flatMap((page) => page.data)
+    .find((p) => p.status === 'pending');
 
   if (!isOwner) {
     return (
@@ -108,6 +121,9 @@ export function BillingPage({
   return (
     <div className="flex flex-col gap-8">
       <Header />
+      {pending === undefined ? null : (
+        <PendingPayment workspaceId={workspaceId} payment={pending} canPay={canPay} />
+      )}
       <div className="grid items-start gap-6 min-[980px]:grid-cols-[1.15fr_1fr]">
         <div className="flex flex-col gap-6">
           <StatusPanel
@@ -118,10 +134,21 @@ export function BillingPage({
           />
           <LimitsPanel quotas={data.quotas} />
         </div>
-        <CreditsPanel billing={data} canBuy={canPay} />
+        <CreditsPanel billing={data} canBuy={canPay} onBuy={openCheckout} />
       </div>
-      <PlansPanel billing={data} state={state} canPay={canPay} />
+      <PlansPanel billing={data} state={state} canPay={canPay} onPay={openCheckout} />
+      <PaymentsPanel workspaceId={workspaceId} />
       <LedgerPanel workspaceId={workspaceId} />
+      <CheckoutDialog
+        workspaceId={workspaceId}
+        billing={data}
+        state={state}
+        request={request}
+        onClose={() => {
+          setRequest(null);
+        }}
+        returnFocusTo={() => opener.current}
+      />
     </div>
   );
 }

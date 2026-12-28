@@ -1,12 +1,12 @@
 'use client';
 // Crédits : le total en grand, puis d'où ils viennent (du mois avec sa date d'expiration, offerts, achetés qui n'expirent jamais),
-// le prix d'un crédit, et [Acheter des crédits] (grisé jusqu'à S25).
-import { Card } from '@pubeka/ui';
+// le prix d'un crédit, et [Acheter des crédits] (S25 : ouvre le récapitulatif de paiement).
+import { Button, Card } from '@pubeka/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useUiLocale } from '../campaigns/money';
-import { SoonButton } from '../shell/soon-button';
 import type { Billing } from './api';
+import type { CheckoutRequest } from './checkout-dialog';
 import { formatLongDate, lastUsableDay, priceText } from './billing-model';
 
 function Row({
@@ -35,9 +35,11 @@ function Row({
 export function CreditsPanel({
   billing,
   canBuy,
+  onBuy,
 }: {
   billing: Billing;
   canBuy: boolean;
+  onBuy: (request: CheckoutRequest, opener: HTMLElement) => void;
 }): ReactNode {
   const t = useTranslations('billing');
   const locale = useLocale();
@@ -77,9 +79,16 @@ export function CreditsPanel({
         {t('credits.price', { price: priceText(billing.credit_price, ui).main })}
       </p>
       {canBuy ? (
-        <SoonButton variant="quiet" soonLabel={t('soon')}>
+        <Button
+          type="button"
+          variant="quiet"
+          onClick={(event) => {
+            onBuy({ purpose: 'credits' }, event.currentTarget);
+          }}
+          className="w-full sm:w-auto sm:self-start"
+        >
           {t('buy_credits')}
-        </SoonButton>
+        </Button>
       ) : null}
     </Card>
   );

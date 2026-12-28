@@ -12,6 +12,8 @@ import {
   ledgerLabelKey,
   meters,
   planAction,
+  upgradeOffer,
+  waitsForPeriodEnd,
   priceText,
   signedAmount,
 } from './billing-model';
@@ -39,6 +41,7 @@ function billing(over: Partial<Billing> = {}): Billing {
     period_start: null,
     period_end: null,
     grace_until: null,
+    can_subscribe: true,
     trial: { available: true, campaigns: 1, visuals: 3, days: 7 },
     credits: { monthly: 0, bonus: 0, purchased: 0, total: 0 },
     credits_expire_at: null,
@@ -163,21 +166,52 @@ describe('limites', () => {
   });
 });
 
-describe('boutons des formules', () => {
-  const paid = billing({ plan: 'pro', status: 'active' });
-  it('sans formule payée : Payer partout ; avec : Changer, jamais sur la formule active', () => {
+describe('boutons des formules (aucun paiement d’avance)', () => {
+  const UPGRADE = {
+    amount: { xaf: 7000, local: null },
+    savings: { xaf: 5000, local: null },
+    extra_credits: 5,
+    credits_now: 6,
+    credits_after: 11,
+    next_month_credits: 15,
+    period_end: '2027-02-06T00:00:00.000Z',
+  };
+  const inPeriod = billing({ plan: 'starter', status: 'active', can_subscribe: false });
+  const higher = { ...plan('pro'), upgrade: UPGRADE };
+
+  it('sans formule payée : Payer partout', () => {
     expect(planAction(plan('pro'), billing(), 'none')).toBe('pay');
-    expect(planAction(plan('pro'), paid, 'active')).toBeNull();
-    expect(planAction(plan('business'), paid, 'active')).toBe('change');
-    expect(planAction(plan('starter'), paid, 'active')).toBe('change');
+    expect(planAction(plan('starter'), billing(), 'canceled')).toBe('pay');
   });
-  it('en grâce, la formule en cours se paie (renouvellement)', () => {
-    expect(planAction(plan('pro'), { ...paid, status: 'grace' }, 'grace')).toBe('pay');
+  it('TR-PAY-08 : pendant une période payée, la montée seule : rien sur la même formule ni sur une moins chère', () => {
+    expect(planAction(higher, inPeriod, 'active')).toBe('upgrade');
+    expect(planAction(plan('starter'), inPeriod, 'active')).toBeNull();
+    expect(planAction(plan('pro'), { ...inPeriod, plan: 'pro' }, 'active')).toBeNull();
+    expect(planAction(plan('starter'), { ...inPeriod, plan: 'pro' }, 'active')).toBeNull();
   });
-  it('pendant l’essai : Payer', () => {
-    expect(planAction(plan('pro'), billing({ plan: 'trial', status: 'trialing' }), 'trial')).toBe(
-      'pay',
-    );
+  it('période payée dont la fin dépasse le mois (le serveur ne propose pas la montée) : aucun bouton', () => {
+    expect(planAction(plan('pro'), inPeriod, 'active')).toBeNull();
+  });
+  it('en grâce (période finie), la formule en cours se paie : renouvellement', () => {
+    const grace = billing({ plan: 'pro', status: 'grace', can_subscribe: true });
+    expect(planAction(plan('pro'), grace, 'grace')).toBe('pay');
+    expect(planAction(plan('starter'), grace, 'grace')).toBe('pay');
+  });
+  it('pendant l’essai : Payer, et une montée envoyée par erreur n’est JAMAIS proposée', () => {
+    const trial = billing({ plan: 'trial', status: 'trialing' });
+    expect(planAction(higher, trial, 'trial')).toBe('pay');
+    expect(upgradeOffer(higher, 'trial')).toBeNull();
+  });
+  it('abonnement terminé, en grâce ou verrouillé : jamais de montée affichée', () => {
+    for (const state of ['canceled', 'grace', 'trial_ended', 'none', 'suspended'] as const) {
+      expect(upgradeOffer(higher, state)).toBeNull();
+    }
+    expect(upgradeOffer(higher, 'active')).toBe(UPGRADE);
+  });
+  it('on dit « tu pourras choisir le … » seulement pendant une période payée', () => {
+    expect(waitsForPeriodEnd(inPeriod, 'active')).toBe(true);
+    expect(waitsForPeriodEnd(billing(), 'none')).toBe(false);
+    expect(waitsForPeriodEnd({ ...inPeriod, can_subscribe: true }, 'active')).toBe(false);
   });
 });
 

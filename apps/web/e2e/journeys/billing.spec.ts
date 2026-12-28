@@ -149,7 +149,7 @@ interface Case {
 const noPayButtons = async (page: Page) => {
   await expect(
     page.getByRole('button', {
-      name: /^(Payer|Pay|Changer de formule|Change plan|Commencer mon essai|Start my trial)$/,
+      name: /^(Payer |Pay |Passer à |Upgrade to |Commencer mon essai$|Start my trial$)/,
     }),
   ).toHaveCount(0);
 };
@@ -171,9 +171,9 @@ const CASES: Case[] = [
       await expect(
         page.getByText(lang === 'fr' ? 'Aucun mouvement pour le moment' : 'No movements yet'),
       ).toBeVisible();
-      await expect(page.getByRole('button', { name: lang === 'fr' ? 'Payer' : 'Pay' })).toHaveCount(
-        3,
-      );
+      await expect(
+        page.getByRole('button', { name: lang === 'fr' ? /^Payer / : /^Pay / }),
+      ).toHaveCount(3);
     },
   },
   {
@@ -187,7 +187,7 @@ const CASES: Case[] = [
       }),
     title: { fr: 'Ton essai est terminé', en: 'Your trial has ended' },
     check: async (page) => {
-      await expect(page.getByRole('button', { name: 'Payer' })).toHaveCount(3);
+      await expect(page.getByRole('button', { name: /^Payer / })).toHaveCount(3);
       await expect(page.getByRole('button', { name: 'Commencer mon essai' })).toHaveCount(0);
     },
   },
@@ -204,12 +204,17 @@ const CASES: Case[] = [
     title: { fr: 'Formule active', en: 'Plan active' },
     check: async (page) => {
       await expect(plan(page, 'Starter').getByText('Ta formule')).toBeVisible();
+      // Valeurs calculées par le serveur ; pas de bouton [Payer] pendant la période payée, seulement [Passer à …].
       await expect(
         plan(page, 'Pro').getByText(
-          new RegExp(`Tu paies la différence : 7[\\s\\u202f\\u00a0]000${FCFA}.*5 crédits de plus`),
+          new RegExp(
+            `Passe à Pro pour 7[\\s\\u202f\\u00a0]000${FCFA} au lieu de 12[\\s\\u202f\\u00a0]000${FCFA}\\. Tu économises 5[\\s\\u202f\\u00a0]000${FCFA}\\.`,
+          ),
         ),
       ).toBeVisible();
-      await expect(plan(page, 'Business').getByText(/Tu paies la différence/)).toBeVisible();
+      await expect(plan(page, 'Business').getByText(/Passe à Business pour/)).toBeVisible();
+      await expect(plan(page, 'Pro').getByRole('button', { name: 'Passer à Pro' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Payer / })).toHaveCount(0);
       await expect(plan(page, 'Starter').getByRole('button')).toHaveCount(0);
     },
   },
@@ -232,19 +237,15 @@ const CASES: Case[] = [
       if (lang === 'fr') {
         await expect(
           business.getByText(
-            new RegExp(
-              `Tu paies la différence : 13[\\s\\u202f\\u00a0]000${FCFA}.*15 crédits de plus`,
-            ),
+            new RegExp(`Passe à Business pour 13[\\s\\u202f\\u00a0]000${FCFA} au lieu de`),
           ),
         ).toBeVisible();
       } else {
         await expect(
-          business.getByText(
-            /You pay the difference: 13,000[\s\u202f\u00a0]FCFA\. You get 15 more credits\./,
-          ),
+          business.getByText(/Upgrade to Business for 13,000[\s\u202f\u00a0]FCFA instead of/),
         ).toBeVisible();
       }
-      await expect(plan(page, 'Starter').getByText(/différence|difference/)).toHaveCount(0);
+      await expect(plan(page, 'Starter').getByText(/Passe à|Upgrade to/)).toHaveCount(0);
     },
   },
   {
@@ -259,7 +260,7 @@ const CASES: Case[] = [
       }),
     title: { fr: 'Formule active', en: 'Plan active' },
     check: async (page) => {
-      await expect(page.getByText(/Tu paies la différence/)).toHaveCount(0);
+      await expect(page.getByText(/Passe à /)).toHaveCount(0);
       await expect(plan(page, 'Business').getByText('Ta formule')).toBeVisible();
     },
   },
@@ -279,7 +280,7 @@ const CASES: Case[] = [
         page.getByText(lang === 'fr' ? /Date limite : \d/ : /Deadline: \p{L}+ \d/u),
       ).toBeVisible();
       await expect(
-        plan(page, 'Pro').getByRole('button', { name: lang === 'fr' ? 'Payer' : 'Pay' }),
+        plan(page, 'Pro').getByRole('button', { name: lang === 'fr' ? 'Payer Pro' : 'Pay Pro' }),
       ).toBeVisible();
     },
   },
@@ -387,7 +388,7 @@ test('S24 : états de /abonnement en anglais (sombre)', async ({ page }, info) =
   expect(errors).toEqual([]);
 });
 
-test('S24 : boutons de paiement grisés, « Bientôt disponible », au clavier et pour un lecteur d’écran', async ({
+test('S25 : boutons de paiement réels, au clavier : [Passer à Pro] ouvre le récapitulatif sans rien payer', async ({
   page,
 }) => {
   const errors = watchConsole(page);
@@ -400,26 +401,26 @@ test('S24 : boutons de paiement grisés, « Bientôt disponible », au clavier e
     calendarMonth: true,
   });
   await page.goto('/abonnement');
-  const change = plan(page, 'Pro').getByRole('button', { name: 'Changer de formule' });
-  await expect(change).toHaveAttribute('aria-disabled', 'true');
-  await expect(change).toHaveAccessibleDescription('Bientôt disponible');
-  const buy = page.getByRole('button', { name: 'Acheter des crédits' });
-  await expect(buy).toHaveAccessibleDescription('Bientôt disponible');
+  const upgrade = plan(page, 'Pro').getByRole('button', { name: 'Passer à Pro' });
+  await expect(upgrade).toBeEnabled();
+  await expect(upgrade).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText('Bientôt disponible')).toHaveCount(0);
 
-  // Atteint au clavier (Tab), sans rien déclencher (ni page, ni appel) sur Entrée.
+  // Atteint au clavier (Tab), ouvre la fenêtre avec Entrée ; Échap la ferme et le focus revient sur le bouton.
   let reached = false;
   for (let n = 0; n < 60 && !reached; n += 1) {
     await page.keyboard.press('Tab');
-    reached = await change.evaluate((el) => el === document.activeElement);
+    reached = await upgrade.evaluate((el) => el === document.activeElement);
   }
   expect(reached).toBe(true);
-  const calls = watchRequests(page, /./);
-  const before = page.url();
+  const posts = watchRequests(page, /\/checkout$/);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Space');
-  await expect(change).toBeFocused();
-  expect(page.url()).toBe(before);
-  expect(calls).toEqual([]);
+  const dialog = page.getByRole('dialog', { name: 'Avant de payer' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(upgrade).toBeFocused();
+  expect(posts).toEqual([]);
   expect(errors).toEqual([]);
 });
 
