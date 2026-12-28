@@ -18,8 +18,11 @@ import {
 } from '@pubeka/ui';
 import { Check, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
+import { usePauseAll, type PauseAllResult } from '../shell/lock-api';
 import { SelectField } from '../settings/select-field';
 import {
   useActivateAdAccount,
@@ -27,7 +30,9 @@ import {
   useConnections,
   useDisconnect,
   useHealthCheck,
+  useLiveAds,
   useStartConnect,
+  liveAdsKey,
   type AdAccount,
   type Health,
   type MetaConnection,
@@ -238,31 +243,163 @@ function StatusLine({ connection }: { connection: MetaConnection }): ReactNode {
   );
 }
 
+/** Déconnexion refusée parce que des publicités diffusent encore (409 `live_campaigns`) : leur nombre, sinon `null`. */
+export function liveBlockedCount(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const meta = error.problem?.meta;
+  if (meta?.reason !== 'live_campaigns') return null;
+  return typeof meta.live_campaigns === 'number' ? meta.live_campaigns : 0;
+}
+
+/** Le résultat d'« arrêter mes publicités » : dit seulement ce que Meta a confirmé (EC-META-07). */
+function PauseResult({ result }: { result: PauseAllResult }): ReactNode {
+  const t = useTranslations('meta.connection.leave');
+  if (result.failed.length > 0) {
+    return (
+      <>
+        {result.paused > 0 ? <p>{t('paused', { count: result.paused })}</p> : null}
+        <p className="text-error font-semibold">
+          {t('pause_failed', { count: result.failed.length })}
+        </p>
+      </>
+    );
+  }
+  if (result.more) {
+    return <p className="font-semibold">{t('pause_more', { count: result.paused })}</p>;
+  }
+  return <p className="font-semibold">{t('paused', { count: result.paused })}</p>;
+}
+
+/** Connexion expirée déconnectée : Pubeka ne peut plus arrêter ces publicités, c'est à la personne de le faire chez Meta. */
+function LeftNotice({ count }: { count: number }): ReactNode {
+  const t = useTranslations('meta.connection.leave');
+  return (
+    <div
+      role="alert"
+      className="border-warn flex flex-col items-start gap-3 rounded-md border border-l-4 p-4"
+    >
+      <p className="font-semibold">{t('left_title', { count })}</p>
+      <p>{t('left_body')}</p>
+      <Button asChild variant="quiet" className="w-full sm:w-auto">
+        <a href="https://adsmanager.facebook.com/" target="_blank" rel="noopener noreferrer">
+          {t('left_cta')}
+        </a>
+      </Button>
+    </div>
+  );
+}
+
 function DisconnectDialog({
+  workspaceId,
   open,
   onOpenChange,
   onConfirm,
-  pending,
+  disconnect,
+  unusable,
 }: {
+  workspaceId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
-  pending: boolean;
+  disconnect: ReturnType<typeof useDisconnect>;
+  /** Connexion expirée ou retirée : Pubeka ne peut plus rien mettre en pause chez Meta. */
+  unusable: boolean;
 }): ReactNode {
   const t = useTranslations('meta.connection');
+  const d = useTranslations('meta.connection.leave');
   const common = useTranslations('common');
+  const client = useQueryClient();
+  const pause = usePauseAll(workspaceId);
+  const ads = useLiveAds(workspaceId, null, open && !unusable);
+  const blocked = liveBlockedCount(disconnect.error);
+  const live = blocked ?? ads.count ?? 0;
+  const mustPause = !unusable && live > 0;
+  const paused = pause.data;
+  const pauseDone = paused?.failed.length === 0 && !paused.more;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent closeLabel={common('close')}>
-        <DialogTitle>{t('disconnect_title')}</DialogTitle>
-        <DialogDescription>{t('disconnect_body')}</DialogDescription>
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row-reverse">
-          <Button disabled={pending} onClick={onConfirm}>
-            {t('disconnect_confirm')}
-          </Button>
-          <DialogClose asChild>
-            <Button variant="quiet">{common('cancel')}</Button>
-          </DialogClose>
+        <div className="flex max-h-[calc(100dvh-5rem)] flex-col gap-5 overflow-y-auto pr-2">
+          <div className="flex flex-col gap-1">
+            <DialogTitle>{t('disconnect_title')}</DialogTitle>
+            <DialogDescription>{t('disconnect_body')}</DialogDescription>
+          </div>
+          {unusable ? (
+            <p className="border-warn text-meta rounded-md border border-l-4 px-4 py-3 font-semibold">
+              {d('unusable')}
+            </p>
+          ) : (
+            <div
+              aria-live="polite"
+              className={cn(
+                'flex flex-col gap-3',
+                mustPause || ads.isError || paused !== undefined
+                  ? 'border-warn rounded-md border border-l-4 p-4'
+                  : null,
+              )}
+            >
+              <p className={cn(mustPause || ads.isError ? 'font-semibold' : 'text-muted')}>
+                {mustPause
+                  ? d('live_title', { count: live })
+                  : ads.isError
+                    ? d('pause_first_title')
+                    : ads.count === null
+                      ? d('checking')
+                      : d('none')}
+              </p>
+              {mustPause || ads.isError ? (
+                <p>{mustPause ? d('live_body') : d('pause_first_body')}</p>
+              ) : null}
+              {mustPause || pause.isPending || paused !== undefined ? (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Button
+                    type="button"
+                    disabled={pause.isPending || (pauseDone && !mustPause)}
+                    aria-busy={pause.isPending}
+                    onClick={() => {
+                      pause.mutate(undefined, {
+                        onSettled: () => {
+                          disconnect.reset();
+                          void client.invalidateQueries({ queryKey: liveAdsKey(workspaceId) });
+                        },
+                      });
+                    }}
+                    className="w-full sm:w-auto"
+                  >
+                    {pause.isPending ? d('pausing') : d('pause')}
+                  </Button>
+                  <Button asChild variant="quiet" className="w-full sm:w-auto">
+                    <Link href="/campagnes">{d('see_campaigns')}</Link>
+                  </Button>
+                </div>
+              ) : null}
+              <div role="status" className="flex flex-col gap-1">
+                {pause.isError ? (
+                  <p className="text-error font-semibold">{d('pause_error')}</p>
+                ) : null}
+                {paused === undefined ? null : <PauseResult result={paused} />}
+              </div>
+            </div>
+          )}
+          {disconnect.isError && blocked === null ? (
+            <p role="alert" className="text-error font-semibold">
+              {t(`errors.${errorKey(disconnect.error)}`)}
+            </p>
+          ) : null}
+          <div className="bg-panel sticky bottom-0 flex flex-col gap-3 pt-2 sm:flex-row-reverse">
+            <Button
+              disabled={disconnect.isPending || mustPause}
+              onClick={onConfirm}
+              className="w-full sm:w-auto"
+            >
+              {t('disconnect_confirm')}
+            </Button>
+            <DialogClose asChild>
+              <Button variant="quiet" className="w-full sm:w-auto">
+                {common('cancel')}
+              </Button>
+            </DialogClose>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
@@ -373,8 +510,17 @@ export function ConnectionPanel({
     );
   }
   if (connection === undefined) {
+    const left = disconnect.data?.liveCampaignsLeft ?? 0;
     return (
-      <ConnectCard workspaceId={workspaceId} isOwner={isOwner} variant={variant} notice={notice} />
+      <div className="flex flex-col gap-6">
+        {left > 0 ? <LeftNotice count={left} /> : null}
+        <ConnectCard
+          workspaceId={workspaceId}
+          isOwner={isOwner}
+          variant={variant}
+          notice={notice}
+        />
+      </div>
     );
   }
 
@@ -387,7 +533,11 @@ export function ConnectionPanel({
       },
     });
   };
-  const failure = check.error ?? disconnect.error ?? startConnect.error;
+  // Un refus « des publicités diffusent encore » est expliqué dans la fenêtre de déconnexion, avec le bouton pour les mettre en pause.
+  const failure =
+    check.error ??
+    (liveBlockedCount(disconnect.error) === null ? disconnect.error : null) ??
+    startConnect.error;
 
   return (
     <div className="flex flex-col gap-6">
@@ -472,9 +622,11 @@ export function ConnectionPanel({
       )}
 
       <DisconnectDialog
+        workspaceId={workspaceId}
         open={confirming}
         onOpenChange={setConfirming}
-        pending={disconnect.isPending}
+        disconnect={disconnect}
+        unusable={unusable}
         onConfirm={() => {
           disconnect.mutate(connection.id, {
             onSuccess: () => {

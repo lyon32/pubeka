@@ -302,7 +302,9 @@
         "forbidden": "Seul le propriétaire de l’espace peut payer.",
         "suspended": "Ton espace est suspendu : tu ne peux pas payer. Écris au support.",
         "too_many": "Trop de demandes. Attends une minute, puis appuie sur Réessayer.",
-        "unknown": "Le paiement n’a pas pu démarrer. Réessaie dans quelques instants."
+        "unknown": "Le paiement n’a pas pu démarrer. Réessaie dans quelques instants.",
+        "choice_required": "Ton espace a changé : choisis ce que tu gardes ci-dessus, puis appuie sur Payer.",
+        "choice_invalid": "Ton choix n’est plus valable : une Page ou une personne a changé. Choisis de nouveau, puis appuie sur Payer."
       }
     },
     "pending": {
@@ -360,7 +362,39 @@
       "expired_title": "Cette demande de paiement a expiré",
       "expired_body": "Rien n’a été activé. Si tu as déjà payé, ne paie pas une deuxième fois : reviens voir ton abonnement dans quelques minutes. Sinon, recommence.",
       "manual_title": "Paiement reçu, vérification en cours",
-      "manual_body": "Nous avons bien reçu l’argent, mais rien n’est encore activé. L’équipe Pubeka regarde ton paiement."
+      "manual_body": "Nous avons bien reçu l’argent, mais rien n’est encore activé. L’équipe Pubeka regarde ton paiement.",
+      "applied_pages": "Tes Pages gardées sont actives. Les autres sont désactivées : Pubeka met leurs publicités en pause, regarde leur état dans tes campagnes.",
+      "applied_members": "Les personnes que tu n’as pas gardées n’ont plus accès à cet espace. Leur travail reste.",
+      "choice_missing_title": "Il reste un choix à faire",
+      "choice_missing_pages": "Tu as plus de Pages actives que ta formule n’en permet. Choisis celles que tu gardes : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
+      "choice_missing_members": "Ton équipe compte plus de personnes que ta formule n’en permet. Retire des personnes : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
+      "choice_missing_both": "Tu as plus de Pages actives et plus de personnes dans l’équipe que ta formule n’en permet. Fais les deux choix : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
+      "choose_pages": "Choisir mes Pages",
+      "choose_team": "Choisir mon équipe"
+    },
+    "keep": {
+      "title": "Choisis ce que tu gardes",
+      "intro": "La formule {plan} permet moins que ce que tu as aujourd’hui. Choisis avant de payer : Pubeka ne choisit jamais à ta place.",
+      "pages_need": "{active, plural, one {Tu as # Page active} other {Tu as # Pages actives}}. Cette formule en permet {limit}.",
+      "pages_legend": "Pages à garder",
+      "pages_counter": "{chosen, plural, one {# sur {limit} choisie} other {# sur {limit} choisies}}",
+      "pages_limit_hint": "Tu as choisi le maximum. Décoche une Page pour en choisir une autre.",
+      "pages_effect": "Quand ta nouvelle formule commence, les Pages que tu ne gardes pas sont désactivées et leurs publicités sont mises en pause. Tu pourras changer de Page plus tard, dans les Réglages.",
+      "pages_loading": "Chargement de tes Pages…",
+      "pages_load_failed": "Tes Pages n’ont pas pu être chargées. Vérifie ton téléphone, puis appuie sur Réessayer.",
+      "members_need": "{count, plural, one {Ton équipe compte # personne} other {Ton équipe compte # personnes}}. Cette formule en permet {limit}, toi comprise.",
+      "members_owner": "Toi, propriétaire",
+      "members_owner_hint": "Tu restes toujours dans l’équipe.",
+      "members_legend": "Personnes à garder",
+      "members_counter": "{chosen, plural, one {# sur {limit} choisie, en plus de toi} other {# sur {limit} choisies, en plus de toi}}",
+      "members_limit_hint": "Tu as choisi le maximum. Décoche une personne pour en choisir une autre.",
+      "members_none": "Cette formule ne garde que toi dans l’équipe. Ces personnes perdent l’accès :",
+      "members_effect": "Quand ta nouvelle formule commence, les personnes que tu ne gardes pas perdent l’accès à cet espace. Leur travail reste, et tu pourras les inviter de nouveau.",
+      "members_confirm": "Je confirme : les personnes non cochées perdent l’accès à cet espace.",
+      "members_confirm_none": "Je confirme : ces personnes perdent l’accès à cet espace.",
+      "members_loading": "Chargement de ton équipe…",
+      "members_load_failed": "Ton équipe n’a pas pu être chargée. Vérifie ton téléphone, puis appuie sur Réessayer.",
+      "pay_hint": "Fais ton choix ci-dessus pour pouvoir payer."
     }
   },
   "dashboard": {
@@ -482,7 +516,8 @@
         "workspace_read_only": "L’espace est en lecture seule : l’équipe ne peut pas être modifiée.",
         "validation_failed": "Vérifie l’adresse e-mail.",
         "generic": "L’action n’a pas abouti. Réessaie dans quelques instants."
-      }
+      },
+      "over_limit": "Ton équipe compte {count} personnes, ta formule en permet {limit}. Retire {extra, plural, one {# personne} other {# personnes}} : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité."
     },
     "notifications": {
       "title": "Notifications",
@@ -641,7 +676,7 @@
       "rechecking": "Vérification…",
       "disconnect": "Déconnecter",
       "disconnect_title": "Déconnecter Meta ?",
-      "disconnect_body": "Pubeka n’aura plus accès à ton compte et tes Pages seront désactivées. Tes campagnes déjà publiées restent actives chez Meta. Tu peux aussi retirer l’autorisation dans les réglages de Facebook.",
+      "disconnect_body": "Pubeka n’aura plus accès à ton compte Meta et tes Pages seront désactivées. Tu pourras te reconnecter quand tu veux.",
       "disconnect_confirm": "Déconnecter",
       "only_owner": "Seul le propriétaire de l’espace gère la connexion Meta.",
       "errors": {
@@ -649,6 +684,25 @@
         "forbidden": "Seul le propriétaire de l’espace peut faire cela.",
         "unavailable": "Meta n’est pas disponible pour le moment. Réessaie plus tard.",
         "generic": "Meta ne répond pas. Réessaie dans quelques instants."
+      },
+      "leave": {
+        "unusable": "Ta connexion n’est plus valable : Pubeka ne peut plus mettre tes publicités en pause. Celles qui tournent encore continuent chez Meta.",
+        "checking": "Vérification de tes publicités…",
+        "none": "Aucune publicité ne tourne en ce moment. Tu peux déconnecter Meta.",
+        "pause_first_title": "Mets tes publicités en pause avant",
+        "pause_first_body": "Pubeka ne déconnecte pas Meta tant que des publicités tournent. Si la déconnexion est refusée, mets-les en pause puis recommence.",
+        "live_title": "{count, plural, one {# publicité tourne encore} other {# publicités tournent encore}}",
+        "live_body": "Mets-les en pause d’abord, puis déconnecte Meta. Tu pourras les relancer toi-même après t’être reconnecté.",
+        "pause": "Mettre mes publicités en pause",
+        "pausing": "Mise en pause…",
+        "see_campaigns": "Voir mes campagnes",
+        "paused": "{count, plural, one {# publicité est en pause.} other {# publicités sont en pause.}}",
+        "pause_more": "{count, plural, one {# publicité est en pause.} other {# publicités sont en pause.}} Il en reste : appuie encore sur Mettre mes publicités en pause.",
+        "pause_failed": "{count, plural, one {# publicité n’a pas pu être mise en pause.} other {# publicités n’ont pas pu être mises en pause.}} Appuie encore sur Mettre mes publicités en pause.",
+        "pause_error": "La mise en pause n’a pas abouti. Vérifie ton téléphone, puis réessaie.",
+        "left_title": "{count, plural, one {# publicité tourne encore chez Meta} other {# publicités tournent encore chez Meta}}",
+        "left_body": "Ta connexion avait expiré : Pubeka ne peut plus les arrêter. Ouvre le Gestionnaire de publicités de Meta pour les mettre en pause.",
+        "left_cta": "Ouvrir le Gestionnaire de publicités de Meta (nouvel onglet)"
       }
     },
     "ad_accounts": {
@@ -811,11 +865,9 @@
       "empty_body": "Connecte ton compte Meta pour retrouver tes Pages Facebook.",
       "empty_cta": "Connecter Meta",
       "count": "{active} sur {limit} Pages actives",
-      "limit_reached": "Ta formule est au maximum. Désactive une Page ou passe à la formule supérieure.",
-      "starter_hint": "Tu pourras changer de Page le mois prochain si tu as lancé une campagne avec celle-ci.",
+      "limit_reached": "Tu es au maximum de ta formule. Change de Page active, ou passe à la formule supérieure.",
       "active": "Active",
       "inactive": "Inactive",
-      "locked": "Page verrouillée : une campagne a été lancée avec elle pendant cette période. Tu pourras la désactiver à la période suivante.",
       "instagram_linked": "Instagram lié",
       "instagram_missing": "Pas d’Instagram",
       "whatsapp_linked": "WhatsApp lié",
@@ -824,15 +876,47 @@
       "ad_address": "Ton des pubs",
       "address_vous": "Vouvoiement (« vous »)",
       "address_tu": "Tutoiement (« tu »)",
-      "only_owner": "Seul le propriétaire active ou désactive une Page. Les éditeurs règlent la langue et le ton des pubs.",
+      "only_owner": "Seul le propriétaire choisit les Pages actives. Les éditeurs règlent la langue et le ton des pubs.",
       "errors": {
-        "limit": "Ta formule ne permet pas d’activer plus de Pages. Désactive une Page ou passe à la formule supérieure.",
-        "locked": "Cette Page est verrouillée pour la période : une campagne a été lancée avec elle.",
+        "limit": "Ta formule ne permet pas autant de Pages actives. Choisis-en moins, ou passe à la formule supérieure.",
         "forbidden": "Tu n’as pas le droit de faire cela. Demande au propriétaire de l’espace.",
         "read_only": "Ton abonnement est expiré : renouvelle-le pour modifier tes Pages.",
-        "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants."
+        "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants.",
+        "stale": "Une Page a changé. Recharge la page, puis recommence."
       },
-      "admin_read_only": "Cet espace est en lecture seule : l’équipe Pubeka l’a décidé."
+      "admin_read_only": "Cet espace est en lecture seule : l’équipe Pubeka l’a décidé.",
+      "over_limit": "Tu as {active} Pages actives, ta formule en permet {limit}. Choisis celles que tu gardes : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
+      "choose": "Choisir mes Pages",
+      "change": {
+        "title": "Changer de Page active",
+        "body": "Ta formule permet {limit, plural, one {# Page active} other {# Pages actives}}. Choisis celles que tu veux utiliser.",
+        "legend": "Pages actives",
+        "counter": "{chosen, plural, one {# sur {limit} choisie} other {# sur {limit} choisies}}",
+        "limit_hint": "Tu as choisi le maximum. Décoche une Page pour en choisir une autre.",
+        "now_active": "Active en ce moment",
+        "leaving_title": "Tu quittes une Page",
+        "leaving_ads": "{count, plural, one {# publicité de « {name} » sera mise en pause.} other {# publicités de « {name} » seront mises en pause.}}",
+        "leaving_none": "« {name} » n’a aucune publicité en cours.",
+        "leaving_loading": "Recherche des publicités de « {name} »…",
+        "leaving_unknown": "Les publicités de « {name} », s’il y en a, seront mises en pause.",
+        "leaving_effect": "Tu les relances toi-même quand tu veux, si la Page redevient active.",
+        "confirm": "Confirmer le changement",
+        "saving": "Enregistrement…",
+        "errors": {
+          "limit": "Ta formule ne permet pas autant de Pages actives. Choisis-en moins, ou passe à la formule supérieure.",
+          "stale": "Une Page a changé. Ferme cette fenêtre, regarde tes Pages, puis recommence.",
+          "forbidden": "Tu n’as pas le droit de faire cela. Demande au propriétaire de l’espace.",
+          "read_only": "Ton abonnement est expiré : renouvelle-le pour modifier tes Pages.",
+          "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants."
+        }
+      },
+      "changed": "Tes Pages actives sont à jour.",
+      "pause": {
+        "paused": "{count, plural, one {# publicité est en pause} other {# publicités sont en pause}}. Tu pourras les relancer toi-même.",
+        "paused_more": "{count, plural, one {# publicité est en pause} other {# publicités sont en pause}}. Il en reste à mettre en pause : Pubeka continue, regarde leur état dans tes campagnes.",
+        "pending": "Pubeka n’a pas encore pu mettre en pause les publicités des Pages que tu as quittées. Il continue d’essayer : regarde leur état dans tes campagnes."
+      },
+      "change_open": "Changer de Page active"
     },
     "brand": {
       "loading": "Chargement du kit de marque…",
@@ -1300,10 +1384,9 @@
             "title_nocount": "Tu as publié toutes les campagnes de ce mois"
           },
           "page_limit": {
-            "title": "Cette Page n’est pas dans ta formule.",
-            "body": "Elle sera utilisable à partir du {date}. Ta campagne reste en brouillon.",
-            "body_nodate": "Choisis une Page de ta formule ou passe à une formule supérieure. Ta campagne reste en brouillon.",
-            "action": "Voir les formules"
+            "title": "Cette Page n’est pas active dans ta formule.",
+            "body": "Active-la dans tes Pages, ou choisis une autre Page. Ta campagne reste en brouillon.",
+            "action": "Changer de Page active"
           },
           "fields": {
             "title": "Corrige ces points avant de publier",
@@ -1406,6 +1489,16 @@
             "title": "Ton visuel n’est plus disponible.",
             "body": "Il a expiré ou ses fichiers ont été supprimés. Crée-en un nouveau ou choisis-en un autre. Ta campagne reste en brouillon.",
             "action": "Choisir un visuel"
+          },
+          "choice_pages": {
+            "title": "Choisis tes Pages avant de publier.",
+            "body": "Ta formule permet moins de Pages que tu n’en as d’actives. Tant que tu n’as pas choisi, tu ne peux pas publier. Ta campagne reste en brouillon.",
+            "action": "Choisir mes Pages"
+          },
+          "choice_members": {
+            "title": "Choisis ton équipe avant de publier.",
+            "body": "Ta formule permet moins de membres que ton équipe n’en compte. Retire des personnes, puis reviens publier. Ta campagne reste en brouillon.",
+            "action": "Choisir mon équipe"
           }
         },
         "reserve": {
@@ -1645,10 +1738,15 @@
       "stale": "La campagne a changé entre-temps. Recharge la page puis réessaie.",
       "invalid_state": "Cette action n’est pas possible dans l’état actuel de la campagne.",
       "read_only": "Ton espace est en lecture seule.",
-      "page_limit": "Cette Page n’est plus dans ta formule.",
+      "page_limit": "Cette Page n’est pas active dans ta formule.",
       "rate_limited": "Trop de demandes. Réessaie dans quelques minutes.",
       "unknown": "Une erreur est survenue.",
-      "nothing_changed": "Rien n’a changé sur ta campagne."
+      "nothing_changed": "Rien n’a changé sur ta campagne.",
+      "page_limit_action": "Changer de Page active",
+      "choice_pages": "Choisis tes Pages avant de continuer : ta formule en permet moins que tu n’en as d’actives.",
+      "choice_pages_action": "Choisir mes Pages",
+      "choice_members": "Choisis ton équipe avant de continuer : ta formule permet moins de membres que ton équipe n’en compte.",
+      "choice_members_action": "Choisir mon équipe"
     },
     "confirm": {
       "resume_title": "Reprendre la diffusion ?",

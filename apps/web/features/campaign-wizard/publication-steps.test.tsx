@@ -816,11 +816,35 @@ describe('Étape Publier — chaque erreur (APPFLOW §8.6)', () => {
     );
   });
 
-  it('Page hors formule : la date à partir de laquelle elle sera utilisable', async () => {
-    await failWith(
-      problem('page_limit_reached', 402, { available_from: '2026-11-01T00:00:00.000Z' }),
+  it('EC-CAMP-03 : Page hors formule, aucun délai, lien vers les Pages actives', async () => {
+    await failWith(problem('page_limit_reached', 402, { upgrade_to: 'pro' }));
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Cette Page n’est pas active dans ta formule.')).toBeVisible();
+    expect(alert.textContent).not.toMatch(/utilisable à partir/);
+    dom(within(alert).getByRole('link', { name: 'Changer de Page active' })).toHaveAttribute(
+      'href',
+      '/reglages/pages',
     );
-    dom(await screen.findByText(/Elle sera utilisable à partir du 1 novembre\./)).toBeVisible();
+  });
+
+  it('EC-CAMP-09 : choix des Pages manquant, message et lien vers les Pages', async () => {
+    await failWith(problem('page_limit_reached', 402, { reason: 'choice_required' }));
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Choisis tes Pages avant de publier.')).toBeVisible();
+    dom(within(alert).getByRole('link', { name: 'Choisir mes Pages' })).toHaveAttribute(
+      'href',
+      '/reglages/pages',
+    );
+  });
+
+  it('EC-TEAM-07 : choix de l’équipe manquant, message et lien vers l’équipe', async () => {
+    await failWith(problem('member_limit_reached', 402, { reason: 'choice_required' }));
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Choisis ton équipe avant de publier.')).toBeVisible();
+    dom(within(alert).getByRole('link', { name: 'Choisir mon équipe' })).toHaveAttribute(
+      'href',
+      '/reglages/equipe',
+    );
   });
 
   it('champs à corriger : la liste des points et le retour à la proposition', async () => {

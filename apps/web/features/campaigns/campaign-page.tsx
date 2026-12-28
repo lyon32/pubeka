@@ -4,6 +4,8 @@
 // Meta est appelé d'abord par le serveur : un message d'erreur veut toujours dire « rien n'a changé » (EC-META-07).
 import {
   Button,
+  buttonVariants,
+  cn,
   Card,
   Dialog,
   DialogClose,
@@ -18,7 +20,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { STATUSES, useCampaignDetail, useControlCampaign, type CampaignStatus } from './api';
-import { controlFailureOf } from './control-errors';
+import { choiceLinkOf, controlFailureOf } from './control-errors';
 import { RejectionBanner } from './rejection-banner';
 import { AdsTab } from './tab-ads';
 import { HistoryTab } from './tab-history';
@@ -84,6 +86,7 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
     ? undefined
     : t(workspace.status === 'grace' ? 'renew_tooltip' : 'admin_tooltip');
   const failure = control.isError ? controlFailureOf(control.error) : null;
+  const choice = failure === null ? null : choiceLinkOf(failure.kind);
   const published = status !== 'draft' && status !== 'publishing' && status !== 'error';
 
   const run = (action: 'pause' | 'resume' | 'recover' | 'copy'): void => {
@@ -217,6 +220,17 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
               <p className="text-sm">{failure.metaMessage}</p>
             )}
             <p className="text-meta text-muted">{errors('nothing_changed')}</p>
+            {choice === null ? null : (
+              <Link
+                href={choice.href}
+                className={cn(
+                  buttonVariants({ variant: 'primary' }),
+                  'mt-2 w-full sm:w-auto sm:self-start',
+                )}
+              >
+                {errors(choice.action)}
+              </Link>
+            )}
           </Card>
         )}
       </div>

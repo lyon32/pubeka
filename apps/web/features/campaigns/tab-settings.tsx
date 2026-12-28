@@ -2,13 +2,14 @@
 // Onglet « Réglages » (APPFLOW §11.3) : ce qui a été publié, et sa modification sans recréer la publicité (S18b). Meta est appelé d'abord
 // par le serveur : l'écran montre toujours les valeurs enregistrées, dit ce qui a été appliqué quand une partie échoue, et ne renvoie
 // jamais tout seul une demande au résultat incertain (EC-META-05). Objectif, Page et date de début : « Dupliquer ».
-import { Button, Card } from '@pubeka/ui';
+import { Button, buttonVariants, Card, cn } from '@pubeka/ui';
+import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import type { Campaign } from '../campaign-wizard/proposal-api';
 import { useCampaignAds, useModifyCampaign } from './api';
-import { controlFailureOf } from './control-errors';
+import { choiceLinkOf, controlFailureOf } from './control-errors';
 import { FxAttributionLink, moneyText, useUiLocale } from './money';
 import { countryName, SettingsForm } from './settings-form';
 import {
@@ -144,6 +145,7 @@ function UpdateFailureCard({ error }: { error: unknown }): ReactNode {
   const errors = useTranslations('campaigns.errors');
   const failure = updateFailureOf(error);
   const control = controlFailureOf(error);
+  const choice = choiceLinkOf(control.kind);
   return (
     <Card
       ref={showResult}
@@ -171,6 +173,17 @@ function UpdateFailureCard({ error }: { error: unknown }): ReactNode {
             ? t('failure.rest_not_applied')
             : errors('nothing_changed')}
       </p>
+      {choice === null ? null : (
+        <Link
+          href={choice.href}
+          className={cn(
+            buttonVariants({ variant: 'primary' }),
+            'mt-2 w-full sm:w-auto sm:self-start',
+          )}
+        >
+          {errors(choice.action)}
+        </Link>
+      )}
     </Card>
   );
 }

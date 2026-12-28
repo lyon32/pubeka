@@ -34,19 +34,13 @@ export interface FailurePanelProps {
 
 type KeyedKind = Exclude<PublishFailureKind, 'liability' | 'meta_known' | 'unknown'>;
 
-function formatDate(day: string, locale: UiLocale): string {
-  return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-US', {
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  }).format(new Date(day));
-}
-
 const LINKS: Partial<Record<KeyedKind, string>> = {
   reconnect: '/reglages/comptes-meta',
   not_connected: '/reglages/comptes-meta',
   quota: '/abonnement',
-  page_limit: '/abonnement',
+  page_limit: '/reglages/pages',
+  choice_pages: '/reglages/pages',
+  choice_members: '/reglages/equipe',
   account_currency: '/reglages/comptes-meta',
   read_only: '/abonnement',
 };
@@ -145,15 +139,11 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
           : t('quota.body', { plan: quotaPlanName })
       : kind === 'visual_unusable'
         ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.body`)
-        : kind === 'page_limit'
-          ? failure.availableFrom === null || failure.availableFrom === undefined
-            ? t('page_limit.body_nodate')
-            : t('page_limit.body', { date: formatDate(failure.availableFrom, ui) })
-          : kind === 'total_changed'
-            ? total === null
-              ? t('total_changed.body_nofx')
-              : t('total_changed.body', { amount })
-            : t(`${kind}.body`);
+        : kind === 'total_changed'
+          ? total === null
+            ? t('total_changed.body_nofx')
+            : t('total_changed.body', { amount })
+          : t(`${kind}.body`);
   const link = LINKS[kind];
 
   const title =

@@ -194,8 +194,8 @@ const ERRORS: {
     name: 'Page hors formule',
     capture: 'publier-erreur-page-hors-formule',
     status: 402,
-    body: { code: 'page_limit_reached', meta: { available_from: '2026-11-01T00:00:00.000Z' } },
-    text: /Elle sera utilisable à partir du 1 novembre/,
+    body: { code: 'page_limit_reached', meta: { upgrade_to: 'pro' } },
+    text: 'Cette Page n’est pas active dans ta formule.',
   },
   {
     name: 'champs à corriger',

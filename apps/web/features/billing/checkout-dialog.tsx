@@ -15,8 +15,18 @@ import {
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { useUiLocale } from '../campaigns/money';
+import { usePages } from '../meta-connection/api';
+import { useMembers } from '../settings/members-api';
 import { useCheckout, type Billing, type BillingPlan, type PlanCode } from './api';
 import { formatLongDate, lastUsableDay, upgradeOffer, type BillingState } from './billing-model';
+import { KeepChoice } from './keep-choice';
+import {
+  EMPTY_SELECTION,
+  keepNeeds,
+  keepPayload,
+  keepReady,
+  type KeepSelection,
+} from './keep-model';
 import {
   CREDIT_PRESETS,
   checkoutErrorKind,
@@ -133,6 +143,7 @@ function CheckoutBody({
   const locale = useUiLocale();
   const checkout = useCheckout(workspaceId);
   const [qtyText, setQtyText] = useState('5');
+  const [selection, setSelection] = useState<KeepSelection>(EMPTY_SELECTION);
 
   const plan =
     request.purpose === 'credits'
@@ -159,22 +170,45 @@ function CheckoutBody({
   }
   const unavailable = request.purpose === 'upgrade' && offer === null;
 
+  // Formule plus petite : le choix se fait AVANT de payer (d'après les chiffres déjà chargés), jamais en découvrant une erreur.
+  const needs =
+    request.purpose === 'subscription' && plan !== null ? keepNeeds(plan, billing.quotas) : null;
+  const choosing = needs !== null && (needs.pages || needs.members);
+  const pagesList = usePages(workspaceId, needs?.pages === true);
+  const membersList = useMembers(workspaceId, needs?.members === true);
+  const choiceDone =
+    needs === null ||
+    !choosing ||
+    (keepReady(needs, selection) &&
+      (!needs.pages || pagesList.isSuccess) &&
+      (!needs.members || membersList.isSuccess));
+
   const kind = checkout.isError ? checkoutErrorKind(checkout.error) : null;
   const deadEnd = kind !== null && DEAD_ENDS.includes(kind);
   const busy = checkout.isPending || checkout.isSuccess;
-  const ready = amountXaf !== null && !unavailable;
+  const ready = amountXaf !== null && !unavailable && choiceDone;
 
   const pay = (): void => {
     if (busy || !ready) return;
     checkout.mutate(
       request.purpose === 'credits'
         ? { purpose: 'credits', creditsQty: qty ?? undefined }
-        : { purpose: request.purpose, planCode: request.planCode },
+        : {
+            purpose: request.purpose,
+            planCode: request.planCode,
+            ...(needs !== null && choosing ? keepPayload(needs, selection) : {}),
+          },
+      {
+        onError: (error) => {
+          // Le choix ne tient plus : les listes sont relues, et la personne choisit de nouveau.
+          if (checkoutErrorKind(error) === 'choice_invalid') setSelection(EMPTY_SELECTION);
+        },
+      },
     );
   };
 
   return (
-    <div className="flex max-h-[calc(100dvh-5rem)] flex-col gap-5 overflow-y-auto">
+    <div className="flex max-h-[calc(100dvh-5rem)] flex-col gap-5 overflow-y-auto pr-2">
       <div>
         <DialogTitle>{t('checkout.title')}</DialogTitle>
       </div>
@@ -183,6 +217,17 @@ function CheckoutBody({
           text={qtyText}
           onChange={setQtyText}
           unitPrice={formatXaf(billing.credit_price.xaf, locale)}
+        />
+      ) : null}
+      {needs !== null && choosing && plan !== null ? (
+        <KeepChoice
+          workspaceId={workspaceId}
+          planName={t(`plan.${plan.code}`)}
+          needs={needs}
+          selection={selection}
+          onChange={(next) => {
+            setSelection((current) => ({ ...current, ...next }));
+          }}
         />
       ) : null}
       <dl className="border-line divide-line divide-y border-y">
@@ -211,10 +256,13 @@ function CheckoutBody({
           {t(`checkout.error.${kind}`)}
         </p>
       )}
+      {choosing && !choiceDone && kind === null ? (
+        <p className="text-meta text-muted">{t('keep.pay_hint')}</p>
+      ) : null}
       <div role="status" className="sr-only">
         {checkout.isPending ? t('checkout.paying') : ''}
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row-reverse">
+      <div className="bg-panel sticky bottom-0 flex flex-col gap-3 pt-2 sm:flex-row-reverse">
         {deadEnd || unavailable ? null : (
           <Button
             type="button"

@@ -508,6 +508,42 @@ describe('Page de campagne — en-tête et actions (APPFLOW §11.1-11.2)', () =>
     expect(alert.textContent).toContain('Rien n’a changé sur ta campagne.');
   });
 
+  it.each([
+    [
+      'page_limit_reached',
+      402,
+      'Choisis tes Pages avant de continuer',
+      'Choisir mes Pages',
+      '/reglages/pages',
+    ],
+    [
+      'member_limit_reached',
+      402,
+      'Choisis ton équipe avant de continuer',
+      'Choisir mon équipe',
+      '/reglages/equipe',
+    ],
+  ] as const)(
+    'EC-CAMP-09 / EC-TEAM-07 : reprendre avec un choix manquant (%s) dit quoi faire et mène à l’écran du choix',
+    async (code, status, text, action, href) => {
+      stubApi(
+        ROUTES({
+          'GET /c': json(campaign({ status: 'paused' })),
+          'POST /c/resume': problem(code, status, { reason: 'choice_required' }),
+        }),
+      );
+      mount(page());
+      fireEvent.click(await screen.findByRole('button', { name: 'Reprendre' }));
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reprendre' }),
+      );
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain(text);
+      expect(alert.textContent).toContain('Rien n’a changé sur ta campagne.');
+      expect(within(alert).getByRole('link', { name: action }).getAttribute('href')).toBe(href);
+    },
+  );
+
   it('interrupteur de sécurité (503 publish_disabled) : message dédié', async () => {
     stubApi(
       ROUTES({

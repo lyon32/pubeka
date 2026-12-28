@@ -218,6 +218,64 @@ describe('états finaux', () => {
     expect(urls().some((u) => u.endsWith('/billing'))).toBe(true);
   });
 
+  it('EC-CAMP-03 : formule plus petite appliquée, dit simplement ce qui a changé sans annoncer une pause non confirmée', async () => {
+    setup([
+      payment({
+        status: 'succeeded',
+        fees_xaf: 0,
+        debited_xaf: 5000,
+        pages_status: 'applied',
+        members_status: 'applied',
+      }),
+    ]);
+    renderCheck();
+    await settle();
+    expect(
+      screen.getByText(/Tes Pages gardées sont actives\. Les autres sont désactivées/),
+    ).toBeTruthy();
+    expect(screen.getByText(/n’ont plus accès à cet espace/)).toBeTruthy();
+    expect(screen.queryByText(/sont en pause/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Choisir mes Pages' })).toBeNull();
+  });
+
+  it('EC-CAMP-09 : choix manquant, le paiement est confirmé et la page mène vers le choix des Pages', async () => {
+    setup([
+      payment({
+        status: 'succeeded',
+        fees_xaf: 0,
+        debited_xaf: 5000,
+        pages_status: 'choice_missing',
+        members_status: 'not_needed',
+      }),
+    ]);
+    renderCheck();
+    await settle();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Paiement confirmé');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toMatch(/ni publier, ni modifier, ni reprendre une publicité/);
+    expect(screen.getByRole('link', { name: 'Choisir mes Pages' }).getAttribute('href')).toBe(
+      '/reglages/pages',
+    );
+    expect(screen.queryByRole('link', { name: 'Choisir mon équipe' })).toBeNull();
+  });
+
+  it('EC-TEAM-07 : équipe à choisir, lien vers l’écran d’équipe', async () => {
+    setup([
+      payment({
+        status: 'succeeded',
+        fees_xaf: 0,
+        debited_xaf: 5000,
+        pages_status: 'not_needed',
+        members_status: 'choice_missing',
+      }),
+    ]);
+    renderCheck();
+    await settle();
+    expect(screen.getByRole('link', { name: 'Choisir mon équipe' }).getAttribute('href')).toBe(
+      '/reglages/equipe',
+    );
+  });
+
   it('montée : « Tu es passé à Pro », la fin ne bouge pas', async () => {
     setup([payment({ status: 'succeeded', purpose: 'upgrade', fees_xaf: 0, debited_xaf: 7000 })]);
     renderCheck();

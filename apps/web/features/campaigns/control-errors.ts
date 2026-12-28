@@ -14,6 +14,8 @@ export type ControlFailureKind =
   | 'invalid_state'
   | 'read_only'
   | 'page_limit'
+  | 'choice_pages'
+  | 'choice_members'
   | 'rate_limited'
   | 'unknown';
 
@@ -26,6 +28,18 @@ export interface ControlFailure {
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+/** Où aller régler une Page ou une équipe au-dessus de la formule, et le texte du bouton ; `null` pour les autres erreurs. */
+export function choiceLinkOf(kind: ControlFailureKind): {
+  href: string;
+  action: 'page_limit_action' | 'choice_pages_action' | 'choice_members_action';
+} | null {
+  if (kind === 'page_limit') return { href: '/reglages/pages', action: 'page_limit_action' };
+  if (kind === 'choice_pages') return { href: '/reglages/pages', action: 'choice_pages_action' };
+  if (kind === 'choice_members')
+    return { href: '/reglages/equipe', action: 'choice_members_action' };
+  return null;
 }
 
 export function controlFailureOf(error: unknown): ControlFailure {
@@ -59,7 +73,9 @@ export function controlFailureOf(error: unknown): ControlFailure {
     case 'workspace_locked':
       return { kind: 'read_only' };
     case 'page_limit_reached':
-      return { kind: 'page_limit' };
+      return { kind: meta.reason === 'choice_required' ? 'choice_pages' : 'page_limit' };
+    case 'member_limit_reached':
+      return { kind: meta.reason === 'choice_required' ? 'choice_members' : 'unknown' };
     case 'rate_limited':
       return {
         kind: 'rate_limited',
