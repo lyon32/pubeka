@@ -61,7 +61,7 @@ const members = async (workspaceId: string) => {
 describe('EC-PAGE-02 deux onglets, deux choix de Pages au même instant (vraie base)', () => {
   it('finit sur l’un des deux choix complet, jamais un mélange, jamais au-dessus du maximum', async () => {
     for (let round = 0; round < 5; round++) {
-      const { workspaceId } = await space(`pc-replace-${round}`);
+      const { workspaceId } = await space('pc-replace-' + String(round));
       const p = await pages(workspaceId, 4, true);
       const a = [p[0] ?? '', p[1] ?? ''].sort();
       const b = [p[2] ?? '', p[3] ?? ''].sort();
@@ -133,7 +133,7 @@ describe('EC-TEAM-07 la limite de membres tient sous la course (vraie base)', ()
     });
     expect(sub.error).toBeNull();
     const users = await Promise.all(
-      Array.from({ length: 4 }, (_, i) => createTestUser({ label: `pc-add-${i}` })),
+      Array.from({ length: 4 }, (_, i) => createTestUser({ label: 'pc-add-' + String(i) })),
     );
     const results = await Promise.all(
       users.map((u) =>
@@ -143,18 +143,22 @@ describe('EC-TEAM-07 la limite de membres tient sous la course (vraie base)', ()
       ),
     );
     expect(results.filter((r) => r.error === null)).toHaveLength(1);
-    expect(results.filter((r) => r.error !== null).every((r) => r.error?.code === '23514')).toBe(
-      true,
-    );
+    expect(results.filter((r) => r.error !== null).map((r) => r.error.code)).toEqual([
+      '23514',
+      '23514',
+      '23514',
+    ]);
     expect(await members(workspaceId)).toHaveLength(2);
   });
 
   it('une confirmation qui retire des membres et des ajouts au même instant : jamais plus que la formule', async () => {
     for (let round = 0; round < 3; round++) {
-      const { workspaceId, ownerId } = await space(`pc-members-confirm-${round}`);
+      const { workspaceId, ownerId } = await space('pc-members-confirm-' + String(round));
       await subscribe(workspaceId, 'business');
       const team = await Promise.all(
-        Array.from({ length: 3 }, (_, i) => createTestUser({ label: `pc-team-${round}-${i}` })),
+        Array.from({ length: 3 }, (_, i) =>
+          createTestUser({ label: 'pc-team-' + String(round) + '-' + String(i) }),
+        ),
       );
       for (const u of team) {
         const r = await svc
@@ -174,12 +178,14 @@ describe('EC-TEAM-07 la limite de membres tient sous la course (vraie base)', ()
       });
       expect(res.error).toBeNull();
       const newcomers = await Promise.all(
-        Array.from({ length: 2 }, (_, i) => createTestUser({ label: `pc-new-${round}-${i}` })),
+        Array.from({ length: 2 }, (_, i) =>
+          createTestUser({ label: 'pc-new-' + String(round) + '-' + String(i) }),
+        ),
       );
       const [confirmRes] = await Promise.all([
         svc.rpc('confirm_payment', {
           p_payment: res.data?.[0]?.payment_id ?? '',
-          p_transaction_id: `tx_pcm_${round}_${workspaceId}`,
+          p_transaction_id: 'tx_pcm_' + String(round) + '_' + workspaceId,
           p_requested_amount: 12000,
           p_currency: 'XAF',
           p_debited_amount: 12000,

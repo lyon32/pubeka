@@ -556,14 +556,21 @@ await check('EC-CAMP-02 : supprimer un brouillon (none) ou une campagne released
 });
 await check('EC-PAY-13 : transfert de propriété : le nouveau propriétaire garde son propre essai pour un autre espace, l’ancien ne récupère pas le sien', async () => {
   const a = await space(); const b = await space();
-  await trial(a, AT);
   await db.query(`insert into public.workspace_members (workspace_id,profile_id,role,invited_by) values ($1,$2,'editor',$3)`, [a.ws, b.owner, a.owner]);
+  await trial(a, AT);   // l'essai (Starter, 1 membre) vient après : l'équipe est déjà au-dessus de sa limite, le transfert ne touche pas à la liste
   await svc(`select public.transfer_ownership($1,$2,$3)`, [a.ws, b.owner, a.owner]);
   const onTransferred = await trial(a, '2027-06-01T00:00:00Z', b.owner, a.ws);          // l'espace transféré a déjà eu son essai
   const second = (await one(`insert into public.workspaces (name, owner_id) values ('Ancien', $1) returning id`, [a.owner])).id;
   const oldOwner = await trial(a, '2027-06-01T00:00:00Z', a.owner, second);              // l'ancien propriétaire a consommé son essai
   const newOwner = await trial(b, '2027-06-01T00:00:00Z');                               // le nouveau a le sien intact
   return onTransferred === 'trial_already_used' && oldOwner === 'trial_already_used' && newOwner === 'started';
+});
+await check('EC-TEAM-07 : transfert de propriété quand l’équipe est exactement à la limite de sa formule (Pro, 2 membres) : réussi, mêmes membres', async () => {
+  const a = await space();
+  await subscribe(a, { start: '2027-01-01T00:00:00Z', end: '2027-02-01T00:00:00Z' });
+  await svc(`select public.transfer_ownership($1,$2,$3)`, [a.ws, a.editor, a.owner]);
+  const rows = await q(`select profile_id, role from public.workspace_members where workspace_id=$1`, [a.ws]);
+  return rows.length === 2 && rows.find((r) => r.profile_id === a.editor)?.role === 'owner' && rows.find((r) => r.profile_id === a.owner)?.role === 'editor';
 });
 await check('EC-CAMP-02 : la ligne du quota disparaît avec l’espace supprimé (cascade) mais pas avec la campagne (pas de clé vers campaigns)', async () => {
   const fk = await q(`select confrelid::regclass::text t from pg_constraint where conrelid='private.campaign_quota_uses'::regclass and contype='f'`);

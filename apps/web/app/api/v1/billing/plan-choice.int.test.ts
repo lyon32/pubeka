@@ -498,7 +498,8 @@ describe('EC-CAMP-09 : choice_missing après un paiement réussi, l’espace res
     expect(refusal.meta).toMatchObject({ reason: 'choice_required', pages_active: 4, pages_limit: 3 });
 
     // Le choix est fait : 3 Pages seulement ; la publication n'est plus refusée pour ce motif.
-    const keep = (await activePageIds(s)).slice(0, 3);
+    // La Page du brouillon reste dans le choix (sinon la publication serait refusée pour une Page hors formule, EC-CAMP-03).
+    const keep = [made.pageId, ...(await activePageIds(s)).filter((id) => id !== made.pageId)].slice(0, 3);
     expect((await put(s, s.owner, { page_ids: keep })).status).toBe(200);
     expect((await activePageIds(s)).length).toBe(3);
     const accepted = await publish(s, s.owner, draft);
