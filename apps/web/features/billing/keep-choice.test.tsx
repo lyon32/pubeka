@@ -99,8 +99,15 @@ function setup(opts: { billing?: Billing; checkout?: () => Response } = {}) {
       }
       if (url.endsWith('/billing'))
         return Promise.resolve(Response.json(opts.billing ?? billing()));
-      if (url.endsWith('/pages')) return Promise.resolve(Response.json(PAGES));
-      if (url.endsWith('/members')) return Promise.resolve(Response.json(MEMBERS));
+      // Lecture dédiée, permise aussi à un espace verrouillé : jamais GET /pages ni GET /members.
+      if (url.endsWith('/plan-choice')) {
+        return Promise.resolve(
+          Response.json({
+            pages: PAGES.data.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name })),
+            members: MEMBERS.data,
+          }),
+        );
+      }
       if (url.includes('/payments')) return Promise.resolve(Response.json({ data: [] }));
       if (url.includes('/credits/ledger')) return Promise.resolve(Response.json({ data: [] }));
       return Promise.resolve(Response.json({}, { status: 404 }));
@@ -326,7 +333,8 @@ describe('fenêtre « Avant de payer » : choix des Pages et de l’équipe', ()
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-        if (url.endsWith('/pages')) return Promise.resolve(Response.json({}, { status: 500 }));
+        if (url.endsWith('/plan-choice'))
+          return Promise.resolve(Response.json({}, { status: 500 }));
         return original(input, init);
       }),
     );

@@ -5,8 +5,8 @@
 import { Button } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { usePages } from '../meta-connection/api';
-import { memberLabel, useMembers } from '../settings/members-api';
+import { memberLabel } from '../settings/members-api';
+import { usePlanChoice } from './api';
 import { ChoiceList } from './choice-list';
 import { toggleId, type KeepNeeds, type KeepSelection } from './keep-model';
 
@@ -34,7 +34,7 @@ function PagesChoice({
   onChange: (ids: readonly string[]) => void;
 }): ReactNode {
   const t = useTranslations('billing.keep');
-  const pages = usePages(workspaceId);
+  const pages = usePlanChoice(workspaceId, true);
   if (pages.isPending) return <p className="text-muted">{t('pages_loading')}</p>;
   if (pages.isError) {
     return (
@@ -46,7 +46,7 @@ function PagesChoice({
       />
     );
   }
-  const active = pages.data.data.filter((page) => page.active);
+  const active = pages.data.pages;
   return (
     <div className="flex flex-col gap-3">
       <p>{t('pages_need', { active: needs.pagesActive, limit: needs.pagesLimit })}</p>
@@ -79,7 +79,7 @@ function MembersChoice({
   onChange: (next: Partial<KeepSelection>) => void;
 }): ReactNode {
   const t = useTranslations('billing.keep');
-  const members = useMembers(workspaceId);
+  const members = usePlanChoice(workspaceId, true);
   if (members.isPending) return <p className="text-muted">{t('members_loading')}</p>;
   if (members.isError) {
     return (
@@ -91,7 +91,7 @@ function MembersChoice({
       />
     );
   }
-  const others = members.data.filter((member) => member.role !== 'owner');
+  const others = members.data.members.filter((member) => member.role !== 'owner');
   const none = needs.othersAllowed === 0;
   return (
     <div className="flex flex-col gap-3">

@@ -15,11 +15,24 @@ const calls = vi.hoisted(() => ({
   lockedThrows: null as Error | null,
   pagesThrows: null as Error | null,
   pagesCalls: 0,
+  logged: [] as { msg: string; fields: unknown }[],
 }));
 
 vi.mock('@pubeka/shared', async (importOriginal) => {
   const original = await importOriginal<typeof SharedModule>();
-  return { ...original, parseCampaignMetaEnv: () => calls.env, createRequestId: () => 'req_TEST' };
+  return {
+    ...original,
+    parseCampaignMetaEnv: () => calls.env,
+    createRequestId: () => 'req_TEST',
+    // Le journal partagé : on lit ce qu'il reçoit, sans rien écrire sur la sortie.
+    createLogger: () => ({
+      debug: () => undefined,
+      info: () => undefined,
+      warn: () => undefined,
+      error: (msg: string, fields: unknown) => calls.logged.push({ msg, fields }),
+      child: () => undefined,
+    }),
+  };
 });
 vi.mock('@pubeka/db', async (importOriginal) => {
   const original = await importOriginal<typeof DbModule>();
@@ -71,6 +84,7 @@ beforeEach(() => {
   calls.lockedThrows = null;
   calls.pagesThrows = null;
   calls.pagesCalls = 0;
+  calls.logged.length = 0;
   for (const key of Object.keys(calls.env)) Reflect.deleteProperty(calls.env, key);
   calls.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
   calls.env.SUPABASE_SECRET_KEY = 'sb_secret_factice';
@@ -188,6 +202,12 @@ describe('tâche campaign.lock-pause (S19b)', () => {
     expect(message).toContain('Verrouillés : 2 en pause, 0 en échec');
     expect(message).toContain('Pages non gardées : 0 en pause, 0 en échec');
     expect(message).not.toContain('ctx.svc.from');
+    // L'erreur d'origine (pas seulement son nom) va au journal partagé : c'est elle qui permet de diagnostiquer la panne.
+    expect(calls.logged).toHaveLength(1);
+    expect(calls.logged[0]?.fields).toMatchObject({
+      pass: 'Pages non gardées',
+      error: calls.pagesThrows,
+    });
   });
 
   it('EC-CAMP-09 : une panne de la passe des espaces verrouillés n’empêche jamais la pause des Pages non gardées, et n’est pas cachée', async () => {

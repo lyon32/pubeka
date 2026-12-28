@@ -1320,6 +1320,19 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /workspaces/{workspaceId}/plan-choice:
+    parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
+    get:
+      tags: [ Facturation et crédits ]
+      operationId: getPlanChoice
+      summary: Pages actives et membres, pour choisir ce qu'on garde avant de payer une formule plus petite (propriétaire)
+      description: "Propriétaire seulement ; permis même quand l'espace est verrouillé (c'est là qu'on paie), alors que `GET /pages` et `GET /members` y restent refusées. Lecture minimale : les Pages ACTIVES (`id`, `name`) et les membres (`profile_id` à envoyer dans `keep_member_ids`, `name`, `email` pour le nom de repli et la précision sous le nom, `role`). Ni jeton, ni date. 403 role_insufficient hors propriétaire ; 404 not_found : espace inconnu ou autre espace."
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PlanChoice' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/billing/trial:
     parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
     post:
@@ -2907,6 +2920,28 @@ components:
             credits_after: { type: integer, description: "Total après la montée : crédits restants + crédits ajoutés, jamais une remise à zéro" }
             next_month_credits: { type: integer, description: "Crédits du mois suivant si le client renouvelle cette formule" }
             period_end: { type: string, format: date-time, description: "La fin de période ne bouge pas" }
+    PlanChoice:
+      type: object
+      required: [ pages, members ]
+      properties:
+        pages:
+          type: array
+          items:
+            type: object
+            required: [ id, name ]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        members:
+          type: array
+          items:
+            type: object
+            required: [ profile_id, email, role ]
+            properties:
+              profile_id: { type: string, format: uuid }
+              name: { type: string }
+              email: { type: string, format: email }
+              role: { type: string, enum: [ owner, editor, viewer ] }
     Billing:
       type: object
       required: [ plan, status, period_start, period_end, grace_until, can_subscribe, trial, credits, credits_expire_at, credit_price, quotas, plans, fx_attribution ]

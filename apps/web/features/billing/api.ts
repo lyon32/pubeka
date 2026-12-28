@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { ApiError, apiFetch } from '../../lib/api';
 import { balanceKey } from '../generation/api';
 import { pagesKey } from '../meta-connection/api';
-import { membersKey } from '../settings/members-api';
+import { MemberSchema, membersKey } from '../settings/members-api';
 
 export const PLAN_CODES = ['starter', 'pro', 'business'] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
@@ -108,6 +108,21 @@ const LedgerPageSchema = z.object({
   data: z.array(LedgerEntrySchema),
   next_cursor: z.string().nullable().optional(),
 });
+
+/** Ce que l'étape « Choisis ce que tu gardes » affiche : permis même quand l'espace est verrouillé (c'est là qu'on paie), contrairement aux listes de Pages et d'équipe. */
+const PlanChoiceSchema = z.object({
+  pages: z.array(z.object({ id: z.string(), name: z.string() })),
+  members: z.array(MemberSchema),
+});
+export const planChoiceKey = (ws: string) => ['ws', ws, 'plan-choice'] as const;
+
+export function usePlanChoice(workspaceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: planChoiceKey(workspaceId),
+    queryFn: () => apiFetch(`/workspaces/${workspaceId}/plan-choice`, PlanChoiceSchema),
+    enabled,
+  });
+}
 
 export const billingKey = (ws: string) => ['ws', ws, 'billing'] as const;
 export const ledgerKey = (ws: string) => ['ws', ws, 'billing', 'ledger'] as const;
@@ -389,6 +404,7 @@ export function useCheckout(workspaceId: string) {
       // Le choix ne tient plus (402 : il en faut un ; 400 : il n'est plus valable) : les Pages, l'équipe et les limites ont changé.
       if (error instanceof ApiError && (error.status === 402 || error.status === 400)) {
         void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
+        void client.invalidateQueries({ queryKey: planChoiceKey(workspaceId) });
         void client.invalidateQueries({ queryKey: pagesKey(workspaceId) });
         void client.invalidateQueries({ queryKey: membersKey(workspaceId) });
       }

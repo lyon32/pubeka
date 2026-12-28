@@ -50,6 +50,7 @@ const CLASSES: Record<string, Kind> = {
   [`DELETE ${WS}/meta/connections/{connectionId}`]: 'writable',
   [`POST ${WS}/meta/connections/{connectionId}/health-check`]: 'writable',
   [`PATCH ${WS}/pages/{pageId}`]: 'writable',
+  [`PUT ${WS}/pages/active`]: 'writable',
   [`PUT ${WS}/pages/{pageId}/brand-kit`]: 'writable',
   [`POST ${WS}/ad-accounts/{adAccountId}/activate`]: 'writable',
   // Campagnes
@@ -346,6 +347,8 @@ const LOCKED_OK = new Set([
   // S25 : le client qui vient de payer (ou dont l'accès est verrouillé) suit l'état de son paiement ; lecture seule.
   `GET ${WS}/payments`,
   `GET ${WS}/payments/{paymentId}`,
+  // Formule plus petite : le propriétaire d'un espace verrouillé voit ses Pages et ses membres pour choisir ce qu'il garde, donc pour payer.
+  `GET ${WS}/plan-choice`,
   `POST ${CAMPAIGN}/pause`,
   `POST ${WS}/campaigns/pause-all`,
   `POST ${WS}/checkout`,

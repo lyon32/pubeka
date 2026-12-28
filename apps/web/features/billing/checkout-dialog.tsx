@@ -15,9 +15,7 @@ import {
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { useUiLocale } from '../campaigns/money';
-import { usePages } from '../meta-connection/api';
-import { useMembers } from '../settings/members-api';
-import { useCheckout, type Billing, type BillingPlan, type PlanCode } from './api';
+import { useCheckout, usePlanChoice, type Billing, type BillingPlan, type PlanCode } from './api';
 import { formatLongDate, lastUsableDay, upgradeOffer, type BillingState } from './billing-model';
 import { KeepChoice } from './keep-choice';
 import {
@@ -174,14 +172,9 @@ function CheckoutBody({
   const needs =
     request.purpose === 'subscription' && plan !== null ? keepNeeds(plan, billing.quotas) : null;
   const choosing = needs !== null && (needs.pages || needs.members);
-  const pagesList = usePages(workspaceId, needs?.pages === true);
-  const membersList = useMembers(workspaceId, needs?.members === true);
+  const planChoice = usePlanChoice(workspaceId, choosing);
   const choiceDone =
-    needs === null ||
-    !choosing ||
-    (keepReady(needs, selection) &&
-      (!needs.pages || pagesList.isSuccess) &&
-      (!needs.members || membersList.isSuccess));
+    needs === null || !choosing || (keepReady(needs, selection) && planChoice.isSuccess);
 
   const kind = checkout.isError ? checkoutErrorKind(checkout.error) : null;
   const deadEnd = kind !== null && DEAD_ENDS.includes(kind);

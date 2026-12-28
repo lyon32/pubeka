@@ -1418,6 +1418,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/plan-choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Pages actives et membres, pour choisir ce qu'on garde avant de payer une formule plus petite (propriétaire)
+         * @description Propriétaire seulement ; permis même quand l'espace est verrouillé (c'est là qu'on paie), alors que `GET /pages` et `GET /members` y restent refusées. Lecture minimale : les Pages ACTIVES (`id`, `name`) et les membres (`profile_id` à envoyer dans `keep_member_ids`, `name`, `email` pour le nom de repli et la précision sous le nom, `role`). Ni jeton, ni date. 403 role_insufficient hors propriétaire ; 404 not_found : espace inconnu ou autre espace.
+         */
+        get: operations["getPlanChoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/billing/trial": {
         parameters: {
             query?: never;
@@ -3167,6 +3189,22 @@ export interface components {
                  */
                 period_end: string;
             } | null;
+        };
+        PlanChoice: {
+            pages: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            members: {
+                /** Format: uuid */
+                profile_id: string;
+                name?: string;
+                /** Format: email */
+                email: string;
+                /** @enum {string} */
+                role: "owner" | "editor" | "viewer";
+            }[];
         };
         Billing: {
             /** @description Faux pendant une période payée : aucun paiement d'avance, seule la montée est possible (`plans[].upgrade`) */
@@ -5660,6 +5698,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Billing"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getPlanChoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanChoice"];
                 };
             };
             401: components["responses"]["Unauthorized"];

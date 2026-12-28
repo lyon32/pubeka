@@ -155,3 +155,4 @@ export * from './billing/saspay-webhook';
 export * from './billing/payment-views';
 export * from './billing/saspay-factory';
 export * from './billing/upgrade-offer';
+export * from './billing/plan-choice-view';

@@ -5,7 +5,7 @@ import {
   type LockPauseReport,
 } from '@pubeka/core';
 import { createServiceClient } from '@pubeka/db';
-import { createRequestId, parseCampaignMetaEnv } from '@pubeka/shared';
+import { createLogger, createRequestId, parseCampaignMetaEnv } from '@pubeka/shared';
 import { z } from 'zod';
 import type { JobHandlerDefinition } from '../dispatcher';
 
@@ -15,6 +15,8 @@ import type { JobHandlerDefinition } from '../dispatcher';
 // JAMAIS marquée localement (relecture du statut) ; la passe suivante réessaie (la pause est sans danger à rejouer, contrairement à une
 // dépense). Budget par passage et arrêt sur limite de débit (EC-META-10) dans `core`. Le motif `billing_lock` est posé sur chaque
 // campagne mise en pause, avec une ligne d'historique. L'interrupteur `PUBEKA_META_PUBLISH` ne bloque jamais cette tâche.
+const logger = createLogger({ base: { module: 'campaign-lock-pause' } });
+
 export const CAMPAIGN_LOCK_PAUSE_TASK = 'campaign.lock-pause';
 export const CAMPAIGN_LOCK_PAUSE_CRON = '*/10 * * * *';
 
@@ -45,6 +47,8 @@ export const campaignLockPauseHandler: JobHandlerDefinition<
       try {
         return await pass();
       } catch (error) {
+        // Le message de la tâche ne garde que le nom (aucune donnée du client) ; l'erreur d'origine va au journal partagé, qui masque les secrets.
+        logger.error('passe en panne', { pass: name, error });
         crashes.push(`${name} : ${error instanceof Error ? error.name : 'erreur'}`);
         return {
           workspaces: 0,
