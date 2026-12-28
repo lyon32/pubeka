@@ -355,7 +355,9 @@ test('P4 · TR-PAY-05 : faux retour, paramètres forgés, webhook mal signé et 
   request,
 }, info) => {
   // Le 404 du paiement inconnu est voulu : le navigateur le note dans la console, ce n'est pas une erreur de l'application.
-  const errors = watchConsole(page).filter((e) => !/Failed to load resource.*404/.test(e));
+  const errors = watchConsole(page, [
+    { text: /status of 404/, url: /\/api\/v1\/workspaces\/[^/]+\/payments\/[0-9a-f-]{36}$/ },
+  ]);
   await trapSaspayPage(page);
   const owner = await newOwner(page);
   await markTrialUsed(owner.user);
@@ -409,7 +411,12 @@ test('P4 · TR-PAY-05 : faux retour, paramètres forgés, webhook mal signé et 
 test('P4 · EC-PAY-02 : connexion perdue après la validation, webhook jamais reçu : la page de vérification confirme seule', async ({
   page,
 }, info) => {
-  const errors = watchConsole(page).filter((e) => !/Failed to load resource|net::ERR/.test(e));
+  const errors = watchConsole(page, [
+    {
+      text: /net::ERR_INTERNET_DISCONNECTED/,
+      url: /\/api\/v1\/workspaces\/[^/]+\/payments\/[0-9a-f-]{36}$/,
+    },
+  ]);
   await trapSaspayPage(page);
   const owner = await newOwner(page);
   await markTrialUsed(owner.user);
@@ -586,10 +593,24 @@ test('P4 · TR-PAY-08, EC-PAY-06 : montée Starter vers Pro payée à quelques j
   });
   await grantCredits(owner.workspaceId, 6);
   const [before] = await subscriptionsOf(owner.workspaceId);
-  const balanceBefore = await creditBalanceOf(owner.workspaceId);
   expect(before).toBeDefined();
 
+  // Les crédits du mois Starter (10) sont versés à la première lecture du solde, pas à la création de l'abonnement : on lit le solde de
+  // départ APRÈS ce versement, pour exiger exactement +5 (la montée règle d'abord le mois, puis ajoute la différence).
   await page.goto('/abonnement');
+  await expect
+    .poll(
+      async () =>
+        (await ledgerOf(owner.workspaceId))
+          .filter((l) => l.kind === 'grant_monthly')
+          .map((l) => l.amount),
+      {
+        timeout: 20_000,
+      },
+    )
+    .toEqual([10]);
+  const balanceBefore = await creditBalanceOf(owner.workspaceId);
+  expect(balanceBefore).toBe(16);
   const payment = await startPayment(page, owner, 'Passer à Pro', false);
   expect(payment).toMatchObject({ purpose: 'upgrade', plan_code: 'pro', amount_xaf: 7000 });
   expect(await deliver(request, setOutcome(payment, 'success'))).toBe(200);
@@ -617,7 +638,7 @@ test('P4 · TR-PAY-08, EC-PAY-06 : montée Starter vers Pro payée à quelques j
     { kind: 'grant_monthly', bucket: 'monthly', amount: 5, payment_id: payment.id },
   ]);
   // Le client garde ce qu'il avait : jamais une remise à 15.
-  expect(await creditBalanceOf(owner.workspaceId)).toBeGreaterThanOrEqual(balanceBefore + 5);
+  expect(await creditBalanceOf(owner.workspaceId)).toBe(balanceBefore + 5);
   await checkScreen(page, 'p4-montee-confirmee', info, 'light');
   await page.goto('/abonnement');
   await expect(page.getByRole('button', { name: /^Passer à / })).toHaveCount(0);

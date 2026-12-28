@@ -246,7 +246,9 @@ test('S25 : acheter des crédits : quantité, total, la demande ne porte aucun p
 test('S25 : coupure réseau au clic : message clair, [Réessayer] reprend la même demande (même clé, un seul paiement)', async ({
   page,
 }, info) => {
-  const errors = watchConsole(page).filter((e) => !/Failed to load resource|net::ERR/.test(e));
+  const errors = watchConsole(page, [
+    { text: /net::ERR_CONNECTION_RESET/, url: /\/api\/v1\/workspaces\/[^/]+\/checkout$/ },
+  ]);
   await trapSaspayPage(page);
   const o = await owner(page);
   await markTrialUsed(o.user);
@@ -386,7 +388,13 @@ test('S25 : « Paiement en cours de vérification » en anglais (clair et sombre
 test('S25 : identifiant absent, paiement inconnu ou d’un autre espace, hors ligne', async ({
   page,
 }, info) => {
-  const errors = watchConsole(page).filter((e) => !/Failed to load resource|net::ERR/.test(e));
+  const errors = watchConsole(page, [
+    { text: /status of 404/, url: /\/api\/v1\/workspaces\/[^/]+\/payments\/[0-9a-f-]{36}$/ },
+    {
+      text: /net::ERR_INTERNET_DISCONNECTED/,
+      url: /\/api\/v1\/workspaces\/[^/]+\/payments\/[0-9a-f-]{36}$/,
+    },
+  ]);
   const o = await owner(page);
   await page.goto('/abonnement/verification');
   await expect(
