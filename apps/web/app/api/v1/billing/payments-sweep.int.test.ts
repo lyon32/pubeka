@@ -77,13 +77,16 @@ beforeEach(async () => {
   }
 });
 
+// Un espace seedé a 3 membres : Starter n'en permet qu'un, le propriétaire reste toujours, les autres sont retirés (choix fait avant de payer).
+const STARTER = { purpose: 'subscription', plan_code: 'starter', keep_member_ids: [] };
+
 async function openCheckout(s: SeededWorkspace) {
   const res = await checkoutRoute(
     call(
       'POST',
       `/workspaces/${s.workspace.id}/checkout`,
       { ...s.owner.headers, 'idempotency-key': randomUUID() },
-      { purpose: 'subscription', plan_code: 'starter' },
+      STARTER,
     ),
     ws(s.workspace.id),
   );
