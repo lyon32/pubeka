@@ -1,6 +1,7 @@
 // Aides des parcours de l'abonnement (S24) : données préparées dans la base LOCALE par l'API REST du service (jamais un vrai service),
 // console surveillée, capture et contrôles communs. Les dates sont relatives à maintenant.
 import { addCalendarMonth } from './calendar-month';
+import { watchRouterFetchNoise } from './router-fetch-noise';
 import { expect, type Page } from '@playwright/test';
 import {
   axeAnalyze,
@@ -166,13 +167,16 @@ export interface ExpectedConsoleError {
  */
 export function watchConsole(page: Page, expected: ExpectedConsoleError[] = []): string[] {
   const errors: string[] = [];
+  const noise = watchRouterFetchNoise(page);
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const url = message.location().url;
     if (expected.some((e) => e.text.test(message.text()) && e.url.test(url))) return;
+    if (noise.consoleError(message)) return;
     errors.push(message.text());
   });
   page.on('pageerror', (error) => {
+    if (noise.pageError(error)) return;
     errors.push(error.message);
   });
   return errors;

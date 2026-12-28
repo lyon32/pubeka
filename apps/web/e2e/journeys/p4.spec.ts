@@ -309,10 +309,21 @@ async function journey(
     await expect
       .poll(async () => (await lastPayment(owner.workspaceId)).status, { timeout: 20_000 })
       .toBe('succeeded');
+    // La page « Paiement confirmé » relit le serveur UNE fois (`router.refresh()`, requête `?payment=…&_rsc=…`). Quitter la page avant sa fin
+    // la coupe, et WebKit fait alors retomber le routeur de Next.js sur une navigation vers la page quittée : elle prend la place du
+    // `goto` suivant (« Navigation interrompue par une autre navigation »). On attend donc la fin de cette relecture.
+    const refreshed = page.waitForResponse(
+      (response) => {
+        const url = new URL(response.url());
+        return url.pathname === '/abonnement/verification' && url.searchParams.has('_rsc');
+      },
+      { timeout: 20_000 },
+    );
     await page.goto(verificationUrl(purchase));
     await expectHeading(page, 'Paiement confirmé');
     await expect(page.getByText(/5 crédits ont été ajoutés à ton solde/)).toBeVisible();
     expect(await creditBalanceOf(owner.workspaceId)).toBe(15);
+    expect(await (await refreshed).finished()).toBeNull();
     await page.goto('/abonnement');
     await expect(
       page.getByRole('region', { name: 'Tes paiements' }).getByRole('listitem'),

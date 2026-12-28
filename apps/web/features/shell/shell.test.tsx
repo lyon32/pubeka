@@ -225,3 +225,37 @@ describe('formule affichée sous le nom (menu)', () => {
     expect(screen.getByText('Formule Starter')).toBeTruthy();
   });
 });
+
+describe('bandeau d’état de l’espace : pas de titre en double sur /abonnement', () => {
+  const withStatus = (status: 'read_only' | 'suspended' | 'grace') =>
+    session({
+      workspace: { id: 'w', name: 'x', role: 'owner', plan: 'pro', status, graceUntil: null },
+    });
+  const TITLES = {
+    read_only: 'Ton espace est en lecture seule',
+    suspended: 'Ton espace est suspendu',
+  } as const;
+
+  for (const status of ['read_only', 'suspended'] as const) {
+    it(`${status} : le titre n’est écrit qu’une fois par la page /abonnement, partout ailleurs le bandeau reste`, () => {
+      navigation.pathname = '/abonnement';
+      renderShell('fr', withStatus(status));
+      expect(screen.queryByRole('heading', { level: 2, name: TITLES[status] })).toBeNull();
+      for (const path of ['/', '/campagnes', '/abonnement/verification']) {
+        cleanup();
+        navigation.pathname = path;
+        renderShell('fr', withStatus(status));
+        expect(
+          screen.getAllByRole('heading', { level: 2, name: TITLES[status] }),
+          path,
+        ).toHaveLength(1);
+      }
+    });
+  }
+
+  it('grâce : le bandeau reste sur /abonnement (son titre n’est pas celui de la page)', () => {
+    navigation.pathname = '/abonnement';
+    renderShell('fr', withStatus('grace'));
+    expect(screen.getByRole('region', { name: 'État de l’abonnement' })).toBeTruthy();
+  });
+});

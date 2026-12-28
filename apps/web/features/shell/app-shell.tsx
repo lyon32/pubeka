@@ -208,6 +208,8 @@ export function AppShell({
   const locked =
     lockedState &&
     !['/abonnement', '/support', '/reglages/profil'].some((href) => isActive(pathname, href));
+  const repeatedByBillingPage =
+    session.workspace?.status === 'read_only' || session.workspace?.status === 'suspended';
   const openAccount = (): void => {
     setAccountOpen(true);
   };
@@ -227,7 +229,10 @@ export function AppShell({
           tabIndex={-1}
           className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 outline-none min-[980px]:px-10 min-[980px]:pt-10 min-[980px]:pb-16"
         >
-          {lockedState ? null : <AccessBanner />}
+          {/* Lecture seule ou suspension, sur /abonnement : la page porte déjà ce titre (`billing.state.*`) ; le bandeau le répéterait mot pour mot. */}
+          {lockedState || (pathname === '/abonnement' && repeatedByBillingPage) ? null : (
+            <AccessBanner />
+          )}
           {lockedState ? null : <ResumeBanner />}
           {/* Verrouillé : JAMAIS le bandeau du haut (il lit les statistiques, refusées en `workspace_locked`), même sur les pages restées joignables. */}
           {lockedState || pathname === '/' || pathname.startsWith('/bienvenue') ? null : banner}
