@@ -5,7 +5,8 @@ import { cn } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useScrollActiveIntoView } from '../../lib/scroll-active';
 import { SETTINGS_SECTIONS } from './sections';
 
 const LABEL = {
@@ -20,9 +21,14 @@ const LABEL = {
 export function SettingsNav(): ReactNode {
   const t = useTranslations('settings');
   const pathname = usePathname();
+  const bar = useRef<HTMLUListElement>(null);
+  useScrollActiveIntoView(bar, pathname);
   return (
     <nav aria-label={t('nav_label')}>
-      <ul className="flex gap-1 overflow-x-auto pb-1 min-[980px]:w-52 min-[980px]:flex-col min-[980px]:overflow-visible min-[980px]:pb-0">
+      <ul
+        ref={bar}
+        className="flex gap-1 overflow-x-auto pb-1 min-[980px]:w-52 min-[980px]:flex-col min-[980px]:overflow-visible min-[980px]:pb-0"
+      >
         {SETTINGS_SECTIONS.map((section) => {
           const active = pathname === `/reglages/${section}`;
           return (

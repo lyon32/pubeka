@@ -109,7 +109,7 @@ export function TeamPanel({
           <h2 id="members-title" className="text-title font-bold">
             {t('members_label')}
           </h2>
-          {members.data !== undefined ? (
+          {members.data !== undefined && members.data.length <= membersLimit ? (
             <p className="text-meta text-muted font-semibold tabular-nums">
               {t('count', { count: members.data.length, limit: membersLimit })}
             </p>

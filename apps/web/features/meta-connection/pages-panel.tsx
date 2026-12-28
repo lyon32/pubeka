@@ -148,7 +148,11 @@ function ChangeDialog({
                   />
                 ))}
               </ul>
-              <p className="text-meta text-muted">{t('leaving_effect')}</p>
+              <p className="text-meta text-muted">
+                {t('leaving_effect', {
+                  count: leavingAds.reduce((sum, ads) => sum + (ads.count ?? 0), 0),
+                })}
+              </p>
             </div>
           ) : null}
           {replace.isError ? (
@@ -299,12 +303,14 @@ export function PagesPanel({ workspaceId, role }: { workspaceId: string; role: R
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-meta text-muted font-semibold tabular-nums">
-          {t('count', { active: quotas.pages_active, limit: quotas.pages_limit })}
-        </span>
-        {atLimit ? <span className="text-meta text-muted">{t('limit_reached')}</span> : null}
-      </p>
+      {overLimit ? null : (
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-meta text-muted font-semibold tabular-nums">
+            {t('count', { active: quotas.pages_active, limit: quotas.pages_limit })}
+          </span>
+          {atLimit ? <span className="text-meta text-muted">{t('limit_reached')}</span> : null}
+        </p>
+      )}
       {overLimit ? (
         <p
           role="alert"

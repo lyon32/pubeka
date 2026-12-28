@@ -309,6 +309,18 @@ describe('ConnectionPanel', () => {
     ).toBe('/campagnes');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mettre mes publicités en pause' }));
     expect(await within(dialog).findByText('3 publicités sont en pause.')).toBeTruthy();
+    // Plus rien ne tourne : le bouton de pause et le lien disparaissent, « Déconnecter » prend le focus.
+    await waitFor(() => {
+      expect(
+        within(dialog).queryByRole('button', { name: 'Mettre mes publicités en pause' }),
+      ).toBeNull();
+    });
+    expect(within(dialog).queryByRole('link', { name: 'Voir mes campagnes' })).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(dialog).getAllByRole('button', { name: 'Déconnecter' }).at(-1),
+      );
+    });
     await waitFor(() => {
       expect(
         within(dialog)
@@ -517,6 +529,9 @@ describe('PagesPanel', () => {
     stubApi({ 'GET /pages': json(three) });
     wrap(<PagesPanel workspaceId={WS} role="owner" />);
     expect(await screen.findByText(/Tu as 3 Pages actives, ta formule en permet 2/)).toBeTruthy();
+    // Au-dessus de la limite, ni « 3 sur 2 Pages actives » ni « Tu es au maximum » : l'avertissement dit déjà tout.
+    expect(screen.queryByText(/3 sur 2/)).toBeNull();
+    expect(screen.queryByText(/Tu es au maximum de ta formule/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Choisir mes Pages' }));
     const dialog = await screen.findByRole('dialog');
     const boxes = within(dialog).getAllByRole('checkbox');

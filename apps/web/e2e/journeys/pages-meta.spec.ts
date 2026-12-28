@@ -48,7 +48,7 @@ test('EC-CAMP-03 : changer de Page active à tout moment, avec le nombre de publ
   await dialog.getByRole('radio', { name: 'Salon Awa' }).check();
   const warning = dialog.getByText('Tu quittes une Page').locator('..');
   await expect(warning).toContainText(`1 publicité de « ${currentName} » sera mise en pause.`);
-  await expect(warning).toContainText('Tu les relances toi-même quand tu veux');
+  await expect(warning).toContainText('Tu la relances toi-même quand tu veux');
   await expect(confirm).toBeEnabled();
   // Annoncé, rien de fait : la publicité diffuse encore.
   expect((await campaignOf(campaign.id))?.status).toBe('in_review');
@@ -96,6 +96,11 @@ test('EC-META-12 : déconnexion de Meta : elle est refusée tant que des publici
     timeout: 20_000,
   });
   await expect(leave).toBeEnabled();
+  // Plus rien ne tourne : le bouton de pause disparaît et le focus passe au seul geste qui reste, « Déconnecter ».
+  await expect(dialog.getByRole('button', { name: 'Mettre mes publicités en pause' })).toHaveCount(
+    0,
+  );
+  await expect(leave).toBeFocused();
   expect(await campaignOf(campaign.id)).toMatchObject({ status: 'paused' });
   await shoot(page, 'meta-2-pause-faite', info, { dialog: true });
 
@@ -143,6 +148,15 @@ test('EC-META-12 : connexion EXPIRÉE avec une publicité qui tourne, la déconn
   await page.goto('/reglages/comptes-meta');
   await expect(page.getByText('Expirée', { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Ta connexion Meta a expiré')).toBeVisible();
+  // L'onglet actif de la barre des réglages est entièrement visible à l'ouverture (à 390 px la barre défile : les autres peuvent dépasser).
+  const activeTab = page.locator('main nav a[aria-current="page"]');
+  await expect
+    .poll(async () => {
+      const box = await activeTab.boundingBox();
+      const width = page.viewportSize()?.width ?? 0;
+      return box !== null && box.x >= 0 && box.x + box.width <= width;
+    })
+    .toBe(true);
   await shoot(page, 'meta-4-expiree', info);
   await page.getByRole('button', { name: 'Déconnecter', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Déconnecter Meta ?' });

@@ -17,8 +17,9 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
+import { useScrollActiveIntoView } from '../../lib/scroll-active';
 import { STATUSES, useCampaignDetail, useControlCampaign, type CampaignStatus } from './api';
 import { choiceLinkOf, controlFailureOf } from './control-errors';
 import { RejectionBanner } from './rejection-banner';
@@ -57,6 +58,9 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
   const control = useControlCampaign(workspace.id, campaignId);
   const statusMessage = useStatusMessage();
   const tab = asTab(tabParam);
+  const tabBar = useRef<HTMLDivElement>(null);
+  // La barre n'existe qu'une fois la campagne chargée : le chargement fait partie de la clé.
+  useScrollActiveIntoView(tabBar, `${tab}:${detail.data === undefined ? 'wait' : 'ready'}`);
 
   if (detail.isError && detail.data === undefined) {
     const notFound = detail.error instanceof ApiError && detail.error.status === 404;
@@ -237,6 +241,7 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
 
       <div className="flex flex-col gap-4">
         <div
+          ref={tabBar}
           role="tablist"
           aria-label={t('tabs_label')}
           className="border-line flex gap-1 overflow-x-auto border-b"

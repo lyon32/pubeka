@@ -366,7 +366,7 @@
       "applied_pages": "Tes Pages gardées sont actives. Les autres sont désactivées : Pubeka met leurs publicités en pause, regarde leur état dans tes campagnes.",
       "applied_members": "Les personnes que tu n’as pas gardées n’ont plus accès à cet espace. Leur travail reste.",
       "choice_missing_title": "Il reste un choix à faire",
-      "choice_missing_pages": "Tu as plus de Pages actives que ta formule n’en permet. Choisis celles que tu gardes : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
+      "choice_missing_pages": "Tu as plus de Pages actives que ta formule n’en permet. Choisis la ou les Pages que tu gardes : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
       "choice_missing_members": "Ton équipe compte plus de personnes que ta formule n’en permet. Retire des personnes : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
       "choice_missing_both": "Tu as plus de Pages actives et plus de personnes dans l’équipe que ta formule n’en permet. Fais les deux choix : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
       "choose_pages": "Choisir mes Pages",
@@ -899,7 +899,7 @@
         "leaving_none": "« {name} » n’a aucune publicité en cours.",
         "leaving_loading": "Recherche des publicités de « {name} »…",
         "leaving_unknown": "Les publicités de « {name} », s’il y en a, seront mises en pause.",
-        "leaving_effect": "Tu les relances toi-même quand tu veux, si la Page redevient active.",
+        "leaving_effect": "{count, plural, one {Tu la relances toi-même quand tu veux, si la Page redevient active.} other {Tu les relances toi-même quand tu veux, si la Page redevient active.}}",
         "confirm": "Confirmer le changement",
         "saving": "Enregistrement…",
         "errors": {

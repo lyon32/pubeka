@@ -316,6 +316,12 @@ function DisconnectDialog({
   const mustPause = !unusable && live > 0;
   const paused = pause.data;
   const pauseDone = paused?.failed.length === 0 && !paused.more;
+  // Plus rien ne tourne après une pause : le bouton de pause disparaît, le focus passe au seul geste qui reste (« Déconnecter »).
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const nothingLeft = pauseDone && !mustPause;
+  useEffect(() => {
+    if (nothingLeft) confirmRef.current?.focus();
+  }, [nothingLeft]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent closeLabel={common('close')}>
@@ -350,7 +356,13 @@ function DisconnectDialog({
               {mustPause || ads.isError ? (
                 <p>{mustPause ? d('live_body', { count: live }) : d('pause_first_body')}</p>
               ) : null}
-              {mustPause || pause.isPending || paused !== undefined ? (
+              <div role="status" className="flex flex-col gap-1 empty:-my-1.5">
+                {pause.isError ? (
+                  <p className="text-error font-semibold">{d('pause_error')}</p>
+                ) : null}
+                {paused === undefined ? null : <PauseResult result={paused} />}
+              </div>
+              {mustPause || pause.isPending ? (
                 <div className="flex flex-col gap-2">
                   <Button
                     type="button"
@@ -373,12 +385,6 @@ function DisconnectDialog({
                   </Button>
                 </div>
               ) : null}
-              <div role="status" className="flex flex-col gap-1">
-                {pause.isError ? (
-                  <p className="text-error font-semibold">{d('pause_error')}</p>
-                ) : null}
-                {paused === undefined ? null : <PauseResult result={paused} />}
-              </div>
             </div>
           )}
           {disconnect.isError && blocked === null ? (
@@ -388,6 +394,7 @@ function DisconnectDialog({
           ) : null}
           <div className="bg-panel sticky bottom-0 flex flex-col gap-3 pt-2 sm:flex-row-reverse">
             <Button
+              ref={confirmRef}
               disabled={disconnect.isPending || mustPause}
               onClick={onConfirm}
               className="w-full sm:w-auto"
