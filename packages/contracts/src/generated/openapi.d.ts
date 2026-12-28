@@ -303,7 +303,12 @@ export interface paths {
         post?: never;
         /**
          * Déconnecter Meta (le jeton est effacé, les Pages sont désactivées)
-         * @description Propriétaire, espace modifiable. Les campagnes déjà publiées restent actives chez Meta. L'autorisation donnée à Pubeka se retire aussi dans les réglages de Facebook.
+         * @description Propriétaire, espace modifiable. **Le client met d'abord ses publicités en pause** (`POST /campaigns/pause-all`) : tant qu'une publicité publiée par cette
+         *     connexion peut encore diffuser (en vérification, active, en erreur connue de Meta) ou se publie, refus `409 conflict` avec `meta.reason = "live_campaigns"` et
+         *     `meta.live_campaigns` (leur nombre) ; rien n'est effacé. Connexion déjà expirée ou retirée dans Facebook (Pubeka ne peut plus rien mettre en pause) : la
+         *     déconnexion n'est pas bloquée et répond `200` avec `live_campaigns_left` > 0 : ces publicités restent à arrêter dans le Gestionnaire de publicités de Meta.
+         *     Une publication acceptée entre le contrôle et l'effacement n'est pas couverte (quelques millisecondes). L'autorisation donnée à Pubeka se retire aussi dans les
+         *     réglages de Facebook.
          */
         delete: operations["disconnectMeta"];
         options?: never;
@@ -371,9 +376,35 @@ export interface paths {
         head?: never;
         /**
          * Activer une Page (selon la formule) ou régler la langue et le ton des pubs
-         * @description Activer ou désactiver : propriétaire. Langue et ton des pubs : propriétaire ou éditeur. Au-delà de la limite de la formule → 402 `page_limit_reached`. Désactiver une Page verrouillée pour la période (une campagne a été lancée avec elle) → 409 `conflict` avec `meta.reason = "page_locked"`.
+         * @description Activer ou désactiver : propriétaire. Langue et ton des pubs : propriétaire ou éditeur. Au-delà de la limite de la formule → 402 `page_limit_reached` (pour échanger une Page contre une autre quand la limite est atteinte : `PUT /pages/active`). Aucun verrou de période : le client change de Page quand il veut. Désactiver une Page met en pause chez Meta les publicités actives de cette Page (Meta d'abord, confirmé ; sinon la tâche planifiée reprend).
          */
         patch: operations["updatePage"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/pages/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Remplacer d'un coup la liste des Pages actives
+         * @description Propriétaire, espace modifiable. Les Pages de `page_ids` deviennent actives, **toutes les autres** de l'espace inactives, en une seule
+         *     opération atomique : jamais plus de Pages actives que la formule (`402 page_limit_reached` au-delà, `404` pour une Page d'un autre espace,
+         *     rien ne change). Aucun verrou de période. Les publicités vivantes des Pages quittées sont mises en pause chez Meta (Meta d'abord et
+         *     confirmé, jamais marquées en pause sans confirmation) : `pause.pending: true` dit qu'il en reste (Meta en échec, lot plein) ; la tâche
+         *     planifiée `campaign.lock-pause` les reprend. Une pub n'est jamais reprise toute seule. Rejouable : la même liste ne change rien.
+         */
+        put: operations["replacePagesActive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/workspaces/{workspaceId}/pages/{pageId}/brand-kit": {
@@ -1476,6 +1507,13 @@ export interface paths {
          *     Refus métier (`409 conflict`, `meta.reason`) : `period_in_progress`, `upgrade_period_too_long`, `no_subscription`, `not_higher_plan`,
          *     `payment_not_pending` (la demande rejouée est déjà réglée ou fermée), `checkout_expired` (session expirée : refaire une demande avec une
          *     nouvelle clé). Résultat incertain chez SasPay : `502 payment_provider_error`, **aucune relance automatique**, la personne peut réessayer.
+         *
+         *     **Choix avant de payer** (`subscription` seulement) : si l'espace a plus de Pages actives, ou plus de membres, que la formule visée n'en permet,
+         *     le propriétaire choisit ce qu'il garde (`keep_page_ids`, `keep_member_ids`) ; Pubeka ne choisit jamais à sa place. Choix manquant : `402 page_limit_reached`
+         *     ou `402 member_limit_reached` (Pages d'abord) avec `meta.reason = "choice_required"` et `meta.pages_active`, `meta.pages_limit`, `meta.members`, `meta.members_limit`,
+         *     `meta.pages_choice_required`, `meta.members_choice_required`. Choix invalide (Page ou membre d'un autre espace, trop de Pages ou de membres pour la formule visée,
+         *     propriétaire compris) : `400 validation_failed`, champ `keep_page_ids` ou `keep_member_ids`. Le propriétaire reste toujours. Les membres non gardés perdent l'accès à
+         *     cet espace (leur compte et leur travail restent) ; les Pages non gardées sont désactivées et leurs publicités mises en pause. La montée (`upgrade`) ne retire rien.
          */
         post: operations["createCheckout"];
         delete?: never;
@@ -2207,13 +2245,29 @@ export interface components {
             meta_page_id: string;
             name: string;
             active: boolean;
-            locked_for_period?: boolean;
             instagram_linked?: boolean;
             whatsapp_linked?: boolean;
             /** @enum {string} */
             ad_language?: "fr" | "en";
             /** @enum {string} */
             ad_address?: "vous" | "tu";
+        };
+        PagesActiveReplace: {
+            page_ids: string[];
+        };
+        PagesActiveReplaced: {
+            data: components["schemas"]["Page"][];
+            quotas: {
+                pages_active: number;
+                pages_limit: number;
+            };
+            deactivated_page_ids: string[];
+            pause: {
+                /** @description Publicités mises en pause chez Meta ET dans Pubeka par cet appel */
+                paused: number;
+                /** @description Il en reste à mettre en pause (Meta en échec, lot plein) : la tâche planifiée les reprend */
+                pending: boolean;
+            };
         };
         PageUpdate: {
             active?: boolean;
@@ -3174,6 +3228,10 @@ export interface components {
             /** @enum {string} */
             plan_code?: "starter" | "pro" | "business";
             credits_qty?: number;
+            /** @description Pages gardées (`subscription` seulement), au plus la limite de la formule visée */
+            keep_page_ids?: string[];
+            /** @description Profils gardés (`subscription` seulement), propriétaire compris dans la limite ; vide = seul le propriétaire */
+            keep_member_ids?: string[];
         };
         /** @description Aucun champ de frais : ils dépendent de l'opérateur choisi sur la page SasPay et ne sont connus qu'après le paiement (`Payment.fees_xaf`). */
         Checkout: {
@@ -3211,6 +3269,16 @@ export interface components {
             paid_at: string | null;
             /** Format: date-time */
             created_at: string;
+            /**
+             * @description Formule payée : `applied` = Pages non gardées désactivées ; `choice_missing` = le choix manque, l'espace reste au-dessus de la limite (demander le choix : `PUT /pages/active`) ; `null` tant que le paiement n'est pas confirmé ; `not_needed` pour des crédits et une montée
+             * @enum {string|null}
+             */
+            pages_status: "not_needed" | "applied" | "choice_missing" | null;
+            /**
+             * @description Idem pour l'équipe : `choice_missing` = retirer des membres (`DELETE /members/{profileId}`) ; la publication reste refusée tant que le choix manque
+             * @enum {string|null}
+             */
+            members_status: "not_needed" | "applied" | "choice_missing" | null;
         };
         PaymentList: {
             data: components["schemas"]["Payment"][];
@@ -4073,6 +4141,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Déconnecté, mais des publicités restent hors de portée (connexion expirée ou retirée) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        live_campaigns_left: number;
+                    };
+                };
+            };
             /** @description Déconnecté */
             204: {
                 headers: {
@@ -4084,6 +4163,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -4179,7 +4259,38 @@ export interface operations {
             402: components["responses"]["PaymentRequired"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    replacePagesActive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PagesActiveReplace"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagesActiveReplaced"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            402: components["responses"]["PaymentRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -5683,6 +5794,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            402: components["responses"]["PaymentRequired"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];

@@ -14,6 +14,7 @@ import {
 } from '@pubeka/db';
 import type { MemberCtx } from '../context';
 import { assertRole } from '../workspaces/guards';
+import { assertChoiceGiven } from './plan-choice';
 import {
   checkoutAmount,
   refusedCheckout,
@@ -101,6 +102,22 @@ function refusal(reason: string | null): AppError {
       return new AppError('validation_failed', {
         errors: [{ field: 'credits_qty', code: 'invalid_credits', message: 'Quantité invalide' }],
       });
+    case 'invalid_pages':
+      return new AppError('validation_failed', {
+        errors: [
+          { field: 'keep_page_ids', code: 'invalid_pages', message: 'Pages gardées invalides' },
+        ],
+      });
+    case 'invalid_members':
+      return new AppError('validation_failed', {
+        errors: [
+          {
+            field: 'keep_member_ids',
+            code: 'invalid_members',
+            message: 'Membres gardés invalides',
+          },
+        ],
+      });
     case 'period_in_progress':
     case 'upgrade_period_too_long':
     case 'no_subscription':
@@ -155,6 +172,9 @@ export async function createCheckout(
   assertRole(ctx, ['owner']);
   if (ctx.workspace.access === 'suspended') throw new AppError('workspace_suspended');
   const quote = await checkoutAmount(ctx, request);
+  // Formule demandée qui permet moins de Pages ou de membres : le choix du propriétaire est exigé AVANT toute réservation.
+  if (request.purpose === 'subscription') await assertChoiceGiven(ctx, request);
+  const keep = request.purpose === 'subscription' ? request : null;
   const reserve = () =>
     reserveCheckout(ctx.svc, {
       workspaceId: ctx.workspace.id,
@@ -164,6 +184,8 @@ export async function createCheckout(
       at: ctx.now().toISOString(),
       ...(quote.planCode === null ? {} : { planCode: quote.planCode }),
       ...(quote.creditsQty === null ? {} : { creditsQty: quote.creditsQty }),
+      ...(keep?.keep_page_ids === undefined ? {} : { keepPageIds: keep.keep_page_ids }),
+      ...(keep?.keep_member_ids === undefined ? {} : { keepMemberIds: keep.keep_member_ids }),
     });
 
   let reservation = await reserve();

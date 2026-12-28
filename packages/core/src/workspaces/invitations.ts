@@ -251,11 +251,15 @@ export async function acceptInvitation(
     await release();
     throw memberLimitReached(limit);
   }
-  check(
-    await ctx.svc
-      .from('workspace_members')
-      .insert({ workspace_id: wsId, profile_id: ctx.user.id, role }),
-  );
+  const inserted = await ctx.svc
+    .from('workspace_members')
+    .insert({ workspace_id: wsId, profile_id: ctx.user.id, role });
+  // La base tient aussi la limite (migration 0035) : deux acceptations ensemble ne la dépassent jamais (23514), jamais une erreur interne.
+  if (inserted.error?.code === '23514') {
+    await release();
+    throw memberLimitReached(limit);
+  }
+  check(inserted);
   if ((await countMembers(ctx.svc, wsId)) > limit) {
     check(
       await ctx.svc

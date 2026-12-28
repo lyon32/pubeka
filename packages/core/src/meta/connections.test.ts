@@ -338,14 +338,55 @@ describe('listMetaConnections / getMetaConnection', () => {
 describe('disconnectMeta', () => {
   it('supprime la connexion (et son jeton par cascade) et désactive les Pages de l’espace', async () => {
     const db = new FakeClient().reply(connectionRow());
-    const svc = new FakeClient().reply(ok(null), ok(null));
-    await disconnectMeta(memberCtx(db, svc), CONN);
-    expect(svc.calls.map((c) => c.target)).toEqual(['meta_connections', 'pages']);
-    expect(svc.calls[0]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
-    expect(svc.calls[0]?.ops).toContainEqual(['eq', 'id', CONN]);
-    expect(svc.calls[1]?.ops).toContainEqual(['update', { active: false }]);
+    const svc = new FakeClient().reply(ok([]), ok(null), ok(null)); // aucun compte publicitaire, donc aucune pub à vérifier
+    await expect(disconnectMeta(memberCtx(db, svc), CONN)).resolves.toEqual({
+      live_campaigns_left: 0,
+    });
+    expect(svc.calls.map((c) => c.target)).toEqual(['ad_accounts', 'meta_connections', 'pages']);
+    expect(svc.calls[1]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
+    expect(svc.calls[1]?.ops).toContainEqual(['eq', 'id', CONN]);
+    expect(svc.calls[2]?.ops).toContainEqual(['update', { active: false }]);
+    expect(svc.calls[2]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
+  });
+
+  const withLive = (rows: Record<string, unknown>[]) =>
+    new FakeClient().reply(ok([{ id: 'ad1' }]), ok(rows), ok(null), ok(null));
+
+  it('le client met d’abord ses pubs en pause : une pub qui peut diffuser (active, en vérification, en publication, en erreur connue de Meta) → 409 live_campaigns avec leur nombre, RIEN n’est effacé', async () => {
+    const svc = withLive([
+      { status: 'active', meta_campaign_id: 'm1' },
+      { status: 'in_review', meta_campaign_id: 'm2' },
+      { status: 'publishing', meta_campaign_id: null },
+      { status: 'error', meta_campaign_id: 'm3' },
+      { status: 'error', meta_campaign_id: null }, // n'existe pas chez Meta : ne compte pas
+    ]);
+    await expect(
+      disconnectMeta(memberCtx(new FakeClient().reply(connectionRow()), svc), CONN),
+    ).rejects.toMatchObject({
+      code: 'conflict',
+      opts: { meta: { reason: 'live_campaigns', live_campaigns: 4 } },
+    });
+    expect(svc.calls.map((c) => c.target)).toEqual(['ad_accounts', 'campaigns']);
     expect(svc.calls[1]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
   });
+
+  it('seules les pubs en pause, arrêtées ou en brouillon : la déconnexion passe', async () => {
+    const svc = new FakeClient().reply(ok([{ id: 'ad1' }]), ok([]), ok(null), ok(null));
+    await expect(
+      disconnectMeta(memberCtx(new FakeClient().reply(connectionRow()), svc), CONN),
+    ).resolves.toEqual({ live_campaigns_left: 0 });
+  });
+
+  it.each(['expired', 'revoked'])(
+    'connexion %s : Pubeka ne peut plus rien mettre en pause, la déconnexion n’est PAS bloquée et dit combien de pubs restent chez Meta',
+    async (status) => {
+      const svc = withLive([{ status: 'active', meta_campaign_id: 'm1' }]);
+      await expect(
+        disconnectMeta(memberCtx(new FakeClient().reply(connectionRow({ status })), svc), CONN),
+      ).resolves.toEqual({ live_campaigns_left: 1 });
+      expect(svc.calls.map((c) => c.target)).toContain('meta_connections');
+    },
+  );
 
   it('refuse un éditeur, un lecteur, un espace en lecture seule, sans toucher à la base', async () => {
     for (const [role, access, code] of [

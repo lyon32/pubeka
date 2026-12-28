@@ -66,6 +66,10 @@ export function confirmation(over: Record<string, unknown> = {}): FakeResponse {
       period_start: '2026-10-14T10:00:00Z',
       period_end: '2026-11-14T10:00:00Z',
       credits_added: 15,
+      pages_status: 'not_needed',
+      pages_deactivated: [],
+      members_status: 'not_needed',
+      members_removed: [],
       ...over,
     },
   ]);

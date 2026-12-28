@@ -136,6 +136,99 @@ describe('TR-PAY-07 — mise en pause de toutes les publicités', () => {
   });
 });
 
+describe('EC-CAMP-09, TR-PLA-08 — Pages non gardées : seules leurs publicités sont mises en pause', () => {
+  const OLD_PAGE = '00000000-0000-4000-8000-0000000000c9';
+  const pagesRun = (
+    t: LockWorld,
+    over: Partial<Parameters<typeof pauseWorkspaceCampaigns>[3]> = {},
+  ) => run(t, { source: 'user', reason: null, pages: 'inactive', ...over });
+  function leave(t: LockWorld, id: string): void {
+    t.w.db.rows('pages').push({
+      id: OLD_PAGE,
+      workspace_id: W,
+      meta_page_id: '200000000009',
+      name: 'Page quittée',
+      active: false,
+    });
+    Object.assign(rowOf(t.w.db, id), { page_id: OLD_PAGE });
+  }
+
+  it('la pub de la Page quittée est mise en pause (Meta confirmé, sans motif, historique page_inactive) ; celle de la Page gardée n’est pas touchée', async () => {
+    const t = lockWorld();
+    const left = await t.add('active');
+    const kept = await t.add('active');
+    leave(t, left);
+    const report = await pagesRun(t);
+    expect(report).toMatchObject({ paused: 1, failed: [] });
+    expect(t.metaStatus(left)).toBe('paused');
+    expect(rowOf(t.w.db, left).status).toBe('paused');
+    expect(rowOf(t.w.db, left).pause_reason ?? null).toBeNull();
+    expect(events(t, left)).toMatchObject([
+      { payload: { reason: 'page_inactive', from: 'active' } },
+    ]);
+    expect(t.metaStatus(kept)).toBe('active');
+    expect(rowOf(t.w.db, kept).status).toBe('active');
+    expect(t.fake.pauseAttempts).toBe(1);
+  });
+
+  it('aucune Page inactive : aucun appel à Meta', async () => {
+    const t = lockWorld();
+    await t.add('active');
+    expect(await pagesRun(t)).toMatchObject({ paused: 0, failed: [] });
+    expect(t.fake.pauseAttempts).toBe(0);
+  });
+
+  it('Meta en échec : la pub n’est PAS marquée en pause, le recul est noté, la passe suivante réussit (rattrapage)', async () => {
+    const t = lockWorld();
+    const left = await t.add('active');
+    leave(t, left);
+    t.fake.simulateTransientError(1);
+    const first = await pagesRun(t, { source: 'poll' });
+    expect(first).toMatchObject({ paused: 0 });
+    expect(first.failed).toMatchObject([{ campaign_id: left, code: 'meta_error' }]);
+    expect(rowOf(t.w.db, left).status).toBe('active');
+    expect(rowOf(t.w.db, left).lock_pause_failures).toBe(1);
+    const second = await pauseWorkspaceCampaigns(
+      t.serviceAt(new Date(NOW.getTime() + 10 * 60_000)),
+      t.deps,
+      W,
+      { source: 'poll', reason: null, pages: 'inactive', budget: { left: 100 } },
+    );
+    expect(second.paused).toBe(1);
+    expect(rowOf(t.w.db, left).status).toBe('paused');
+  });
+
+  it('rejouée : aucun double effet (un seul ordre, un seul historique)', async () => {
+    const t = lockWorld();
+    const left = await t.add('active');
+    leave(t, left);
+    await pagesRun(t);
+    expect(await pagesRun(t)).toMatchObject({ paused: 0, failed: [] });
+    expect(t.fake.pauseAttempts).toBe(1);
+    expect(events(t, left)).toHaveLength(1);
+  });
+
+  it('une Page réactivée entre la liste et la pause : la pub n’est pas touchée', async () => {
+    const t = lockWorld();
+    const left = await t.add('active');
+    leave(t, left);
+    // la liste se fait sur la Page inactive ; juste avant l'ordre, la Page redevient active
+    const back = t.w.db.rows('pages').find((page) => page.id === OLD_PAGE);
+    const original = t.w.db.rows('campaigns').find((c) => c.id === left);
+    expect(original).toBeDefined();
+    Object.defineProperty(original, 'status', {
+      configurable: true,
+      get: () => {
+        if (back !== undefined) back.active = true;
+        return 'active';
+      },
+    });
+    const report = await pagesRun(t);
+    expect(report.paused).toBe(0);
+    expect(t.fake.pauseAttempts).toBe(0);
+  });
+});
+
 describe('EC-META-07 — jamais « en pause » sans la confirmation de Meta', () => {
   it('l’ordre de pause échoue (erreur passagère) : la campagne reste inchangée, l’échec est rapporté, la passe suivante réussit', async () => {
     const t = lockWorld();

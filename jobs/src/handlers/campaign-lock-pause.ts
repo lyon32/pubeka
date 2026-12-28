@@ -1,5 +1,6 @@
 import {
   createCampaignControlDeps,
+  pauseInactivePageWorkspaces,
   pauseLockedWorkspaces,
   type LockPauseReport,
 } from '@pubeka/core';
@@ -32,14 +33,54 @@ export const campaignLockPauseHandler: JobHandlerDefinition<
       url: env.SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL,
       secretKey: env.SUPABASE_SECRET_KEY,
     });
-    const report = await pauseLockedWorkspaces(
-      { requestId: createRequestId(), svc, now: ctx.now },
-      createCampaignControlDeps(env, ctx.now),
+    const taskCtx = { requestId: createRequestId(), svc, now: ctx.now };
+    const deps = createCampaignControlDeps(env, ctx.now);
+    // Deux passes INDÉPENDANTES, un seul passage : espaces verrouillés (S19b) PUIS publicités vivantes des Pages non gardées (migration
+    // 0035). Une panne de l'une n'empêche jamais l'autre ; ses échecs ne sont jamais cachés (voir `failLoudly`).
+    const crashes: string[] = [];
+    const guarded = async (
+      name: string,
+      pass: () => Promise<LockPauseReport>,
+    ): Promise<LockPauseReport> => {
+      try {
+        return await pass();
+      } catch (error) {
+        crashes.push(`${name} : ${error instanceof Error ? error.name : 'erreur'}`);
+        return {
+          workspaces: 0,
+          not_locked: 0,
+          paused: 0,
+          failed: [],
+          rate_limited: false,
+          budget_exhausted: false,
+        };
+      }
+    };
+    const locked = await guarded('espaces verrouillés', () => pauseLockedWorkspaces(taskCtx, deps));
+    const pages = await guarded('Pages non gardées', () =>
+      pauseInactivePageWorkspaces(taskCtx, deps),
     );
+    const report = merge(locked, pages);
+    if (crashes.length > 0) {
+      throw new Error(
+        `campaign.lock-pause : passe en panne (${crashes.join(' ; ')}). Verrouillés : ${String(locked.paused)} en pause, ${String(locked.failed.length)} en échec ; Pages non gardées : ${String(pages.paused)} en pause, ${String(pages.failed.length)} en échec.`,
+      );
+    }
     failLoudly(report);
     return report;
   },
 };
+
+function merge(a: LockPauseReport, b: LockPauseReport): LockPauseReport {
+  return {
+    ...a,
+    workspaces: a.workspaces + b.workspaces,
+    paused: a.paused + b.paused,
+    failed: [...a.failed, ...b.failed],
+    ...(b.rate_limited ? { rate_limited: true } : {}),
+    ...(b.budget_exhausted ? { budget_exhausted: true } : {}),
+  };
+}
 
 /**
  * ÉCHEC BRUYANT. Tant qu'il n'y a pas d'alerte à la personne (S27), un client verrouillé dont la pause échoue partout (jeton expiré,

@@ -336,13 +336,21 @@ paths:
       tags: [ Meta ]
       operationId: disconnectMeta
       summary: Déconnecter Meta (le jeton est effacé, les Pages sont désactivées)
-      description: Propriétaire, espace modifiable. Les campagnes déjà publiées restent actives chez Meta. L'autorisation donnée à Pubeka se retire aussi dans les réglages de Facebook.
+      description: |
+        Propriétaire, espace modifiable. **Le client met d'abord ses publicités en pause** (`POST /campaigns/pause-all`) : tant qu'une publicité publiée par cette
+        connexion peut encore diffuser (en vérification, active, en erreur connue de Meta) ou se publie, refus `409 conflict` avec `meta.reason = "live_campaigns"` et
+        `meta.live_campaigns` (leur nombre) ; rien n'est effacé. Connexion déjà expirée ou retirée dans Facebook (Pubeka ne peut plus rien mettre en pause) : la
+        déconnexion n'est pas bloquée et répond `200` avec `live_campaigns_left` > 0 : ces publicités restent à arrêter dans le Gestionnaire de publicités de Meta.
+        Une publication acceptée entre le contrôle et l'effacement n'est pas couverte (quelques millisecondes). L'autorisation donnée à Pubeka se retire aussi dans les
+        réglages de Facebook.
       responses:
+        '200': { description: 'Déconnecté, mais des publicités restent hors de portée (connexion expirée ou retirée)', content: { application/json: { schema: { type: object, required: [ live_campaigns_left ], properties: { live_campaigns_left: { type: integer, minimum: 1 } } } } } }
         '204': { description: Déconnecté }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/meta/connections/{connectionId}/health-check:
     parameters:
@@ -382,7 +390,7 @@ paths:
       tags: [ Meta ]
       operationId: updatePage
       summary: Activer une Page (selon la formule) ou régler la langue et le ton des pubs
-      description: 'Activer ou désactiver : propriétaire. Langue et ton des pubs : propriétaire ou éditeur. Au-delà de la limite de la formule → 402 `page_limit_reached`. Désactiver une Page verrouillée pour la période (une campagne a été lancée avec elle) → 409 `conflict` avec `meta.reason = "page_locked"`.'
+      description: 'Activer ou désactiver : propriétaire. Langue et ton des pubs : propriétaire ou éditeur. Au-delà de la limite de la formule → 402 `page_limit_reached` (pour échanger une Page contre une autre quand la limite est atteinte : `PUT /pages/active`). Aucun verrou de période : le client change de Page quand il veut. Désactiver une Page met en pause chez Meta les publicités actives de cette Page (Meta d''abord, confirmé ; sinon la tâche planifiée reprend).'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/PageUpdate' } } }
@@ -393,7 +401,29 @@ paths:
         '402': { $ref: '#/components/responses/PaymentRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /workspaces/{workspaceId}/pages/active:
+    parameters: [ { $ref: '#/components/parameters/WorkspaceId' } ]
+    put:
+      tags: [ Meta ]
+      operationId: replacePagesActive
+      summary: Remplacer d'un coup la liste des Pages actives
+      description: |
+        Propriétaire, espace modifiable. Les Pages de `page_ids` deviennent actives, **toutes les autres** de l'espace inactives, en une seule
+        opération atomique : jamais plus de Pages actives que la formule (`402 page_limit_reached` au-delà, `404` pour une Page d'un autre espace,
+        rien ne change). Aucun verrou de période. Les publicités vivantes des Pages quittées sont mises en pause chez Meta (Meta d'abord et
+        confirmé, jamais marquées en pause sans confirmation) : `pause.pending: true` dit qu'il en reste (Meta en échec, lot plein) ; la tâche
+        planifiée `campaign.lock-pause` les reprend. Une pub n'est jamais reprise toute seule. Rejouable : la même liste ne change rien.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PagesActiveReplace' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PagesActiveReplaced' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/PaymentRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /workspaces/{workspaceId}/pages/{pageId}/brand-kit:
     parameters:
@@ -1350,6 +1380,13 @@ paths:
         Refus métier (`409 conflict`, `meta.reason`) : `period_in_progress`, `upgrade_period_too_long`, `no_subscription`, `not_higher_plan`,
         `payment_not_pending` (la demande rejouée est déjà réglée ou fermée), `checkout_expired` (session expirée : refaire une demande avec une
         nouvelle clé). Résultat incertain chez SasPay : `502 payment_provider_error`, **aucune relance automatique**, la personne peut réessayer.
+
+        **Choix avant de payer** (`subscription` seulement) : si l'espace a plus de Pages actives, ou plus de membres, que la formule visée n'en permet,
+        le propriétaire choisit ce qu'il garde (`keep_page_ids`, `keep_member_ids`) ; Pubeka ne choisit jamais à sa place. Choix manquant : `402 page_limit_reached`
+        ou `402 member_limit_reached` (Pages d'abord) avec `meta.reason = "choice_required"` et `meta.pages_active`, `meta.pages_limit`, `meta.members`, `meta.members_limit`,
+        `meta.pages_choice_required`, `meta.members_choice_required`. Choix invalide (Page ou membre d'un autre espace, trop de Pages ou de membres pour la formule visée,
+        propriétaire compris) : `400 validation_failed`, champ `keep_page_ids` ou `keep_member_ids`. Le propriétaire reste toujours. Les membres non gardés perdent l'accès à
+        cet espace (leur compte et leur travail restent) ; les Pages non gardées sont désactivées et leurs publicités mises en pause. La montée (`upgrade`) ne retire rien.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/CheckoutRequest' } } }
@@ -1357,6 +1394,7 @@ paths:
         '201': { description: Session créée, content: { application/json: { schema: { $ref: '#/components/schemas/Checkout' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/PaymentRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -2026,11 +2064,29 @@ components:
         meta_page_id: { type: string }
         name: { type: string }
         active: { type: boolean }
-        locked_for_period: { type: boolean }
         instagram_linked: { type: boolean }
         whatsapp_linked: { type: boolean }
         ad_language: { type: string, enum: [ fr, en ] }
         ad_address: { type: string, enum: [ vous, tu ] }
+    PagesActiveReplace:
+      type: object
+      required: [ page_ids ]
+      additionalProperties: false
+      properties:
+        page_ids: { type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: { type: string, format: uuid } }
+    PagesActiveReplaced:
+      type: object
+      required: [ data, quotas, deactivated_page_ids, pause ]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Page' } }
+        quotas: { type: object, required: [ pages_active, pages_limit ], properties: { pages_active: { type: integer }, pages_limit: { type: integer } } }
+        deactivated_page_ids: { type: array, items: { type: string, format: uuid } }
+        pause:
+          type: object
+          required: [ paused, pending ]
+          properties:
+            paused: { type: integer, minimum: 0, description: "Publicités mises en pause chez Meta ET dans Pubeka par cet appel" }
+            pending: { type: boolean, description: "Il en reste à mettre en pause (Meta en échec, lot plein) : la tâche planifiée les reprend" }
     PageUpdate:
       type: object
       additionalProperties: false
@@ -2902,6 +2958,8 @@ components:
         purpose: { type: string, enum: [ subscription, upgrade, credits ] }
         plan_code: { type: string, enum: [ starter, pro, business ] }
         credits_qty: { type: integer, minimum: 1, maximum: 1000 }
+        keep_page_ids: { type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: { type: string, format: uuid }, description: "Pages gardées (`subscription` seulement), au plus la limite de la formule visée" }
+        keep_member_ids: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid }, description: "Profils gardés (`subscription` seulement), propriétaire compris dans la limite ; vide = seul le propriétaire" }
     Checkout:
       type: object
       description: "Aucun champ de frais : ils dépendent de l'opérateur choisi sur la page SasPay et ne sont connus qu'après le paiement (`Payment.fees_xaf`)."
@@ -2914,7 +2972,7 @@ components:
     Payment:
       type: object
       description: "`fees_xaf` et `debited_xaf` valent `null` tant que le paiement n'est pas confirmé (`status` autre que `succeeded`)."
-      required: [ id, purpose, plan_code, credits_qty, amount_xaf, fees_xaf, debited_xaf, status, paid_at, created_at ]
+      required: [ id, purpose, plan_code, credits_qty, amount_xaf, fees_xaf, debited_xaf, status, paid_at, created_at, pages_status, members_status ]
       properties:
         id: { type: string, format: uuid }
         purpose: { type: string, enum: [ subscription, upgrade, credits ] }
@@ -2926,6 +2984,8 @@ components:
         status: { type: string, enum: [ pending, succeeded, failed, expired, manual ] }
         paid_at: { type: [ string, 'null' ], format: date-time }
         created_at: { type: string, format: date-time }
+        pages_status: { type: [ string, 'null' ], enum: [ not_needed, applied, choice_missing, null ], description: "Formule payée : `applied` = Pages non gardées désactivées ; `choice_missing` = le choix manque, l'espace reste au-dessus de la limite (demander le choix : `PUT /pages/active`) ; `null` tant que le paiement n'est pas confirmé ; `not_needed` pour des crédits et une montée" }
+        members_status: { type: [ string, 'null' ], enum: [ not_needed, applied, choice_missing, null ], description: "Idem pour l'équipe : `choice_missing` = retirer des membres (`DELETE /members/{profileId}`) ; la publication reste refusée tant que le choix manque" }
     PaymentList:
       type: object
       required: [ data ]

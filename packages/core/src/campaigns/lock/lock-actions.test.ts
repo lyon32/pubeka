@@ -3,10 +3,13 @@
 import { AppError } from '@pubeka/contracts';
 import { MetaGraphError } from '@pubeka/platforms';
 import { describe, expect, it } from 'vitest';
+import { W } from '../campaigns.test-helper';
 import { rowOf } from '../publish/publish.test-helper';
 import { pauseCampaign } from '../publish/campaign-control';
 import { pauseAllCampaigns, resumeLockedCampaigns } from './lock-actions';
 import { lockWorld } from './lock.test-helper';
+
+const INACTIVE_PAGE = '00000000-0000-4000-8000-0000000000c9';
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {
   try {
@@ -110,6 +113,30 @@ describe('resumeLockedCampaigns — bouton « Reprendre mes pubs »', () => {
     expect(rowOf(t.w.db, mine).status).toBe('paused');
     expect(t.metaStatus(mine)).toBe('paused');
     expect(t.fake.resumeAttempts).toBe(2);
+  });
+
+  it('EC-CAMP-09 : « Reprendre mes pubs » ne reprend JAMAIS une pub d’une Page inactive : refus page_limit_reached, Meta jamais appelé, la pub reste en pause', async () => {
+    const t = lockWorld();
+    const onInactive = await t.add('paused', { pauseReason: 'billing_lock' });
+    const onActive = await t.add('paused', { pauseReason: 'billing_lock' });
+    Object.assign(rowOf(t.w.db, onInactive), { page_id: INACTIVE_PAGE });
+    t.w.db.rows('pages').push({
+      id: INACTIVE_PAGE,
+      workspace_id: W,
+      meta_page_id: '200000000009',
+      name: 'Page quittée',
+      active: false,
+    });
+    const result = await resumeLockedCampaigns(t.memberAt('active'), t.deps);
+    expect(result.resumed).toBe(1);
+    expect(result.failed).toMatchObject([{ campaign_id: onInactive, code: 'page_limit_reached' }]);
+    expect(rowOf(t.w.db, onInactive)).toMatchObject({
+      status: 'paused',
+      pause_reason: 'billing_lock',
+    });
+    expect(t.metaStatus(onInactive)).toBe('paused');
+    expect(t.fake.resumeAttempts).toBe(1);
+    expect(rowOf(t.w.db, onActive).status).toBe('active');
   });
 
   it('un second appel (double clic, clé neuve) ne reprend plus rien : aucun double effet chez Meta', async () => {

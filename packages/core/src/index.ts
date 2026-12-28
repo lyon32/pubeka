@@ -65,6 +65,7 @@ export * from './campaigns/publish/reconcile-publications';
 export * from './campaigns/lock/pause-workspace';
 export * from './campaigns/lock/lock-pause-sweep';
 export * from './campaigns/lock/lock-actions';
+export * from './campaigns/lock/pause-inactive-pages';
 export * from './campaigns/sync/amounts';
 export * from './campaigns/sync/status-decision';
 export * from './campaigns/sync/meta-limits';

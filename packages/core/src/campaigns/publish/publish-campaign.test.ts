@@ -5,15 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { NOW, PAGE, W } from '../campaigns.test-helper';
 import { publishCampaign } from './publish-campaign';
 import { publishRef, PUBLISH_TASK } from './publish-types';
-import {
-  KEY_A,
-  KEY_B,
-  PERIOD_END,
-  PHOTO_PATH,
-  publishWorld,
-  rowOf,
-  SOURCE,
-} from './publish.test-helper';
+import { KEY_A, KEY_B, PHOTO_PATH, publishWorld, rowOf, SOURCE } from './publish.test-helper';
 
 async function outcome(promise: Promise<unknown>): Promise<string> {
   try {
@@ -274,7 +266,7 @@ describe('EC-CAMP-02 — quota atteint', () => {
 });
 
 describe('EC-CAMP-03 — Page hors de la formule', () => {
-  it('une Page non active est refusée en 402 page_limit_reached, avec la date de fin de période', async () => {
+  it('une Page non active est refusée en 402 page_limit_reached, sans date d’attente : le client active une autre Page tout de suite (28/12/2026)', async () => {
     const w = publishWorld();
     const page = w.db.rows('pages').find((p) => p.id === PAGE);
     if (page !== undefined) page.active = false;
@@ -282,9 +274,80 @@ describe('EC-CAMP-03 — Page hors de la formule', () => {
       publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps),
     );
     expect(error.code).toBe('page_limit_reached');
-    expect(error.opts.meta).toMatchObject({ pages_limit: 3, available_from: PERIOD_END });
+    expect(error.opts.meta).toMatchObject({ pages_limit: 3 });
+    expect(error.opts.meta).not.toHaveProperty('available_from');
     expect(w.hooks.events).toEqual([]);
     expect(rowOf(w.db, w.campaignId).status).toBe('draft');
+  });
+
+  const choiceMissing = (w: ReturnType<typeof publishWorld>, over: Record<string, unknown>) =>
+    w.db.rows('payments').push({
+      workspace_id: W,
+      purpose: 'subscription',
+      status: 'succeeded',
+      paid_at: '2026-10-11T10:00:00.000Z',
+      pages_outcome: 'not_needed',
+      members_outcome: 'not_needed',
+      ...over,
+    });
+
+  it('TR-PLA-08 : un paiement réussi sans choix (choice_missing) laisse l’espace au-dessus de la limite : la publication reste refusée (Pages)', async () => {
+    const w = publishWorld();
+    choiceMissing(w, { pages_outcome: 'choice_missing' });
+    for (const n of [2, 3, 4]) {
+      w.db.rows('pages').push({
+        id: `0000000${String(n)}-0000-4000-8000-000000000000`,
+        workspace_id: W,
+        meta_page_id: `20000000000${String(n)}`,
+        active: true,
+      });
+    }
+    const error = await failure(
+      publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps),
+    );
+    expect(error.code).toBe('page_limit_reached');
+    expect(error.opts.meta).toMatchObject({
+      reason: 'choice_required',
+      pages_active: 4,
+      pages_limit: 3,
+    });
+    expect(w.hooks.events).toEqual([]);
+    expect(rowOf(w.db, w.campaignId).status).toBe('draft');
+  });
+
+  it('TR-PLA-08 : trop de membres pour la formule (choix des membres pas fait) : la publication reste refusée', async () => {
+    const w = publishWorld();
+    choiceMissing(w, { members_outcome: 'choice_missing' });
+    for (const n of [2, 3, 4, 5]) {
+      w.db.rows('workspace_members').push({
+        workspace_id: W,
+        profile_id: `0000000${String(n)}-1111-4000-8000-000000000000`,
+        role: 'editor',
+      });
+    }
+    const members = w.db.rows('workspace_members').length;
+    const error = await failure(
+      publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps),
+    );
+    expect(error.code).toBe('member_limit_reached');
+    expect(error.opts.meta).toMatchObject({ reason: 'choice_required', members, members_limit: 3 });
+    expect(rowOf(w.db, w.campaignId).status).toBe('draft');
+  });
+
+  it('un espace au-dessus de la limite SANS paiement choice_missing (don de l’administration…) n’est pas bloqué par ce choix', async () => {
+    const w = publishWorld();
+    for (const n of [2, 3, 4]) {
+      w.db.rows('pages').push({
+        id: `0000000${String(n)}-0000-4000-8000-000000000000`,
+        workspace_id: W,
+        meta_page_id: `20000000000${String(n)}`,
+        active: true,
+      });
+    }
+    const error = await outcome(
+      publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps),
+    );
+    expect(error).toBe('ok');
   });
 
   it('sans Page choisie, la campagne n’est pas publiable (validation_failed sur page_id)', async () => {

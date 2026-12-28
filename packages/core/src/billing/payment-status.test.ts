@@ -40,6 +40,7 @@ describe('EC-PAY-02 : la lecture d’un paiement en attente relit chez SasPay, a
       ok(true),
       confirmation(),
       ok(true),
+      ok([{ id: PAY, pages_outcome: 'not_needed', members_outcome: 'not_needed' }]), // résultat du choix, relu pour la réponse
     );
     const result = await readPayment(memberCtx(db, svc), testDeps(fake), PAY);
     expect(result.status).toBe('succeeded');
@@ -60,13 +61,14 @@ describe('EC-PAY-02 : la lecture d’un paiement en attente relit chez SasPay, a
   it('déjà réglé ou fermé : aucune relecture', async () => {
     const fake = new FakeSaspay({ now: () => NOW });
     for (const status of ['succeeded', 'manual', 'expired', 'failed']) {
-      const svc = new FakeClient();
+      const svc = new FakeClient().reply(ok([]));
       await readPayment(
         memberCtx(new FakeClient().reply(ok([view(status)])), svc),
         testDeps(fake),
         PAY,
       );
-      expect(svc.calls).toEqual([]);
+      // Aucune relecture ni écriture : le seul appel du serveur est la lecture du résultat du choix, d'un paiement réglé seulement.
+      expect(names(svc)).toEqual(status === 'succeeded' ? ['payments'] : []);
     }
     expect(fake.calls).toEqual([]);
   });
