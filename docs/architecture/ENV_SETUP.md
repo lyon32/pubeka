@@ -180,6 +180,12 @@ Depuis S16b, chaque tâche ne valide que le sous-ensemble qu'elle lit (`packages
 
 Sans `OPENROUTER_API_KEY`, `campaign.explain-rejections` échoue à chaque passage, mais `campaign.sync-status` réussit : le refus est enregistré et reste à expliquer.
 
+**État au 28/12/2026 (constat du chef de projet, projet `pubeka-staging`, préproduction).** Aucune variable n'était posée : les 10 tâches planifiées échouaient. Posées le jour même, 9 noms : `META_APP_ID`, `META_APP_SECRET`, `NEXT_PUBLIC_APP_ENV`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `PUBEKA_FAKE_PROVIDERS`, `SUPABASE_SECRET_KEY`, `TOKEN_ENCRYPTION_ACTIVE_KEY_ID`, `TOKEN_ENCRYPTION_KEYS`. Vues « Completed » ensuite : `payments.sweep`, `media.sweep`, `media.cleanup`, `campaign.explain-rejections`, `campaign.lock-pause`, `campaign.reconcile`, `campaign.sync-status`. **Pas encore vues** : `campaign.sync-stats`, `fx.refresh`, `credits.settle`. Marche à suivre dans le tableau de bord : projet → **Environment variables** → **Add new**, garder « Production » et « Secret » cochés (le projet `pubeka-staging` n'a qu'un environnement de production), coller la valeur prise sur Vercel (environnement **Preview** de Vercel pour la préproduction), **Save**.
+
+**Clé de chiffrement de la préproduction** : l'ancienne a été perdue et remplacée (identifiant `k2`) ; les comptes Meta de la préproduction sont **à reconnecter après le prochain déploiement**. **Production (S36)** : le projet Trigger.dev de production est **vide** ; tout est à poser, avec d'AUTRES clés que la préproduction, et la **clé de chiffrement de production doit être gardée en lieu sûr hors de ce dépôt** : perdue, tous les clients doivent reconnecter Meta. Ne jamais écrire une valeur secrète dans un document.
+
+**CLI `trigger.dev`** : la version 4.9.7 donne toutes les variables à l'étape de build ; corrigé en 4.9.8 (publiée le 15/12/2026, installable selon la règle des 14 jours dès le 29/12/2026).
+
 `PUBEKA_META_PUBLISH` : la tâche lit SA copie. Absente sur Trigger.dev, la reprise `campaign.reconcile` ne peut jamais ACTIVER une campagne chez Meta (elle ne fait que lire et conclure) ; ne la régler à `enabled` que le jour où la publication réelle est décidée, comme sur Vercel.
 
 ### 1.12 Validation au démarrage

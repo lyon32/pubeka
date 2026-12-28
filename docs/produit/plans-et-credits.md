@@ -15,6 +15,8 @@
 | Membres d'équipe (Q31) | 1 | 2 | 5 |
 | Optimiseur, export PDF, statistiques comparatives, analyse concurrents | — | ✅ | ✅ |
 
+**Pages et membres : le client choisit.** Quand il paie une formule qui en permet moins que ce qu'il a, il choisit lui-même, avant de payer, les Pages (1 / 3 / 10) et les membres (1 / 2 / 5, lui compris) qu'il garde ; Pubeka ne choisit jamais. Il change de Page active quand il veut ; les publicités de la Page quittée sont mises en pause et il les relance lui-même (décisions du 28/12/2026). Le reçu part par e-mail, sans bouton de téléchargement. **À faire, avant S26 (décidé le 28/12/2026)** : plus de grâce de 3 jours ; paiement du mois suivant dès J-5 ; crédits d'abonnement restants perdus à la fin, crédits achetés gardés et additionnés ; achat de crédits : formule proposée selon la quantité (à 10 crédits, Pro en avant, Starter à côté) ; voir ROADMAP fiche S25.
+
 Les crédits du mois ne se cumulent pas d'un mois à l'autre. Les **crédits achetés en plus n'expirent jamais** (PRD).
 
 ## 2. Crédits supplémentaires

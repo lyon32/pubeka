@@ -139,6 +139,8 @@ Même logique que l'étape 4 du parcours campagne, sans créer de campagne :
 ### 4.6 Fin d'abonnement
 - Les campagnes en cours **continuent** chez Meta, puisque c'est le compte du client.
 - **Grâce de 3 jours** (formule payée échue ou annulée) : lecture, achat de crédits et mise en pause ; aucune nouvelle campagne, modification ni génération (décision de la personne 26/10/2026). Ensuite l'espace est **verrouillé** : plus d'accès à rien, sauf s'abonner, mettre en pause, écrire au support et gérer son compte ; Pubeka mettra alors **automatiquement** en pause toutes les publicités du compte (session S19b, prérequis **bloquant** de mise en production avec la route `pause-all`) ; la **reprise est manuelle** après le renouvellement (« Reprendre mes pubs », jamais automatique) ; en attendant, la personne peut les arrêter dans le Gestionnaire de publicités de Meta. **Essai terminé sans abonnement : verrouillé tout de suite.**
+- **À faire, avant S26 (décidé le 28/12/2026 ; le texte ci-dessus reste la règle actuelle jusque-là)** : plus de grâce de 3 jours ; fin à 23:59 heure du pays du client, puis coupure et pause automatique des publicités ; rappels à J-5 et J-3 ; paiement du mois suivant dès J-5 (un seul mois) ; abonnement fini : achat de crédits et création de visuels seulement ; crédits d'abonnement perdus à la fin, crédits achetés gardés ; visuels non utilisés supprimés après 7 jours.
+- **Formule plus petite (fait le 28/12/2026)** : le client choisit lui-même, avant de payer, les Pages et les membres qu'il garde (jamais Pubeka) ; il change de Page active quand il veut ; les publicités des Pages quittées sont mises en pause et il les relance lui-même.
 
 ---
 
