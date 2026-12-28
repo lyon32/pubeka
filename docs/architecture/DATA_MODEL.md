@@ -1681,6 +1681,12 @@ RLS : activée · 2 politique(s)
 | receipt_sent_at | timestamp with time zone | oui |  |
 | alert_sent_at | timestamp with time zone | oui |  |
 | notice_attempted_at | timestamp with time zone | oui |  |
+| keep_page_ids | uuid[] | oui |  |
+| keep_member_ids | uuid[] | oui |  |
+| pages_outcome | text | oui |  |
+| members_outcome | text | oui |  |
+| deactivated_page_ids | uuid[] | oui |  |
+| removed_member_ids | uuid[] | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -1690,8 +1696,10 @@ RLS : activée · 2 politique(s)
 | Contrôle | `CHECK (((debited_xaf IS NULL) OR (debited_xaf >= 0)))` |
 | Contrôle | `CHECK ((fee_charge_mode = ANY (ARRAY['ADD_ON'::text, 'DEDUCTED'::text])))` |
 | Contrôle | `CHECK ((fees_xaf >= 0))` |
+| Contrôle | `CHECK ((members_outcome = ANY (ARRAY['not_needed'::text, 'applied'::text, 'choice_missing'::text])))` |
 | Contrôle | `CHECK ((char_length(method) <= 40))` |
 | Contrôle | `CHECK ((((purpose = 'credits'::payment_purpose) AND (credits_qty IS NOT NULL) AND (plan_code IS NULL)) OR ((purpose <> 'credits'::payment_purpose) AND (plan_code IS NOT NULL) AND (credits_qty IS NULL))))` |
+| Contrôle | `CHECK ((pages_outcome = ANY (ARRAY['not_needed'::text, 'applied'::text, 'choice_missing'::text])))` |
 | Contrôle | `CHECK ((provider = 'saspay'::text))` |
 | Contrôle | `CHECK ((char_length(review_reason) <= 300))` |
 | Clé étrangère | `FOREIGN KEY (from_plan_code) REFERENCES plans(code)` |
