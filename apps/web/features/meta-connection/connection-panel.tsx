@@ -351,7 +351,7 @@ function DisconnectDialog({
                 <p>{mustPause ? d('live_body', { count: live }) : d('pause_first_body')}</p>
               ) : null}
               {mustPause || pause.isPending || paused !== undefined ? (
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="flex flex-col gap-2">
                   <Button
                     type="button"
                     disabled={pause.isPending || (pauseDone && !mustPause)}
