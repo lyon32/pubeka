@@ -39,13 +39,17 @@ export class NavigationLedger {
 
   /**
    * Firefox écrit la même annulation par `console.error(erreur)` : le texte est « JSHandle@object », l'erreur est un `TypeError` dont le
-   * message est celui de Firefox pour un `fetch` coupé (https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch#exceptions ).
+   * message est celui de Firefox pour un `fetch` coupé (https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch#exceptions ) ou,
+   * quand la coupure tombe pendant la lecture du corps de la réponse, « Error in input stream » (relevé dans la trace de l'exécution
+   * 52379797412 : l'objet de la ligne « JSHandle@object » valait {name: TypeError, message: Error in input stream}).
    * Exécution 52371635188 : ligne écrite par le même script de Next.js, 25 ms après la requête de navigation, `?_rsc=` sans réponse.
    */
   static isFirefoxFetchError(error: { name: string; message: string }): boolean {
     return (
       error.name === 'TypeError' &&
-      /^NetworkError when attempting to fetch resource\.?$/.test(error.message)
+      /^(NetworkError when attempting to fetch resource\.?|Error in input stream)$/.test(
+        error.message,
+      )
     );
   }
 
