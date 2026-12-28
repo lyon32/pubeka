@@ -55,7 +55,7 @@
 | Visuels (atelier) | `/visuels`, `/visuels/nouveau`, `/visuels/{id}` |
 | Statistiques | `/statistiques` |
 | Réglages | `/reglages/{profil|kit-de-marque|pages|comptes-meta|notifications|equipe|abonnement|mes-donnees}` |
-| Crédits et paiement | `/abonnement` (la fenêtre d'achat de crédits s'ouvre dessus), `/abonnement/verification`, `/abonnement/preuve` |
+| Crédits et paiement | `/abonnement` (la fenêtre d'achat de crédits s'ouvre dessus), `/abonnement/verification`, `/abonnement/preuve` (à venir, S26) |
 | Support | `/support`, `/support/{ticket}` |
 | Parrainage | `/parrainage` |
 | Administration | `/{chemin-secret}/…` (404 pour tout non-administrateur) |
@@ -493,7 +493,7 @@ Webhook Meta « refusée » ⟶ Modérateur ⟶ rapport
 ## 15. Abonnement, paiement, crédits
 
 ### 15.1 Écran Abonnement `/abonnement`
-- Formule actuelle, période (du JJ/MM au JJ/MM), crédits du mois restants, crédits achetés, historique des paiements (reçus téléchargeables).
+- Formule actuelle, période (du JJ/MM au JJ/MM), crédits du mois restants, crédits achetés, historique des paiements : pour chacun, prix, frais SasPay et total débité (« Pas encore connu » tant que le paiement n'est pas confirmé) ; le reçu part par e-mail. **Téléchargement du reçu : pas fait en S25, à décider par la personne.**
 - Sur chaque formule plus chère que la sienne : **[Passer à Pro]** (le nom de la formule change), au prix de la différence ; **[Acheter des crédits]** ouvre une fenêtre sur cet écran. Pas de bouton « Payer le mois suivant » : **aucun paiement d'avance** (décisions du 27/12 et du 28/12/2026). L'écran n'explique rien à ce sujet et ne propose jamais 2 mois ou plus : pendant la période payée, seule la montée vers une formule plus chère est possible ; une fois la période finie, le client paie un mois, n'importe quelle formule.
 - Sans formule et essai déjà utilisé : la phrase « Commence ton essai gratuit… » n'est pas affichée (« Ton essai a déjà été utilisé » suffit) ; elle reste si l'essai est encore disponible (décision du 28/12/2026).
 
@@ -504,22 +504,26 @@ flowchart LR
   B --> C[Payer] --> D[Page SasPay : Mobile Money ou carte]
   D --> E{Webhook signé}
   E -- succès --> F[Abonnement activé · e-mail de reçu · crédits du mois ajoutés]
-  E -- échec --> G[« Le paiement n'a pas abouti » · Réessayer]
+  E -- échec --> G[« Le paiement n'a pas abouti » · Choisir à nouveau]
   E -- rien reçu --> H[« Paiement en cours de vérification » · vérification automatique]
-  H --> I[Envoyer une preuve de paiement]
+  H --> I[Envoyer une preuve de paiement · à venir, S26]
 ```
-- Récapitulatif : « Starter — 5 000 F + frais de paiement SasPay » (prix + frais de paiement SasPay, **sans montant** : les frais dépendent de l'opérateur choisi sur la page SasPay ; le montant exact est écrit sur le reçu). « Aucun remboursement. Pas de prélèvement automatique : tu renouvelles chaque mois. »
-- Retour de SasPay : écran « Paiement en cours de vérification… » jusqu'au webhook (rafraîchi seul).
+Le webhook signé n'est qu'un **signal** : l'activation n'a lieu qu'après relecture du paiement chez SasPay (jamais sur la foi du webhook ou de l'adresse de retour). Une tâche toutes les 5 minutes relit les paiements en attente et rattrape un webhook perdu. Sur la page SasPay, « Réessayer » est le bouton de SasPay ; sur Pubeka, l'échec et l'expiration proposent « Choisir à nouveau » (lien vers `/abonnement`).
+- Récapitulatif : fenêtre « Avant de payer » avec deux lignes, « Tu paies » (« Starter, un mois ») et « Prix » (5 000 F, sous-titré « + frais de paiement SasPay », **sans montant** : les frais dépendent de l'opérateur choisi sur la page SasPay ; le montant exact est écrit sur le reçu). Phrase du bas : « Aucun remboursement. Pas de prélèvement automatique : tu renouvelles chaque mois. » Boutons [Payer] et [Annuler].
+- Pour des crédits : choix de la quantité, mêmes lignes, et la phrase du bas devient « Aucun remboursement. Pas de prélèvement automatique. Ces crédits n'expirent jamais. »
+- Pour une montée : encadré « Ton abonnement Pro finira le JJ mois. », puis « Il te reste X crédits. Avec Pro, tu en reçois Y de plus : tu auras Z crédits. Le mois prochain, si tu renouvelles Pro, tu recevras N crédits. » (valeurs calculées par le serveur).
+- Retour de SasPay : écran « Paiement en cours de vérification », rafraîchi seul toutes les 15 secondes jusqu'à la confirmation (par le webhook ou par la tâche de relecture). Échec ou expiration : lien « Choisir à nouveau ».
 
 ### 15.3 Acheter des crédits (fenêtre sur `/abonnement`)
 - Choix de la quantité (1, 5, 10, 20, saisie libre) × **1 000 XAF** ; rappel : « 1 crédit = 1 image standard · vidéo à partir de 2 crédits · ces crédits n'expirent jamais ».
 - Même parcours de paiement.
+- **Pas fait en S25** : le rappel « 1 crédit = 1 image standard · vidéo à partir de 2 crédits » n'est pas affiché ; la fenêtre montre « {prix} par crédit » et « Ces crédits n'expirent jamais ». Quantités du code : 1, 5, 10, 20 ou une saisie libre de 1 à 1 000.
 
 ### 15.4 Changer de formule
 - **Monter** (ex. Starter → Pro) : le client **paie la différence de prix** (Pro 12 000 − Starter 5 000 = **7 000 XAF**) ; la **période reste la même** (même date de fin) ; il reçoit **la différence de crédits** du mois (15 − 10 = **+5 crédits**) et les nouvelles limites (Pages, campagnes, membres) immédiatement.
-- **Descendre** : rien n'est programmé (aucun engagement, décision du 27/12/2026). À la fin de la période, le client choisit librement une formule moins chère ou plus chère, au prix plein ; avertissement sur les Pages en trop (campagnes non modifiables).
+- **Descendre** : rien n'est programmé (aucun engagement, décision du 27/12/2026). À la fin de la période, le client choisit librement une formule moins chère ou plus chère, au prix plein ; avertissement sur les Pages en trop (campagnes non modifiables) : **pas fait en S25**, aucun texte ni écran ne le porte dans `apps/web/features/billing`.
 
-### 15.5 Preuve de paiement `/abonnement/preuve`
+### 15.5 Preuve de paiement `/abonnement/preuve` (à venir, S26)
 Formulaire : numéro de transaction, capture, montant, date → **[Envoyer]** ⟶ ticket « Paiement » créé ⟶ visible dans l'administration ⟶ activation manuelle ⟶ notification + e-mail.
 
 ### 15.6 Rappels
