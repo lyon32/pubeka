@@ -38,7 +38,7 @@ async function withLiveCampaign() {
   return { s, campaignId: made.campaign.id, connectionId: idOf(connection) };
 }
 
-describe('EC-META-02 (remplacé le 28/12/2026) : déconnecter Meta après avoir mis ses publicités en pause', () => {
+describe('EC-META-12 : déconnecter Meta après avoir mis ses publicités en pause', () => {
   it('une pub qui peut diffuser : 409 live_campaigns avec leur nombre, la connexion, le jeton et les Pages ne bougent pas', async () => {
     const { s, connectionId } = await withLiveCampaign();
     const res = await remove(s, connectionId);

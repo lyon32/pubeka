@@ -1,5 +1,5 @@
 // Parcours S25 (décisions du 28/12/2026) : changer de Page quand on veut (EC-CAMP-03) et déconnecter Meta sans laisser de publicités
-// tourner dans le dos du client (décision du 28/12/2026, EC-META-02). FAUSSE Meta et FAUSSE IA (PUBEKA_FAKE_PROVIDERS), pile locale : la publicité vient du vrai
+// tourner dans le dos du client (décision du 28/12/2026, EC-META-12). FAUSSE Meta et FAUSSE IA (PUBEKA_FAKE_PROVIDERS), pile locale : la publicité vient du vrai
 // assistant de publication, donc la fausse Meta du serveur la connaît et confirme la pause. Aucune publicité réelle.
 import { expect, test } from '@playwright/test';
 import { watchConsole } from './billing-kit';
@@ -72,7 +72,7 @@ test('EC-CAMP-03 : changer de Page active à tout moment, avec le nombre de publ
   expect(errors).toEqual([]);
 });
 
-test('Décision du 28/12/2026, déconnexion de Meta : elle est refusée tant que des publicités tournent, le client les met en pause, puis déconnecte', async ({
+test('EC-META-12 : déconnexion de Meta : elle est refusée tant que des publicités tournent, le client les met en pause, puis déconnecte', async ({
   page,
 }, info) => {
   const errors = watchConsole(page);
@@ -112,7 +112,7 @@ test('Décision du 28/12/2026, déconnexion de Meta : elle est refusée tant que
   expect(errors).toEqual([]);
 });
 
-test('EC-META-02 : connexion EXPIRÉE avec une publicité qui tourne, la déconnexion passe et renvoie vers le Gestionnaire de publicités de Meta', async ({
+test('EC-META-12 : connexion EXPIRÉE avec une publicité qui tourne, la déconnexion passe et renvoie vers le Gestionnaire de publicités de Meta', async ({
   page,
 }, info) => {
   const errors = watchConsole(page);
