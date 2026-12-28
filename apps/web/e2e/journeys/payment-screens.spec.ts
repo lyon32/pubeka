@@ -519,3 +519,77 @@ for (const role of ['editor', 'viewer'] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+// Récapitulatif « Avant de payer » et reprise d'un paiement en attente : chaque langue et chaque thème (captures 390 et 1280 px).
+for (const lang of ['fr', 'en'] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`S25 : récapitulatif de paiement (formule, crédits, montée) et reprise du paiement en attente (${lang}, ${theme})`, async ({
+      page,
+    }, info) => {
+      const errors = watchConsole(page);
+      await trapSaspayPage(page);
+      const dialogName = /^(Avant de payer|Before you pay)$/;
+      const fresh = async () => {
+        await page.context().clearCookies();
+        return owner(page, lang, theme);
+      };
+      const cheapPlan = {
+        plan: 'starter',
+        status: 'active',
+        startedDaysAgo: 3,
+        endsInDays: 27,
+        calendarMonth: true,
+      } as const;
+
+      await test.step('formule', async () => {
+        const o = await fresh();
+        await markTrialUsed(o.user);
+        await page.goto('/abonnement');
+        await page.getByRole('button', { name: /^(Payer|Pay) Starter$/ }).click();
+        await expect(page.getByRole('dialog', { name: dialogName })).toBeVisible();
+        await checkScreen(page, `recap-formule-${lang}`, info, theme);
+      });
+
+      await test.step('crédits', async () => {
+        const o = await fresh();
+        await setSubscription(o.workspaceId, { ...cheapPlan, plan: 'pro' });
+        await page.goto('/abonnement');
+        await page.getByRole('button', { name: /^(Acheter des crédits|Buy credits)$/ }).click();
+        const dialog = page.getByRole('dialog', { name: dialogName });
+        await dialog.getByRole('button', { name: '5', exact: true }).click();
+        await expect(dialog.getByRole('button', { name: /^(Payer|Pay)$/ })).toBeEnabled();
+        await checkScreen(page, `recap-credits-${lang}`, info, theme);
+      });
+
+      await test.step('montée', async () => {
+        const o = await fresh();
+        await setSubscription(o.workspaceId, cheapPlan);
+        await grantCredits(o.workspaceId, 6);
+        await page.goto('/abonnement');
+        await page.getByRole('button', { name: /^(Passer à|Upgrade to) Pro$/ }).click();
+        await expect(page.getByRole('dialog', { name: dialogName })).toBeVisible();
+        await checkScreen(page, `recap-montee-${lang}`, info, theme);
+      });
+
+      await test.step('paiement en attente repris', async () => {
+        const o = await fresh();
+        await markTrialUsed(o.user);
+        await page.goto('/abonnement');
+        await page.getByRole('button', { name: /^(Payer|Pay) Pro$/ }).click();
+        await page
+          .getByRole('dialog', { name: dialogName })
+          .getByRole('button', { name: /^(Payer|Pay)$/ })
+          .click();
+        await expect(page).toHaveURL(/^https:\/\/pay\.saspay\.test\//);
+        expect(await paymentsOf(o.workspaceId)).toHaveLength(1);
+        await page.goto('/abonnement');
+        const banner = page.getByRole('region', {
+          name: /^(Tu as un paiement en attente|You have a payment waiting)$/,
+        });
+        await expect(banner).toBeVisible({ timeout: 20_000 });
+        await checkScreen(page, `recap-attente-${lang}`, info, theme);
+      });
+      expect(errors).toEqual([]);
+    });
+  }
+}

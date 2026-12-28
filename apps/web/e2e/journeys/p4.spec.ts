@@ -276,8 +276,9 @@ async function journey(
     ).toBeVisible();
     const paid = await lastPayment(owner.workspaceId);
     expect(paid.provider_payment_id).toBe(transactionId);
-    expect(paid.debited_xaf).toBe(paid.amount_xaf + paid.fees_xaf);
-    expect(paid.fees_xaf).toBeGreaterThan(0);
+    // Frais exacts du faux SasPay (2,5 % du prix) : 5 000 -> 125, total 5 125.
+    expect(paid.fees_xaf).toBe(125);
+    expect(paid.debited_xaf).toBe(5125);
     await expect(
       page.getByText(
         new RegExp(
@@ -625,7 +626,9 @@ test('P4 · TR-PAY-08, EC-PAY-06 : montée Starter vers Pro payée à quelques j
 
   const paid = await lastPayment(owner.workspaceId);
   expect(paid.amount_xaf).toBe(7000);
-  expect(paid.debited_xaf).toBe(7000 + paid.fees_xaf);
+  // Frais exacts du faux SasPay (2,5 % du prix) : 7 000 -> 175, total 7 175.
+  expect(paid.fees_xaf).toBe(175);
+  expect(paid.debited_xaf).toBe(7175);
   const after = await subscriptionsOf(owner.workspaceId);
   expect(after).toHaveLength(1);
   expect(after[0]).toMatchObject({ plan_code: 'pro', status: 'active' });
