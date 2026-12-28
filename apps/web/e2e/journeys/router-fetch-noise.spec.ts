@@ -1,6 +1,6 @@
 // Le filtre de router-fetch-noise.ts n'écarte que l'annulation d'un chargement du routeur par une navigation (WebKit). Sans navigateur.
 import { expect, test } from '@playwright/test';
-import { NavigationLedger } from './router-fetch-noise';
+import { Candidate, NavigationLedger } from './router-fetch-noise';
 
 const PAGE_ERROR = {
   name: 'Fetch API cannot load http',
@@ -126,4 +126,40 @@ test('Firefox : seul le TypeError de fetch coupé est reconnu, dans un script de
   expect(
     NavigationLedger.isFirefoxObjectLine({ ...line, url: 'http://app.localhost:5173/api/v1/me' }),
   ).toBe(false);
+});
+
+test('Firefox : la nature lue après la navigation, ou avant, même après le nouveau document : retirée une seule fois', () => {
+  let removed = 0;
+  const late = new Candidate(() => {
+    removed++;
+  });
+  late.proveNavigation();
+  expect(removed).toBe(0);
+  late.proveNature(true);
+  late.proveNature(true);
+  expect(removed).toBe(1);
+  const early = new Candidate(() => {
+    removed++;
+  });
+  early.proveNature(true);
+  early.proveNavigation();
+  expect(removed).toBe(2);
+});
+
+test('Firefox : nature non lue, ou autre qu’un chargement coupé, ou sans navigation : l’erreur reste comptée', () => {
+  let removed = 0;
+  const unread = new Candidate(() => {
+    removed++;
+  });
+  unread.proveNavigation();
+  const other = new Candidate(() => {
+    removed++;
+  });
+  other.proveNavigation();
+  other.proveNature(false);
+  const noNavigation = new Candidate(() => {
+    removed++;
+  });
+  noNavigation.proveNature(true);
+  expect(removed).toBe(0);
 });

@@ -110,6 +110,33 @@ export class NavigationLedger {
   }
 }
 
+/**
+ * Une erreur n'est retirée que lorsque DEUX choses sont prouvées, dans n'importe quel ordre et même après le chargement du nouveau
+ * document : une navigation la coupait, et sa nature est celle d'un chargement coupé. Une seule des deux, ou aucune : elle reste comptée.
+ */
+export class Candidate {
+  private navigation = false;
+  private nature = false;
+  private removed = false;
+  constructor(private readonly remove: () => void) {}
+
+  proveNavigation(): void {
+    this.navigation = true;
+    this.settle();
+  }
+
+  proveNature(confirmed: boolean): void {
+    this.nature = confirmed;
+    this.settle();
+  }
+
+  private settle(): void {
+    if (this.removed || !this.navigation || !this.nature) return;
+    this.removed = true;
+    this.remove();
+  }
+}
+
 export interface RouterFetchNoise {
   /** Ajoute `text` à `errors`, sauf si c'est l'annulation décrite plus haut. */
   pageError(error: Error, text: string): void;
@@ -131,41 +158,36 @@ export function watchRouterFetchNoise(page: Page, errors: string[]): RouterFetch
     };
   }
   const ledger = new NavigationLedger();
-  /** Messages candidats : leur texte, et ce qu'on a prouvé (navigation, nature de l'erreur). */
-  const candidates = new Map<object, { text: string; navigation: boolean; nature: boolean }>();
-  const settle = (id: object): void => {
-    const c = candidates.get(id);
-    if (c === undefined || !c.navigation || !c.nature) return;
-    candidates.delete(id);
-    const at = errors.lastIndexOf(c.text);
-    if (at >= 0) errors.splice(at, 1);
-  };
+  /** Candidats dont la navigation n'est pas encore prouvée (un candidat prouvé n'a plus besoin d'être retrouvé). */
+  const candidates = new Map<object, Candidate>();
   const candidate = (id: object, text: string, nature: Promise<boolean> | boolean): void => {
-    const entry = { text, navigation: ledger.explain(id, Date.now()), nature: nature === true };
+    const entry = new Candidate(() => {
+      const at = errors.lastIndexOf(text);
+      if (at >= 0) errors.splice(at, 1);
+    });
     errors.push(text);
-    candidates.set(id, entry);
-    if (typeof nature !== 'boolean') {
+    if (ledger.explain(id, Date.now())) entry.proveNavigation();
+    else candidates.set(id, entry);
+    if (typeof nature === 'boolean') entry.proveNature(nature);
+    // Lecture impossible (document déjà détruit) : rien n'est prouvé, l'erreur reste comptée.
+    else
       void nature.then(
         (confirmed) => {
-          entry.nature = confirmed;
-          settle(id);
+          entry.proveNature(confirmed);
         },
         () => undefined,
       );
-    }
-    settle(id);
   };
   page.on('request', (request: Request) => {
     if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
     for (const id of ledger.navigationStarted(Date.now())) {
-      const c = candidates.get(id);
-      if (c !== undefined) c.navigation = true;
-      settle(id);
+      candidates.get(id)?.proveNavigation();
+      candidates.delete(id);
     }
   });
   page.on('domcontentloaded', () => {
     ledger.documentLoaded();
-    candidates.clear();
+    candidates.clear(); // seuls les candidats sans navigation prouvée sont ici : ils restent comptés
   });
   return {
     pageError: (error, text) => {
