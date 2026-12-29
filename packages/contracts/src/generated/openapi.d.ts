@@ -2501,6 +2501,8 @@ export interface components {
                 /** @enum {string} */
                 connection: "ok" | "expiring" | "expired" | "revoked" | "none";
                 ad_account: {
+                    /** Format: uuid */
+                    id: string;
                     name: string | null;
                     currency: string | null;
                     /** @description Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue */
@@ -2544,6 +2546,11 @@ export interface components {
         PublishRequest: {
             /** @description Obligatoire à true pour la première publication de l'espace (clause de responsabilité, enregistrée avec la date et l'utilisateur) ; ignoré ensuite. */
             accept_liability: boolean;
+            /**
+             * Format: uuid
+             * @description Compte publicitaire affiché à l'écran. Si le compte qui paierait est un autre (changé dans Réglages, autre onglet, collègue), `409 conflict` (`meta.reason: ad_account_changed`, `meta.new_ad_account`) : rien n'est écrit ni dépensé, l'écran relit et la personne reclique avec une NOUVELLE Idempotency-Key.
+             */
+            expected_ad_account_id?: string;
             /**
              * @description Coût total affiché à l'écran, en monnaie locale. Le serveur le recalcule avec le taux du jour : si l'écart dépasse 2 %,
              *     `409 conflict` (`meta.reason: fx_changed`, `meta.new_total`) et l'écran redemande la confirmation (EC-CAMP-05).

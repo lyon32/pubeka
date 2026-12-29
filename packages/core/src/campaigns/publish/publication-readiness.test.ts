@@ -32,7 +32,12 @@ describe('getPublicationReadiness', () => {
       campaign_photo_url: `https://storage.test/sources/${PHOTO_PATH}?ttl=900`,
       meta: {
         connection: 'ok',
-        ad_account: { name: 'Compte de test', currency: 'USD', currency_supported: true },
+        ad_account: {
+          id: 'ad1',
+          name: 'Compte de test',
+          currency: 'USD',
+          currency_supported: true,
+        },
         choose_ad_account: false,
         payment_method: 'present',
       },
@@ -141,16 +146,39 @@ describe('getPublicationReadiness', () => {
     });
   });
 
-  it('brouillon qui a DÉJÀ un compte différent du compte actif : il garde le sien (décision de la personne)', async () => {
+  it('brouillon jamais publié qui portait un compte A, B devenu actif : l’écran montre B (décision du 29/12)', async () => {
     const w = publishWorld({ draft: { ad_account_id: 'ad2' } });
     w.db.rows('ad_accounts').push(otherAccount());
-    expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.ad_account?.name).toBe(
-      'Autre compte',
-    );
+    expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.ad_account).toMatchObject({
+      id: 'ad1',
+      name: 'Compte de test',
+    });
+  });
+
+  it('plusieurs comptes, aucun actif, la ligne porte un ancien compte : « Choisis ton compte », pas l’ancien', async () => {
+    const w = publishWorld({ draft: { ad_account_id: 'ad2' } });
+    w.db.rows('ad_accounts').push(otherAccount());
+    for (const row of w.db.rows('ad_accounts')) row.is_active = false;
+    expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta).toMatchObject({
+      ad_account: null,
+      choose_ad_account: true,
+      connection: 'none',
+    });
+  });
+
+  it('EC-META-05 : brouillon revenu d’une tentative de publication (rien ne prouve que Meta n’a rien reçu) : il garde son compte', async () => {
+    for (const draft of [
+      { status: 'draft', publish_attempt: 1 },
+      { status: 'error', publish_attempt: 1 },
+    ]) {
+      const w = publishWorld({ draft: { ad_account_id: 'ad2', ...draft } });
+      w.db.rows('ad_accounts').push(otherAccount());
+      expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.ad_account?.id).toBe('ad2');
+    }
   });
 
   it('campagne déjà créée chez Meta, sans compte enregistré : elle ne prend JAMAIS le compte actif', async () => {
-    for (const status of ['error', 'in_review', 'active', 'paused']) {
+    for (const status of ['in_review', 'active', 'paused']) {
       const w = publishWorld({
         draft: { ad_account_id: null, status, meta_campaign_id: 'm1' },
       });

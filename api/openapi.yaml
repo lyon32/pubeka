@@ -2297,8 +2297,9 @@ components:
             ad_account:
               oneOf:
                 - type: object
-                  required: [ name, currency, currency_supported ]
+                  required: [ id, name, currency, currency_supported ]
                   properties:
+                    id: { type: string, format: uuid }
                     name: { type: [ string, 'null' ] }
                     currency: { type: [ string, 'null' ] }
                     currency_supported: { type: [ boolean, 'null' ], description: "Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue" }
@@ -2341,6 +2342,7 @@ components:
       required: [ accept_liability ]
       properties:
         accept_liability: { type: boolean, description: "Obligatoire à true pour la première publication de l'espace (clause de responsabilité, enregistrée avec la date et l'utilisateur) ; ignoré ensuite." }
+        expected_ad_account_id: { type: string, format: uuid, description: "Compte publicitaire affiché à l'écran. Si le compte qui paierait est un autre (changé dans Réglages, autre onglet, collègue), `409 conflict` (`meta.reason: ad_account_changed`, `meta.new_ad_account`) : rien n'est écrit ni dépensé, l'écran relit et la personne reclique avec une NOUVELLE Idempotency-Key." }
         confirmed_total:
           type: object
           additionalProperties: false

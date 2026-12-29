@@ -1,12 +1,14 @@
 // Un brouillon créé sans compte publicitaire (deux comptes, aucun actif) prend le compte que la personne active ensuite : vraie base
 // locale et ses déclencheurs, vraies routes (état de publication, activation, publication), FAUSSE Meta, tâche inline. Aucun appel réel.
 import { randomUUID } from 'node:crypto';
-import {
-  createFullMetaConnector,
-  FakeMetaConnector,
-} from '@pubeka/core';
+import { createFullMetaConnector, FakeMetaConnector } from '@pubeka/core';
 import { getEnv } from '@pubeka/shared';
-import { seedWorkspace, testServiceClient, queryTestDb, type SeededWorkspace } from '@pubeka/testing';
+import {
+  seedWorkspace,
+  testServiceClient,
+  queryTestDb,
+  type SeededWorkspace,
+} from '@pubeka/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { POST as activate } from '../workspaces/[workspaceId]/ad-accounts/[adAccountId]/activate/route';
 import { call } from '../meta/int-support';
@@ -28,14 +30,20 @@ beforeEach(async () => {
 function fakeMeta(): FakeMetaConnector {
   const connector = createFullMetaConnector(getEnv(), () => new Date());
   if (!(connector instanceof FakeMetaConnector)) {
-    throw new Error('PUBEKA_FAKE_PROVIDERS doit contenir « meta » : ce test n’appelle jamais le vrai Meta');
+    throw new Error(
+      'PUBEKA_FAKE_PROVIDERS doit contenir « meta » : ce test n’appelle jamais le vrai Meta',
+    );
   }
   return connector;
 }
 
 function activateRoute(s: SeededWorkspace, accountId: string) {
   return activate(
-    call('POST', `/workspaces/${s.workspace.id}/ad-accounts/${accountId}/activate`, s.owner.headers),
+    call(
+      'POST',
+      `/workspaces/${s.workspace.id}/ad-accounts/${accountId}/activate`,
+      s.owner.headers,
+    ),
     { params: Promise.resolve({ workspaceId: s.workspace.id, adAccountId: accountId }) },
   );
 }
@@ -58,11 +66,16 @@ async function twoAccountsNoneActive() {
     .single();
   expect(second.error).toBeNull();
   expect(
-    (await svc().from('campaigns').update({ ad_account_id: null }).eq('id', made.campaign.id)).error,
+    (await svc().from('campaigns').update({ ad_account_id: null }).eq('id', made.campaign.id))
+      .error,
   ).toBeNull();
   expect(
-    (await svc().from('ad_accounts').update({ is_active: false }).eq('workspace_id', s.workspace.id))
-      .error,
+    (
+      await svc()
+        .from('ad_accounts')
+        .update({ is_active: false })
+        .eq('workspace_id', s.workspace.id)
+    ).error,
   ).toBeNull();
   const first = await svc()
     .from('ad_accounts')
@@ -160,6 +173,62 @@ describe('brouillon sans compte publicitaire : il prend le compte choisi ensuite
     expect(await adAccountOf(t.campaignId)).toBeNull();
   });
 
-  // À ajouter ici (décision du 29/12 : un brouillon non publié suit TOUJOURS le compte choisi, même s’il en portait un autre) :
-  // le cas « brouillon qui portait déjà un compte, un autre devient actif ». Aide : `twoAccountsNoneActive()` puis écrire `ad_account_id`.
+  it('décision du 29/12 : un brouillon qui portait A suit B dès que B est actif ; un compte attendu périmé est refusé sans rien écrire ; une campagne publiée ne bouge plus', async () => {
+    const t = await twoAccountsNoneActive();
+    const { s } = t;
+    expect(
+      (await svc().from('campaigns').update({ ad_account_id: t.firstId }).eq('id', t.campaignId))
+        .error,
+    ).toBeNull();
+    expect((await activateRoute(s, t.secondId)).status).toBe(200);
+
+    const state = (await json(await readiness(s, s.owner, t.campaignId))) as unknown as Ready & {
+      meta: { ad_account: { id: string; currency: string | null } };
+    };
+    expect(state.meta.ad_account).toMatchObject({
+      id: t.secondId,
+      name: 'Second compte',
+      currency: 'USD',
+    });
+    // Lecture seule : rien n'est écrit tant qu'on ne publie pas.
+    expect(await adAccountOf(t.campaignId)).toBe(t.firstId);
+
+    // Le client avait affiché A : refus, rien d'écrit, rien chez la fausse Meta.
+    const created = fakeMeta().campaigns.size;
+    const stale = await publish(
+      s,
+      s.owner,
+      t.campaignId,
+      { accept_liability: true, expected_ad_account_id: t.firstId },
+      randomUUID(),
+    );
+    expect(stale.status).toBe(409);
+    expect(JSON.stringify(await json(stale))).toContain('ad_account_changed');
+    expect(await adAccountOf(t.campaignId)).toBe(t.firstId);
+    expect((await campaignRow(t.campaignId))?.status).toBe('draft');
+    expect(fakeMeta().campaigns.size).toBe(created);
+
+    // Avec le compte réellement affiché : publication sur B, B écrit.
+    const done = await publish(
+      s,
+      s.owner,
+      t.campaignId,
+      { accept_liability: true, expected_ad_account_id: t.secondId },
+      randomUUID(),
+    );
+    expect(done.status).toBe(202);
+    expect(await adAccountOf(t.campaignId)).toBe(t.secondId);
+    const row = await svc()
+      .from('campaigns')
+      .select('meta_campaign_id')
+      .eq('id', t.campaignId)
+      .single();
+    expect(fakeMeta().campaigns.get(row.data?.meta_campaign_id ?? '')?.refs.adAccountId).toBe(
+      t.secondMetaId,
+    );
+
+    // Campagne déjà chez Meta : activer A ne la déplace pas.
+    expect((await activateRoute(s, t.firstId)).status).toBe(200);
+    expect(await adAccountOf(t.campaignId)).toBe(t.secondId);
+  });
 });

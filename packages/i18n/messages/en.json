@@ -1409,6 +1409,10 @@
             "body": "Send it again in the Sources step. Your campaign stays a draft.",
             "action": "Edit my sources"
           },
+          "ad_account_changed": {
+            "title": "Your ad account has changed.",
+            "body": "The account that pays is now “{name}”. Check it below, then click Publish again."
+          },
           "total_changed": {
             "title": "The exchange rate has moved.",
             "body": "The total cost is now {amount}. Confirm to publish with this amount.",

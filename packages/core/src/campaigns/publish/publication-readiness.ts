@@ -20,6 +20,7 @@ export interface PublicationReadiness {
   meta: {
     connection: 'ok' | 'expiring' | 'expired' | 'revoked' | 'none';
     ad_account: {
+      id: string;
       name: string | null;
       currency: string | null;
       /** La monnaie est dans la liste officielle de Meta ; `null` : monnaie pas encore lue. */
@@ -106,6 +107,7 @@ export async function getPublicationReadiness(
         inputs.adAccount === null
           ? null
           : {
+              id: inputs.adAccount.id,
               name: inputs.adAccount.name,
               currency: inputs.adAccount.currency,
               currency_supported:

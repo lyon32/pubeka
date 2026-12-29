@@ -139,11 +139,13 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
           : t('quota.body', { plan: quotaPlanName })
       : kind === 'visual_unusable'
         ? t(`visual_unusable.${failure.defect ?? 'render_missing'}.body`)
-        : kind === 'total_changed'
-          ? total === null
-            ? t('total_changed.body_nofx')
-            : t('total_changed.body', { amount })
-          : t(`${kind}.body`);
+        : kind === 'ad_account_changed'
+          ? t('ad_account_changed.body', { name: failure.accountName ?? '' })
+          : kind === 'total_changed'
+            ? total === null
+              ? t('total_changed.body_nofx')
+              : t('total_changed.body', { amount })
+            : t(`${kind}.body`);
   const link = LINKS[kind];
 
   const title =
@@ -201,7 +203,9 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
             {t('unverified.action')}
           </Link>
         ) : null}
-        {link === undefined || kind === 'publish_disabled' ? null : kind === 'quota' ? (
+        {link === undefined ||
+        kind === 'publish_disabled' ||
+        kind === 'ad_account_changed' ? null : kind === 'quota' ? (
           // Quota : « Voir l'abonnement » sans essai ; « Passer à <formule> » d'après le serveur ; aucune formule proposée sinon.
           quotaAction === null ? null : (
             <Link

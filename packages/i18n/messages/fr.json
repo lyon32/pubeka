@@ -1409,6 +1409,10 @@
             "body": "Renvoie-la à l’étape Sources. Ta campagne reste en brouillon.",
             "action": "Modifier mes sources"
           },
+          "ad_account_changed": {
+            "title": "Ton compte publicitaire a changé.",
+            "body": "Le compte qui paie est maintenant « {name} ». Vérifie-le ci-dessous, puis clique de nouveau sur Publier."
+          },
           "total_changed": {
             "title": "Le taux de change a bougé.",
             "body": "Le coût total est maintenant de {amount}. Confirme pour publier avec ce montant.",

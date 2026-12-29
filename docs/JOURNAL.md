@@ -26,6 +26,7 @@
 | 2026-12-28 | S25 → S26 | **Fin d'abonnement, décidée mais PAS ENCORE FAITE** (corrections avant S26) : plus de grâce de 3 jours ; fin à 23:59 heure du pays du client ; avertissements à J-5 et J-3 ; paiement du mois suivant dès J-5 (un seul mois) ; abonnement fini : achat de crédits et visuels seulement, essai fini sans abonnement : ni l'un ni l'autre ; crédits d'abonnement perdus à la fin, crédits achetés gardés ; visuels non utilisés supprimés après 7 jours (« Garder 7 jours ») ; sélecteur de Page du menu. Détail : ROADMAP fiche S25. |
 | 2026-12-25 | CI | Protection de `main` activée sur GitHub (CI_CD §9.4). Dépôt GitHub déconnecté de Trigger.dev par la personne. Le dépôt reste public pour le moment. |
 | 2026-12-29 | S25 → S26 | L’essai gratuit finit lui aussi à 23:59 du dernier jour, heure du pays du client, comme l’abonnement, sans crédit en plus. **Pas encore fait.** |
+| 2026-12-29 | S16 (correction) | **Compte publicitaire d'un brouillon** : un brouillon non publié suit TOUJOURS le compte publicitaire choisi dans les Réglages, même s'il en portait un autre ; l'écran Publier affiche le nom du compte qui paie ; si ce compte change entre l'affichage et le clic, la publication est refusée (`409 conflict`, `ad_account_changed`) et la personne reclique. Une campagne déjà créée chez Meta ne change jamais de compte ; après une tentative de publication (même ratée), elle garde son compte (EC-META-05 : rien ne prouve que Meta n'a rien reçu). Plusieurs comptes sans choix : « Choisis ton compte publicitaire ». |
 
 ## Sessions terminées
 

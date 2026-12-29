@@ -22,6 +22,7 @@ export const ReadinessSchema = z.object({
     connection: z.enum(['ok', 'expiring', 'expired', 'revoked', 'none']),
     ad_account: z
       .object({
+        id: z.string(),
         name: z.string().nullable(),
         currency: z.string().nullable(),
         // La monnaie est-elle dans la liste officielle de Meta ? `null` : pas encore lue.
@@ -98,6 +99,8 @@ export interface PublishVars {
   key: string;
   acceptLiability: boolean;
   confirmedTotal?: { amount_minor: number; currency: string };
+  /** Compte publicitaire affiché : le serveur refuse (409) si c'est un autre qui paierait. */
+  expectedAdAccountId?: string;
 }
 
 /** Publier (202) : action qui engage de l'argent chez Meta et un quota, donc `Idempotency-Key` obligatoire (API_SPEC §7). */
@@ -110,6 +113,9 @@ export function usePublish(workspaceId: string, campaignId: string) {
         headers: { 'idempotency-key': vars.key },
         body: {
           accept_liability: vars.acceptLiability,
+          ...(vars.expectedAdAccountId === undefined
+            ? {}
+            : { expected_ad_account_id: vars.expectedAdAccountId }),
           ...(vars.confirmedTotal === undefined ? {} : { confirmed_total: vars.confirmedTotal }),
         },
       }),

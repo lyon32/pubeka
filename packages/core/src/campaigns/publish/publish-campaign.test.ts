@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { NOW, PAGE, W } from '../campaigns.test-helper';
 import { publishCampaign } from './publish-campaign';
 import { publishRef, PUBLISH_TASK } from './publish-types';
-import { KEY_A, KEY_B, PHOTO_PATH, publishWorld, rowOf, SOURCE } from './publish.test-helper';
+import { CONN, KEY_A, KEY_B, PHOTO_PATH, publishWorld, rowOf, SOURCE } from './publish.test-helper';
 
 async function outcome(promise: Promise<unknown>): Promise<string> {
   try {
@@ -693,9 +693,53 @@ describe('Meta : connexion, moyen de paiement, monnaie', () => {
     expect(rowOf(w.db, w.campaignId).ad_account_id).toBe('ad1');
   });
 
-  it('campagne en erreur déjà créée chez Meta, sans compte : refus, le compte actif n’est jamais écrit', async () => {
+  it('brouillon portant A, B actif : la publication écrit B dans la même écriture gardée', async () => {
+    const w = publishWorld({ draft: { ad_account_id: 'ad2' } });
+    w.db.rows('ad_accounts').push({
+      id: 'ad2',
+      workspace_id: W,
+      is_active: false,
+      name: 'Autre compte',
+      meta_ad_account_id: 'act_2',
+      currency: 'EUR',
+      has_payment_method: true,
+      meta_connection_id: CONN,
+    });
+    await publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps);
+    expect(rowOf(w.db, w.campaignId).ad_account_id).toBe('ad1');
+  });
+
+  it('compte attendu différent du compte qui paierait : conflict ad_account_changed, rien écrit, aucun quota, aucune tâche', async () => {
+    const w = publishWorld();
+    const error = await failure(
+      publishCampaign(
+        w.ctx,
+        w.campaignId,
+        { idempotencyKey: KEY_A, ...accept, expectedAdAccountId: 'ad2' },
+        w.deps,
+      ),
+    );
+    expect(error.code).toBe('conflict');
+    expect(error.opts.meta).toMatchObject({
+      reason: 'ad_account_changed',
+      new_ad_account: { id: 'ad1', name: 'Compte de test' },
+    });
+    expect(rowOf(w.db, w.campaignId)).toMatchObject({ status: 'draft', publish_attempt: 0 });
+    expect(w.hooks.events).toEqual([]);
+    expect(w.jobs.jobs).toEqual([]);
+    // Le compte attendu juste passe.
+    const ok = await publishCampaign(
+      w.ctx,
+      w.campaignId,
+      { idempotencyKey: KEY_B, ...accept, expectedAdAccountId: 'ad1' },
+      w.deps,
+    );
+    expect(ok.status).toBe('publishing');
+  });
+
+  it('EC-META-05 : campagne en erreur (une tentative a pu atteindre Meta), sans compte : jamais le compte actif', async () => {
     const w = publishWorld({
-      draft: { ad_account_id: null, status: 'error', meta_campaign_id: 'm1' },
+      draft: { ad_account_id: null, status: 'error', publish_attempt: 1 },
     });
     expect(
       await outcome(

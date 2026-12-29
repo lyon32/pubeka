@@ -94,7 +94,7 @@ const readiness = (over: Record<string, unknown> = {}) => ({
   campaign_photo_url: 'https://files.test/photo.png',
   meta: {
     connection: 'ok',
-    ad_account: { name: 'Compte de test', currency: 'USD' },
+    ad_account: { id: 'ad-1', name: 'Compte de test', currency: 'USD' },
     choose_ad_account: false,
     payment_method: 'present',
   },
@@ -488,7 +488,7 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { name: 'C', currency: 'USD' },
+              ad_account: { id: 'ad-1', name: 'C', currency: 'USD' },
               choose_ad_account: false,
               payment_method: 'missing',
             },
@@ -533,7 +533,12 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { name: 'Compte CFA', currency: 'XAF', currency_supported: false },
+              ad_account: {
+                id: 'ad-1',
+                name: 'Compte CFA',
+                currency: 'XAF',
+                currency_supported: false,
+              },
               choose_ad_account: false,
               payment_method: 'present',
             },
@@ -568,7 +573,7 @@ describe('Étape Publier — vérification finale', () => {
       {
         meta: {
           connection: 'expired',
-          ad_account: { name: 'C', currency: 'USD' },
+          ad_account: { id: 'ad-1', name: 'C', currency: 'USD' },
           choose_ad_account: false,
           payment_method: 'present',
         },
@@ -645,7 +650,7 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { name: 'C', currency: 'USD' },
+              ad_account: { id: 'ad-1', name: 'C', currency: 'USD' },
               choose_ad_account: false,
               payment_method: 'unknown',
             },
@@ -683,6 +688,7 @@ describe('Étape Publier — clause de responsabilité et publication', () => {
     const post = calls.find((c) => c.method === 'POST');
     expect(post?.body).toEqual({
       accept_liability: true,
+      expected_ad_account_id: 'ad-1',
       confirmed_total: { amount_minor: 16800, currency: 'XAF' },
     });
     expect(post?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
@@ -967,6 +973,27 @@ describe('Étape Publier — chaque erreur (APPFLOW §8.6)', () => {
       confirmed_total: { amount_minor: 17400, currency: 'XAF' },
     });
     expect(second?.headers['idempotency-key']).not.toBe(firstKey);
+  });
+
+  it('le compte affiché est envoyé avec la publication ; s’il a changé entre-temps (409 ad_account_changed) : message avec le nouveau compte, nouvelle clé au clic suivant', async () => {
+    const { calls } = await failWith(
+      problem('conflict', 409, {
+        reason: 'ad_account_changed',
+        new_ad_account: { id: 'ad-2', name: 'Boutique Awa' },
+      }),
+    );
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Ton compte publicitaire a changé.')).toBeVisible();
+    dom(within(alert).getByText(/Boutique Awa/)).toBeVisible();
+    const first = calls.find((c) => c.method === 'POST');
+    expect(first?.body).toMatchObject({ expected_ad_account_id: 'ad-1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Publier la campagne' }));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+    });
+    expect(calls.filter((c) => c.method === 'POST')[1]?.headers['idempotency-key']).not.toBe(
+      first?.headers['idempotency-key'],
+    );
   });
 
   it('total changé sans taux disponible : aucun montant n’est inventé', async () => {

@@ -21,6 +21,7 @@ export type PublishFailureKind =
   | 'visual_unusable'
   | 'visual_required'
   | 'total_changed'
+  | 'ad_account_changed'
   | 'in_progress'
   | 'already_published'
   | 'account_currency'
@@ -38,6 +39,8 @@ export interface PublishFailure {
   /** Titre et message de Meta, traduits côté serveur (erreurs connues seulement). */
   metaTitle?: string;
   metaMessage?: string;
+  /** Nom du compte publicitaire qui paierait maintenant (kind `ad_account_changed`). */
+  accountName?: string;
   /** Nouveau total en monnaie locale (kind `total_changed`). */
   newTotal?: { amount_minor: number; currency: string; usd_cents: number } | null;
   /** Champs à corriger (kind `fields`). */
@@ -167,6 +170,14 @@ function failureOf(
     case 'conflict': {
       if (meta.reason === 'fx_changed')
         return { kind: 'total_changed', newTotal: newTotalOf(meta.new_total) ?? null };
+      if (meta.reason === 'ad_account_changed') {
+        const account = meta.new_ad_account;
+        const name =
+          typeof account === 'object' && account !== null && 'name' in account
+            ? text(account.name)
+            : null;
+        return { kind: 'ad_account_changed', accountName: name ?? '' };
+      }
       if (meta.reason === 'publication_in_progress') return { kind: 'in_progress' };
       if (meta.reason === 'fx_not_available') return { kind: 'fx_not_available' };
       if (meta.reason === 'account_currency_unknown') return { kind: 'account_currency' };

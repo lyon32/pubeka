@@ -148,6 +148,9 @@ export function PublishStep(props: PublishStepProps): ReactNode {
       {
         key: key.current,
         acceptLiability: accept,
+        ...(ready.meta.ad_account === null
+          ? {}
+          : { expectedAdAccountId: ready.meta.ad_account.id }),
         ...(total === undefined ? {} : { confirmedTotal: total }),
       },
       {

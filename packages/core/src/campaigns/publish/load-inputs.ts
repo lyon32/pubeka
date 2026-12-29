@@ -319,20 +319,11 @@ export async function loadPhotos(
   });
 }
 
-/**
- * Compte publicitaire d'une campagne : celui qu'elle porte ; à défaut, le compte ACTIF de l'espace, mais seulement tant que rien
- * n'existe chez Meta (brouillon, ou erreur sans `meta_campaign_id`). Une campagne déjà créée chez Meta ne change JAMAIS de compte.
- * Un brouillon qui porte déjà un compte le garde, même si un autre est devenu actif (décision de la personne).
- */
-export async function resolveAdAccountId(
+/** Compte publicitaire ACTIF de l'espace (celui que la personne a choisi dans les Réglages), `null` s'il n'y en a pas. */
+export async function activeAdAccountId(
   reader: DbClient,
   workspaceId: string,
-  row: Pick<CampaignRow, 'ad_account_id'> & { status?: string; meta_campaign_id?: string | null },
 ): Promise<string | null> {
-  if (row.ad_account_id !== null) return row.ad_account_id;
-  const neverAtMeta =
-    row.status === 'draft' || (row.status === 'error' && row.meta_campaign_id === null);
-  if (!neverAtMeta) return null;
   const active = await reader
     .from('ad_accounts')
     .select('id')
@@ -343,13 +334,41 @@ export async function resolveAdAccountId(
   return active.data?.id ?? null;
 }
 
+/**
+ * Compte publicitaire qui PAIE une campagne (décision du 29/12/2026) : un brouillon jamais publié suit TOUJOURS le compte actif de
+ * l'espace, même s'il en portait un autre ; sans compte actif (plusieurs comptes, aucun choisi) il n'en a aucun.
+ *
+ * EC-META-05 : le compte ne change que si l'on peut PROUVER qu'aucune tentative de publication n'a pu atteindre Meta, c'est-à-dire
+ * brouillon (ou erreur) à `publish_attempt = 0` et sans `meta_campaign_id`. Après une tentative, la phase est remise à « none » même
+ * quand le résultat était incertain : rien en base ne distingue « rien envoyé » de « envoyé sans réponse », et la reprise cherche la
+ * campagne dans le compte d'origine. Au moindre doute la campagne GARDE son compte. Statut ou champs inconnus : la ligne fait foi.
+ */
+export async function resolveAdAccountId(
+  reader: DbClient,
+  workspaceId: string,
+  row: Pick<CampaignRow, 'ad_account_id'> & {
+    status?: string;
+    meta_campaign_id?: string | null;
+    publish_attempt?: number;
+  },
+): Promise<string | null> {
+  const neverSent =
+    row.status === 'draft' && row.publish_attempt === 0 && row.meta_campaign_id === null;
+  if (!neverSent) return row.ad_account_id;
+  return activeAdAccountId(reader, workspaceId);
+}
+
 export async function loadPublishInputs(
   reader: DbClient,
   workspaceId: string,
   row: Pick<
     CampaignRow,
     'page_id' | 'ad_account_id' | 'analysis_id' | 'visual_source_id' | 'visual_id'
-  > & { status?: string; meta_campaign_id?: string | null },
+  > & {
+    status?: string;
+    meta_campaign_id?: string | null;
+    publish_attempt?: number;
+  },
   now: Date,
 ): Promise<PublishInputs> {
   const adAccountId = await resolveAdAccountId(reader, workspaceId, row);
