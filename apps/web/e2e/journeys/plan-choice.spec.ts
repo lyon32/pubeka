@@ -161,6 +161,8 @@ test('TR-PLA-08, EC-CAMP-09 : paiement réussi avec un choix manquant, la page d
       text: /status of 40[23]/,
       url: /\/api\/v1\/workspaces\/[0-9a-f-]{36}\/campaigns\/[0-9a-f-]{36}\/(publish|estimate)$/,
     },
+    // Les chiffres de l'accueil (bandeau, liste) sont refusés (403) pendant que l'espace attend le choix : même refus voulu.
+    { text: /status of 403/, url: /\/api\/v1\/workspaces\/[0-9a-f-]{36}\/overview\?/ },
   ]);
   await context.route(/^https:\/\/pay\.saspay\.test\//, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Page SasPay (faux)</h1>' }),
