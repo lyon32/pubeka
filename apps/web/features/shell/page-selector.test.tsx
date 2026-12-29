@@ -73,7 +73,7 @@ function mount(locale: Locale = 'fr', userId = 'u1') {
 const probe = (): string => screen.getByTestId('probe').textContent;
 
 async function openMenu() {
-  const trigger = await screen.findByRole('button', { name: /Page active/ });
+  const trigger = await screen.findByRole('button', { name: /Page affichée/ });
   fireEvent.keyDown(trigger, { key: 'Enter' });
   return trigger;
 }
@@ -215,7 +215,7 @@ describe('menu « Page »', () => {
   it('en anglais : libellés anglais', async () => {
     answer([page('1', 'Awa'), page('2', 'Bo', { active: false, lost: true })]);
     mount('en');
-    fireEvent.keyDown(await screen.findByRole('button', { name: /Active Page/ }), { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('button', { name: /Displayed Page/ }), { key: 'Enter' });
     expect(
       await screen.findByRole('menuitemradio', { name: 'Bo, Page lost at Meta' }),
     ).toBeTruthy();

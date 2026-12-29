@@ -37,7 +37,7 @@
       "account": "Account"
     },
     "page_selector": {
-      "label": "Active Page",
+      "label": "Displayed Page",
       "connect": "Connect a Page",
       "manage": "Manage my Pages",
       "menu_label": "Switch Page",

@@ -11,7 +11,7 @@ test.beforeAll(setAsideOldPayments);
 
 const menu = (page: Page) =>
   page
-    .getByRole('button', { name: /^Page active/ })
+    .getByRole('button', { name: /^Page affichée/ })
     .filter({ visible: true })
     .first();
 

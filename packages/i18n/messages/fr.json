@@ -37,7 +37,7 @@
       "account": "Compte"
     },
     "page_selector": {
-      "label": "Page active",
+      "label": "Page affichée",
       "connect": "Connecter une Page",
       "manage": "Gérer mes Pages",
       "menu_label": "Changer de Page",
