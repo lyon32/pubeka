@@ -38,6 +38,26 @@ export function isPageLost(error: unknown): boolean {
   );
 }
 
+/**
+ * Délai d'attente d'une demande : 130 s. Les routes les plus longues déclarent `maxDuration = 120` (pause et reprise en lot,
+ * changement de Page) ; aucune réponse légitime n'arrive après. Les envois de fichiers ne passent pas par `apiFetch`.
+ */
+export const API_TIMEOUT_MS = 130_000;
+
+/**
+ * Le serveur n'a pas répondu dans le délai. Ce n'est pas une `ApiError` : comme une coupure de réseau, les écrans la traitent
+ * en « pas de réponse ». `write` : une écriture, dont le résultat est INCERTAIN (jamais « a échoué », jamais renvoyée seule).
+ */
+export class ApiTimeoutError extends Error {
+  readonly write: boolean;
+
+  constructor(write: boolean) {
+    super('api_timeout');
+    this.name = 'ApiTimeoutError';
+    this.write = write;
+  }
+}
+
 export interface ApiRequest {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -62,10 +82,27 @@ export async function apiFetch<S extends z.ZodType>(
   } else if (init.headers !== undefined) {
     request.headers = init.headers;
   }
-  if (init.signal !== undefined) request.signal = init.signal;
-  const response = await fetch(`/api/v1${path}`, request);
-  const payload: unknown =
-    response.status === 204 ? undefined : await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, isProblem(payload) ? payload : null);
-  return schema.parse(payload);
+  // Délai propre (minuteur simple, testable à l'horloge simulée) combiné au signal de l'appelant : son annulation reste une annulation.
+  const timeout = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    timeout.abort();
+  }, API_TIMEOUT_MS);
+  request.signal =
+    init.signal === undefined ? timeout.signal : AbortSignal.any([init.signal, timeout.signal]);
+  try {
+    const response = await fetch(`/api/v1${path}`, request);
+    const payload: unknown =
+      response.status === 204 ? undefined : await response.json().catch(() => null);
+    if (!response.ok) throw new ApiError(response.status, isProblem(payload) ? payload : null);
+    return schema.parse(payload);
+  } catch (error) {
+    if (timedOut && init.signal?.aborted !== true) {
+      throw new ApiTimeoutError((init.method ?? 'GET') !== 'GET');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }

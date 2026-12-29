@@ -1,12 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { useUiStore } from '../stores/ui-store';
-import { ApiError, apiFetch } from './api';
+import { API_TIMEOUT_MS, ApiError, ApiTimeoutError, apiFetch } from './api';
 import { getQueryClient } from './query-client';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
+
+/** Un serveur qui ne répond jamais : `fetch` ne finit que si on l'annule. */
+function hangingFetch(): ReturnType<typeof vi.fn> {
+  const mock = vi.fn((_url: string, init: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () =>
+        reject(new DOMException('annulé', 'AbortError')),
+      );
+    }),
+  );
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
 
 describe('apiFetch (API_SPEC §3)', () => {
   it('valide la réponse avec le schéma', async () => {
@@ -71,5 +85,58 @@ describe('ui-store (LLD §7.4)', () => {
     useUiStore.getState().setStatsChartRange('30d');
     useUiStore.getState().toggleSidebar();
     expect(useUiStore.getState()).toMatchObject({ statsChartRange: '30d', sidebarCollapsed: true });
+  });
+});
+
+describe('apiFetch : délai d\'attente (serveur qui ne répond jamais)', () => {
+  it('une lecture sans réponse s\'arrête après le délai : ApiTimeoutError, pas une écriture', async () => {
+    vi.useFakeTimers();
+    hangingFetch();
+    const pending = apiFetch('/me', z.unknown()).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1);
+    const error = await pending;
+    expect(error).toBeInstanceOf(ApiTimeoutError);
+    expect(error).toMatchObject({ write: false });
+  });
+
+  it('une écriture sans réponse s\'arrête aussi, marquée « résultat incertain », sans nouvel envoi', async () => {
+    vi.useFakeTimers();
+    const mock = hangingFetch();
+    const pending = apiFetch('/workspaces/w/campaigns/c/resume', z.unknown(), {
+      method: 'POST',
+    }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1);
+    expect(await pending).toMatchObject({ write: true });
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it('avant le délai, la demande reste en cours', async () => {
+    vi.useFakeTimers();
+    const mock = hangingFetch();
+    let settled = false;
+    void apiFetch('/me', z.unknown()).catch(() => undefined).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS - 1000);
+    expect(settled).toBe(false);
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it('une annulation voulue (TanStack Query) reste une annulation, jamais un message d\'erreur', async () => {
+    vi.useFakeTimers();
+    hangingFetch();
+    const controller = new AbortController();
+    const pending = apiFetch('/me', z.unknown(), { signal: controller.signal }).catch(
+      (e: unknown) => e,
+    );
+    controller.abort();
+    const error = await pending;
+    expect(error).not.toBeInstanceOf(ApiTimeoutError);
+    expect(error).toMatchObject({ name: 'AbortError' });
+  });
+
+  it('une réponse arrivée à temps ne laisse aucun minuteur derrière elle', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ id: 'a' })));
+    await apiFetch('/me', z.object({ id: z.string() }));
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
