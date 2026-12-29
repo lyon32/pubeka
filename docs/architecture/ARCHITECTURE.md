@@ -49,6 +49,7 @@
 | Hébergement | **Vercel** (domaine acheté chez Hostinger) | ✅ | Déjà utilisé |
 | Base, comptes, fichiers | **Supabase** : Postgres + RLS, Auth, Storage, Realtime | ✅ | Déjà utilisé |
 | Région des données | **Irlande** (`eu-west-1`) | ✅ | Q50 |
+| Région des calculs | **Dublin** (`dub1`, `apps/web/vercel.json`), à côté de la base. Par défaut Vercel calcule à Washington (`iad1`) : une lecture simple prenait 2 à 4 s en préproduction (mesuré le 29/12/2026) | ✅ | Décision du 29/12/2026 · [Vercel](https://vercel.com/docs/functions/configuring-functions/region) |
 | Environnements | **2 projets Supabase** (développement, production) + Vercel Preview/Production | ✅ | Q23 |
 | Sauvegardes | Supabase Pro (sauvegardes quotidiennes) **en production, quand l'offre Pro est payée** | ✅ | Q43 |
 | Tâches en arrière-plan | **Trigger.dev** — **offre gratuite (Free) en ce moment** (12/10/2026, projet `proj_wnjyspfoeknisnyzygkj`), Hobby 10 $/mois plus tard (voir la note ci-dessous) | ✅ | Sans limite de durée ; code ouvert ; files avec limite de simultanéité |
