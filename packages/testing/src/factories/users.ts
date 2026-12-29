@@ -1,6 +1,7 @@
 // Fabriques (`create*`, TESTING §5.2) : lignes écrites dans la base locale avec la clé secrète.
 // Un utilisateur de test est créé par l'API d'administration d'Auth, puis connecté pour
-// obtenir un vrai jeton (TESTING §5.3).
+// obtenir un vrai jeton (TESTING §5.3), sans CAPTCHA : `/token` fait vérifier le jeton chez Cloudflare,
+// `/admin` et `/verify` non (supabase/auth, internal/api/api.go). Pile locale seulement (`testEnv`).
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   createServiceClient,
@@ -9,9 +10,6 @@ import {
   type ServiceClient,
 } from '@pubeka/db';
 import { testEnv } from '../env';
-
-/** Jeton factice accepté par la clé de TEST de Turnstile (supabase/config.toml). */
-export const TEST_CAPTCHA_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 
 export interface TestUser {
   id: string;
@@ -43,12 +41,14 @@ export async function createTestUser(opts: { label?: string } = {}): Promise<Tes
   const created = await svc.auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error !== null) throw new Error(`createUser : ${created.error.message}`);
   const anon = createUserClient({ url: env.supabaseUrl, publishableKey: env.publishableKey });
-  const signed = await anon.auth.signInWithPassword({
-    email,
-    password,
-    options: { captchaToken: TEST_CAPTCHA_TOKEN },
+  const link = await svc.auth.admin.generateLink({ type: 'magiclink', email });
+  if (link.error !== null) throw new Error(`generateLink : ${link.error.message}`);
+  const signed = await anon.auth.verifyOtp({
+    token_hash: link.data.properties.hashed_token,
+    type: 'magiclink',
   });
-  if (signed.error !== null) throw new Error(`signIn : ${signed.error.message}`);
+  if (signed.error !== null) throw new Error(`verifyOtp : ${signed.error.message}`);
+  if (signed.data.session === null) throw new Error('verifyOtp : session absente');
   const accessToken = signed.data.session.access_token;
   return {
     id: created.data.user.id,
