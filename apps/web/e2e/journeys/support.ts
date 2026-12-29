@@ -342,13 +342,20 @@ export function samplePhotoPng(width = 400, height = 500): Buffer {
 export async function reachVisualStep(
   page: Page,
   theme: 'light' | 'dark',
-  options: { payment?: boolean; currency?: string; photo?: Buffer } = {},
+  options: {
+    payment?: boolean;
+    currency?: string;
+    photo?: Buffer;
+    /** Espace préparé APRÈS la connexion à la fausse Meta et AVANT l'assistant (ex. deux comptes publicitaires, aucun actif). */
+    beforeWizard?: (workspaceId: string) => Promise<void>;
+  } = {},
 ) {
   await ensureTestRate();
   const user = await createConfirmedUser('Awa');
   await signIn(page, user);
   await patchMe(page, { theme, ui_language: 'fr' });
-  await connectFakeMeta(page, user, options);
+  const workspaceId = await connectFakeMeta(page, user, options);
+  await options.beforeWizard?.(workspaceId);
   await page.goto('/campagnes/nouvelle');
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   // La Page active de l'espace relié est choisie d'office : on attend que la liste soit chargée avant d'analyser.
@@ -388,7 +395,7 @@ export async function reachVisualStep(
 export async function reachPreview(
   page: Page,
   theme: 'light' | 'dark',
-  options: { payment?: boolean; currency?: string } = {},
+  options: Parameters<typeof reachVisualStep>[2] = {},
 ) {
   await reachVisualStep(page, theme, options);
   await page.getByRole('button', { name: 'Garder ma photo' }).click();

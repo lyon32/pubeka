@@ -2,6 +2,7 @@
 // horizontal (TR-PLT-01), accessible (axe), clair et sombre, FR. Les états qu'on ne peut pas obtenir de la fausse IA
 // (écriture en cours, erreur au milieu du flux, taux de change, conflit de version) sont simulés côté navigateur.
 import { expect, test, type Page } from '@playwright/test';
+import { checkOpenList } from './publication-kit';
 import {
   createConfirmedUser,
   overflowsHorizontally,
@@ -113,6 +114,40 @@ for (const theme of ['light', 'dark'] as const) {
     // Un rechargement retrouve la campagne et la proposition (tout est dans l'adresse et sur le serveur).
     await page.reload();
     await expect(page.getByText('Livraison rapide à Douala')).toBeVisible();
+  });
+
+  test(`modifier : la liste « Bouton d’action » s'ouvre entière, un choix la referme et s'affiche (${theme})`, async ({
+    page,
+  }, info) => {
+    await reachProposalStart(page, theme);
+    await generate(page);
+    await page.getByRole('button', { name: 'Modifier', exact: true }).click();
+    const button = page.getByRole('combobox', { name: 'Bouton d’action', exact: true });
+    // Liste ouverte, le reste de la page est masqué aux lecteurs d'écran : on lit le choix actuel avant.
+    const current = ((await button.textContent()) ?? '').trim();
+    await button.click();
+    const list = page.getByRole('listbox');
+    await expect(list).toBeVisible();
+    const options = list.getByRole('option');
+    expect(await options.count()).toBeGreaterThan(1);
+    // Liste entière dans la fenêtre, jamais coupée à droite ni en bas.
+    const box = await list.boundingBox();
+    const size = page.viewportSize();
+    expect(box).not.toBeNull();
+    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= (size?.width ?? 0)).toBe(
+      true,
+    );
+    await checkOpenList(page, 'preuve-proposition-liste-bouton-action', info, theme);
+    const labels = await options.allTextContents();
+    expect(new Set(labels).size).toBe(labels.length);
+    const other = labels.find((label) => label.trim() !== current);
+    await options
+      .filter({ hasText: other ?? '' })
+      .first()
+      .click();
+    await expect(list).toHaveCount(0);
+    await expect(button).toContainText((other ?? '').trim());
+    await checkScreen(page, 'preuve-proposition-bouton-action-choisi', info, theme);
   });
 
   test(`autre proposition : onglets Proposition 1 et 2 (${theme})`, async ({ page }, info) => {
