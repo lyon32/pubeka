@@ -737,9 +737,26 @@ describe('Meta : connexion, moyen de paiement, monnaie', () => {
     expect(ok.status).toBe('publishing');
   });
 
-  it('EC-META-05 : campagne en erreur (une tentative a pu atteindre Meta), sans compte : jamais le compte actif', async () => {
+  it('campagne en erreur sans identifiant Meta, après une tentative : republier écrit le compte actif', async () => {
     const w = publishWorld({
       draft: { ad_account_id: null, status: 'error', publish_attempt: 1 },
+    });
+    await publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps);
+    expect(rowOf(w.db, w.campaignId)).toMatchObject({
+      ad_account_id: 'ad1',
+      status: 'publishing',
+      publish_attempt: 2,
+    });
+  });
+
+  it('EC-META-05 : campagne en erreur AVEC identifiant Meta, sans compte : jamais le compte actif', async () => {
+    const w = publishWorld({
+      draft: {
+        ad_account_id: null,
+        status: 'error',
+        publish_attempt: 1,
+        meta_campaign_id: '12345678901',
+      },
     });
     expect(
       await outcome(

@@ -231,4 +231,49 @@ describe('brouillon sans compte publicitaire : il prend le compte choisi ensuite
     expect((await activateRoute(s, t.firstId)).status).toBe(200);
     expect(await adAccountOf(t.campaignId)).toBe(t.secondId);
   });
+
+  it('refus net du faux Meta (moyen de paiement absent) → retour en brouillon → autre compte choisi → publication sur le nouveau compte, écrit', async () => {
+    const t = await twoAccountsNoneActive();
+    const { s } = t;
+    expect((await activateRoute(s, t.firstId)).status).toBe(200);
+    fakeMeta().simulatePaymentMethodMissing();
+    try {
+      const refused = await publish(
+        s,
+        s.owner,
+        t.campaignId,
+        { accept_liability: true },
+        randomUUID(),
+      );
+      expect(refused.status).toBeLessThan(500);
+    } finally {
+      fakeMeta().simulatePaymentMethodMissing(false);
+    }
+    const afterRefusal = await campaignRow(t.campaignId);
+    expect(afterRefusal?.status).toBe('draft');
+    expect(afterRefusal?.publish_attempt).toBe(1);
+    expect(await adAccountOf(t.campaignId)).toBe(t.firstId);
+
+    expect((await activateRoute(s, t.secondId)).status).toBe(200);
+    const state = (await json(await readiness(s, s.owner, t.campaignId))) as unknown as Ready;
+    expect(state.meta.ad_account).toMatchObject({ name: 'Second compte' });
+
+    const done = await publish(
+      s,
+      s.owner,
+      t.campaignId,
+      { accept_liability: true, expected_ad_account_id: t.secondId },
+      randomUUID(),
+    );
+    expect(done.status).toBe(202);
+    expect(await adAccountOf(t.campaignId)).toBe(t.secondId);
+    const row = await svc()
+      .from('campaigns')
+      .select('meta_campaign_id')
+      .eq('id', t.campaignId)
+      .single();
+    expect(fakeMeta().campaigns.get(row.data?.meta_campaign_id ?? '')?.refs.adAccountId).toBe(
+      t.secondMetaId,
+    );
+  });
 });

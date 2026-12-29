@@ -167,10 +167,22 @@ describe('getPublicationReadiness', () => {
     });
   });
 
-  it('EC-META-05 : brouillon revenu d’une tentative de publication (rien ne prouve que Meta n’a rien reçu) : il garde son compte', async () => {
+  it('brouillon revenu d’une ou plusieurs tentatives (refus net) et erreur sans identifiant Meta : ils suivent le compte actif', async () => {
     for (const draft of [
       { status: 'draft', publish_attempt: 1 },
+      { status: 'draft', publish_attempt: 3 },
       { status: 'error', publish_attempt: 1 },
+    ]) {
+      const w = publishWorld({ draft: { ad_account_id: 'ad2', ...draft } });
+      w.db.rows('ad_accounts').push(otherAccount());
+      expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.ad_account?.id).toBe('ad1');
+    }
+  });
+
+  it('EC-META-05 : erreur AVEC identifiant Meta (activation incertaine) ou campagne en publication : elle garde son compte', async () => {
+    for (const draft of [
+      { status: 'error', publish_attempt: 1, meta_campaign_id: '12345678901' },
+      { status: 'publishing', publish_attempt: 1, meta_campaign_id: null },
     ]) {
       const w = publishWorld({ draft: { ad_account_id: 'ad2', ...draft } });
       w.db.rows('ad_accounts').push(otherAccount());
@@ -179,7 +191,7 @@ describe('getPublicationReadiness', () => {
   });
 
   it('campagne déjà créée chez Meta, sans compte enregistré : elle ne prend JAMAIS le compte actif', async () => {
-    for (const status of ['in_review', 'active', 'paused']) {
+    for (const status of ['in_review', 'active', 'paused', 'publishing']) {
       const w = publishWorld({
         draft: { ad_account_id: null, status, meta_campaign_id: 'm1' },
       });

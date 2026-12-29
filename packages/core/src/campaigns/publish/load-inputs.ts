@@ -335,26 +335,23 @@ export async function activeAdAccountId(
 }
 
 /**
- * Compte publicitaire qui PAIE une campagne (décision du 29/12/2026) : un brouillon jamais publié suit TOUJOURS le compte actif de
- * l'espace, même s'il en portait un autre ; sans compte actif (plusieurs comptes, aucun choisi) il n'en a aucun.
+ * Compte publicitaire qui PAIE une campagne (décision du 29/12/2026) : une campagne `draft` ou `error` SANS identifiant Meta suit
+ * TOUJOURS le compte actif de l'espace, même si elle en portait un autre et quel que soit le nombre de tentatives passées ; sans
+ * compte actif (plusieurs comptes, aucun choisi) elle n'en a aucun.
  *
- * EC-META-05 : le compte ne change que si l'on peut PROUVER qu'aucune tentative de publication n'a pu atteindre Meta, c'est-à-dire
- * brouillon (ou erreur) à `publish_attempt = 0` et sans `meta_campaign_id`. Après une tentative, la phase est remise à « none » même
- * quand le résultat était incertain : rien en base ne distingue « rien envoyé » de « envoyé sans réponse », et la reprise cherche la
- * campagne dans le compte d'origine. Au moindre doute la campagne GARDE son compte. Statut ou champs inconnus : la ligne fait foi.
+ * EC-META-05 : tout objet est créé EN PAUSE et n'est activé qu'après l'enregistrement de `meta_campaign_id` ; l'identifiant n'est
+ * effacé qu'après suppression réussie ou campagne absente. `meta_campaign_id` nul ⇒ rien ne peut diffuser ni dépenser (limite connue :
+ * un objet EN PAUSE oublié dans l'ancien compte). Dès que l'identifiant existe, ou en `publishing`, la campagne GARDE son compte : la
+ * reprise la cherche dans ce compte. Statut ou champs inconnus : la ligne fait foi.
  */
 export async function resolveAdAccountId(
   reader: DbClient,
   workspaceId: string,
-  row: Pick<CampaignRow, 'ad_account_id'> & {
-    status?: string;
-    meta_campaign_id?: string | null;
-    publish_attempt?: number;
-  },
+  row: Pick<CampaignRow, 'ad_account_id'> & { status?: string; meta_campaign_id?: string | null },
 ): Promise<string | null> {
-  const neverSent =
-    row.status === 'draft' && row.publish_attempt === 0 && row.meta_campaign_id === null;
-  if (!neverSent) return row.ad_account_id;
+  const noMetaObject =
+    (row.status === 'draft' || row.status === 'error') && row.meta_campaign_id === null;
+  if (!noMetaObject) return row.ad_account_id;
   return activeAdAccountId(reader, workspaceId);
 }
 
@@ -367,7 +364,6 @@ export async function loadPublishInputs(
   > & {
     status?: string;
     meta_campaign_id?: string | null;
-    publish_attempt?: number;
   },
   now: Date,
 ): Promise<PublishInputs> {
