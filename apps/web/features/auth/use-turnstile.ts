@@ -104,6 +104,23 @@ export function useTurnstile(siteKey: string | undefined): Captcha {
     };
   }, [siteKey, container]);
 
+  // Widget qui ne montre rien (« interaction-only » sans défi) : son conteneur n'est pas `:empty` (Cloudflare y met un cadre et un
+  // champ caché) mais mesure 0 px ; dans une colonne à écart il ajouterait un espace vide. Hors du flux tant qu'il est sans hauteur.
+  useEffect(() => {
+    if (container === null) return;
+    const apply = (): void => {
+      const idle = container.getBoundingClientRect().height === 0;
+      container.style.position = idle ? 'absolute' : '';
+      container.style.insetInline = idle ? '0' : '';
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+    };
+  }, [container]);
+
   const reset = useCallback(() => {
     setToken(null);
     if (widgetId.current !== null) window.turnstile?.reset(widgetId.current);
