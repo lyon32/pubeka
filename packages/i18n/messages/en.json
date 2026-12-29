@@ -305,6 +305,7 @@
         "conflict": "Your situation has changed. Close this window and look at your subscription.",
         "provider": "The payment page did not open. You have not paid anything yet: tap Try again.",
         "network": "The connection was lost. Check your connection, then tap Try again.",
+        "no_answer": "Pubeka got no answer. Your payment may have been created: check your payments, or tap Try again (the same request is sent again, you will not pay twice).",
         "link": "The payment link could not be verified, so we are not opening it. Tap Try again.",
         "forbidden": "Only the workspace owner can pay.",
         "suspended": "Your workspace is suspended: you cannot pay. Write to support.",

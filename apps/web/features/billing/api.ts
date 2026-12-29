@@ -5,7 +5,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { z } from 'zod';
-import { ApiError, apiFetch, isPageLost } from '../../lib/api';
+import { ApiError, ApiTimeoutError, apiFetch, isPageLost } from '../../lib/api';
 import { balanceKey } from '../generation/api';
 import { pagesKey } from '../meta-connection/api';
 import { MemberSchema, membersKey } from '../settings/members-api';
@@ -396,6 +396,11 @@ export function useCheckout(workspaceId: string) {
       redirect.to(checkout.checkout_url);
     },
     onError: (error) => {
+      // Pas de réponse : le paiement est peut-être créé, la liste est relue (la même clé sert au réessai).
+      if (error instanceof ApiTimeoutError) {
+        void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
+        void client.invalidateQueries({ queryKey: paymentsKey(workspaceId) });
+      }
       // Un refus du serveur (409 : période payée, session expirée…) change ce que l'écran doit montrer.
       if (error instanceof ApiError && error.status === 409) {
         void client.invalidateQueries({ queryKey: billingKey(workspaceId) });

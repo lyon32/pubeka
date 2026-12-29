@@ -305,6 +305,7 @@
         "conflict": "Ta situation a changé. Ferme cette fenêtre et regarde ton abonnement.",
         "provider": "La page de paiement ne s’est pas ouverte. Tu n’as encore rien payé : appuie sur Réessayer.",
         "network": "La connexion a été coupée. Vérifie ton téléphone, puis appuie sur Réessayer.",
+        "no_answer": "Pubeka n’a pas eu de réponse. Ton paiement a peut-être été créé : regarde tes paiements, ou appuie sur Réessayer (la même demande est renvoyée, tu ne paies pas deux fois).",
         "link": "Le lien de paiement n’a pas pu être vérifié, donc on ne l’ouvre pas. Appuie sur Réessayer.",
         "forbidden": "Seul le propriétaire de l’espace peut payer.",
         "suspended": "Ton espace est suspendu : tu ne peux pas payer. Écris au support.",
