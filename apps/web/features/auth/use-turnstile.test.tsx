@@ -28,13 +28,17 @@ afterEach(() => {
 });
 
 describe('useTurnstile', () => {
-  it('charge le script, rend le widget invisible et récupère le jeton ; reset l’efface', async () => {
+  it('charge le script, rend le widget « interaction-only » et récupère le jeton ; reset l’efface', async () => {
     let onToken: ((t: string) => void) | undefined;
     const reset = vi.fn();
     const appended = vi.spyOn(document.head, 'appendChild').mockImplementation((node) => {
       window.turnstile = {
         render: (_el, opts) => {
-          expect(opts).toMatchObject({ sitekey: TEST_SITE_KEY, size: 'invisible' });
+          expect(opts).toMatchObject({
+            sitekey: TEST_SITE_KEY,
+            size: 'flexible',
+            appearance: 'interaction-only',
+          });
           onToken = opts.callback;
           return 'w1';
         },

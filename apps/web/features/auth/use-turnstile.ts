@@ -1,6 +1,8 @@
 'use client';
-// CAPTCHA invisible Cloudflare Turnstile (D-1, SECURITE-BACKEND §3). Le jeton est vérifié par
-// Supabase Auth. Documentation : developers.cloudflare.com/turnstile/get-started/client-side-rendering
+// CAPTCHA Cloudflare Turnstile (D-1, SECURITE-BACKEND §3), en mode « interaction-only » : le widget
+// n'apparaît que si une action est nécessaire. Le jeton est vérifié par
+// Supabase Auth. `size` vaut normal, flexible ou compact (pas « invisible »), `appearance` vaut
+// 'interaction-only' : https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 // useEffect : synchronisation avec un système extérieur (script et widget de Cloudflare).
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -15,7 +17,8 @@ interface TurnstileApi {
     container: HTMLElement,
     options: {
       sitekey: string;
-      size: 'invisible' | 'flexible';
+      size: 'flexible';
+      appearance: 'interaction-only';
       callback: (token: string) => void;
       'expired-callback': () => void;
       'error-callback': () => void;
@@ -73,7 +76,8 @@ export function useTurnstile(siteKey: string | undefined): Captcha {
           if (cancelled || !window.turnstile) return;
           widgetId.current = window.turnstile.render(container, {
             sitekey: siteKey,
-            size: 'invisible',
+            size: 'flexible',
+            appearance: 'interaction-only',
             callback: setToken,
             'expired-callback': () => {
               setToken(null);
