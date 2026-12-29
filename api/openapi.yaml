@@ -2321,8 +2321,12 @@ components:
         page:
           oneOf:
             - type: object
-              required: [ id, name, active ]
-              properties: { id: { type: string, format: uuid }, name: { type: [ string, 'null' ] }, active: { type: boolean } }
+              required: [ id, name, active, lost ]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: [ string, 'null' ] }
+                active: { type: boolean }
+                lost: { type: boolean, description: "Page perdue chez Meta (EC-META-03) : l'écran dit « Page perdue chez Meta » avec « Reconnecter Meta », jamais « Prêt »" }
             - type: 'null'
         cities:
           type: array

@@ -42,7 +42,7 @@ describe('getPublicationReadiness', () => {
         choose_ad_account: false,
         payment_method: 'present',
       },
-      page: { id: PAGE, name: 'Ma Boutique', active: true },
+      page: { id: PAGE, name: 'Ma Boutique', active: true, lost: false },
       cities: [],
     });
   });
@@ -225,9 +225,25 @@ describe('getPublicationReadiness', () => {
       id: PAGE,
       name: 'Ma Boutique',
       active: false,
+      lost: false,
     });
     const none = publishWorld({ draft: { page_id: null } });
     expect((await getPublicationReadiness(none.ctx, none.campaignId)).page).toBeNull();
+  });
+
+  it('EC-META-03 : une Page perdue chez Meta est dite perdue (jamais seulement « inactive »)', async () => {
+    const w = publishWorld();
+    const page = w.db.rows('pages').find((p) => p.id === PAGE);
+    if (page !== undefined) {
+      page.active = false;
+      page.lost_at = '2026-10-12T08:00:00.000Z';
+    }
+    expect((await getPublicationReadiness(w.ctx, w.campaignId)).page).toEqual({
+      id: PAGE,
+      name: 'Ma Boutique',
+      active: false,
+      lost: true,
+    });
   });
 
   it('lecture seule de l’espace, lecteur, et campagne d’un autre espace : permis / 404', async () => {

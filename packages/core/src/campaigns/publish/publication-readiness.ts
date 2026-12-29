@@ -31,7 +31,7 @@ export interface PublicationReadiness {
     choose_ad_account: boolean;
     payment_method: 'present' | 'missing' | 'unknown';
   };
-  page: { id: string; name: string | null; active: boolean } | null;
+  page: { id: string; name: string | null; active: boolean; lost: boolean } | null;
   cities: { name: string; radius_km: number; effective_radius_km: number }[];
 }
 
@@ -128,7 +128,12 @@ export async function getPublicationReadiness(
     page:
       inputs.page === null
         ? null
-        : { id: inputs.page.id, name: inputs.page.name, active: inputs.page.active },
+        : {
+            id: inputs.page.id,
+            name: inputs.page.name,
+            active: inputs.page.active,
+            lost: inputs.page.lost,
+          },
     cities: (geo.cities ?? []).map((city) => ({
       name: city.name,
       radius_km: city.radius_km,

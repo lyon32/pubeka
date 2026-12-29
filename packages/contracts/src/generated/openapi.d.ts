@@ -2529,6 +2529,8 @@ export interface components {
                 id: string;
                 name: string | null;
                 active: boolean;
+                /** @description Page perdue chez Meta (EC-META-03) : l'écran dit « Page perdue chez Meta » avec « Reconnecter Meta », jamais « Prêt » */
+                lost: boolean;
             } | null;
             cities: {
                 name: string;

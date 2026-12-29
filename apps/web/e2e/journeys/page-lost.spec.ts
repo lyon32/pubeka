@@ -382,6 +382,16 @@ test('EC-META-03 : publier une Page perdue après le chargement de l’aperçu :
   await page.getByRole('button', { name: 'J’ai compris' }).click();
 
   await expectLostRefusal(page, before, reads, info, 'perdue-7-publier');
+  // La préparation est relue tout de suite : la ligne « Page » dit « Page perdue chez Meta » (jamais « Prêt »), le lien mène à la connexion,
+  // et « Publier la campagne » est bloqué.
+  const pageRow = page.getByRole('listitem').filter({ hasText: /^Page/ });
+  await expect(pageRow).toContainText('Page perdue chez Meta');
+  await expect(pageRow).not.toContainText('Prêt');
+  await expect(pageRow.getByRole('link', { name: 'Reconnecter Meta' })).toHaveAttribute(
+    'href',
+    '/reglages/comptes-meta',
+  );
+  await expect(page.getByRole('button', { name: 'Publier la campagne' })).toBeDisabled();
   // Rien n'est parti chez Meta : le brouillon reste un brouillon, sans identifiant de campagne Meta.
   expect(
     await rows(`campaigns?workspace_id=eq.${workspaceId}&select=status,meta_campaign_id`),

@@ -34,7 +34,15 @@ export const ReadinessSchema = z.object({
     choose_ad_account: z.boolean(),
     payment_method: z.enum(['present', 'missing', 'unknown']),
   }),
-  page: z.object({ id: z.string(), name: z.string().nullable(), active: z.boolean() }).nullable(),
+  page: z
+    .object({
+      id: z.string(),
+      name: z.string().nullable(),
+      active: z.boolean(),
+      // Perdue chez Meta (EC-META-03) : jamais « Prêt ».
+      lost: z.boolean(),
+    })
+    .nullable(),
   cities: z.array(
     z.object({ name: z.string(), radius_km: z.number(), effective_radius_km: z.number() }),
   ),

@@ -48,7 +48,7 @@ type Check = 'ok' | 'ko' | 'unknown';
 
 function checksOf(ready: Readiness): { page: Check; account: Check; payment: Check; photo: Check } {
   return {
-    page: ready.page?.active === true ? 'ok' : 'ko',
+    page: ready.page?.active === true && !ready.page.lost ? 'ok' : 'ko',
     account:
       ready.meta.ad_account !== null &&
       (ready.meta.connection === 'ok' || ready.meta.connection === 'expiring') &&
@@ -69,10 +69,13 @@ function CheckRow({
   label,
   state,
   detail,
+  action,
 }: {
   label: string;
   state: Check;
   detail: string;
+  /** Lien proposé sous le détail (ex. « Reconnecter Meta »). */
+  action?: ReactNode;
 }): ReactNode {
   const t = useTranslations('campaign.wizard.publish.checks');
   return (
@@ -94,6 +97,7 @@ function CheckRow({
             {state === 'ok' ? t('ok') : state === 'ko' ? t('ko') : t('unknown')}
           </span>
           <span className="text-meta text-muted break-words">{detail}</span>
+          {action}
         </span>
       </span>
     </li>
@@ -104,6 +108,9 @@ export function PublishStep(props: PublishStepProps): ReactNode {
   const { workspaceId, campaignId } = props;
   const t = useTranslations('campaign.wizard.publish');
   const checksT = useTranslations('campaign.wizard.publish.checks');
+  // Textes existants de la Page perdue (menu des Pages, Réglages) : un seul libellé partout.
+  const lostT = useTranslations('shell.page_selector.reason');
+  const reconnectT = useTranslations('meta.pages');
   const campaignQuery = usePublishedCampaign(workspaceId, campaignId);
   const fallback = useCampaign(workspaceId, campaignId);
   const readiness = useReadiness(workspaceId, campaignId);
@@ -282,9 +289,22 @@ export function PublishStep(props: PublishStepProps): ReactNode {
             detail={
               ready.page === null
                 ? checksT('page_none')
-                : ready.page.active
-                  ? checksT('page_ok', { name: ready.page.name ?? '' })
-                  : checksT('page_ko')
+                : ready.page.lost
+                  ? lostT('lost')
+                  : ready.page.active
+                    ? checksT('page_ok', { name: ready.page.name ?? '' })
+                    : checksT('page_ko')
+            }
+            action={
+              ready.page?.lost === true ? (
+                <Link
+                  href="/reglages/comptes-meta"
+                  prefetch={false}
+                  className={cn(buttonVariants({ variant: 'quiet' }), 'mt-2 self-start')}
+                >
+                  {reconnectT('reconnect')}
+                </Link>
+              ) : undefined
             }
           />
           <CheckRow
