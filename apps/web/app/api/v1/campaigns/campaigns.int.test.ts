@@ -121,6 +121,21 @@ describeRoute('createCampaign', {
       });
       expect(res2.status).toBe(404);
     },
+    'EC-META-03 : une Page perdue chez Meta → 409 conflict page_lost, aucun brouillon créé': async () => {
+      const pageId = await seedPage(s);
+      const analysisId = await seedReadyAnalysis(s, pageId);
+      await testServiceClient()
+        .from('pages')
+        .update({ lost_at: new Date().toISOString(), active: false })
+        .eq('id', pageId);
+      const res = await create(s, s.owner, { analysis_id: analysisId, page_id: pageId, platform: 'meta' });
+      expect(res.status).toBe(409);
+      const body = await problemOf(res);
+      expect(body.code).toBe('conflict');
+      expect(body.meta).toMatchObject({ reason: 'page_lost' });
+      const drafts = await testServiceClient().from('campaigns').select('id').eq('page_id', pageId);
+      expect(drafts.data).toEqual([]);
+    },
     'sans Page (Meta pas connecté) : 201, page_id vide': async () => {
       const pageId = await seedPage(s);
       const analysisId = await seedReadyAnalysis(s, pageId);

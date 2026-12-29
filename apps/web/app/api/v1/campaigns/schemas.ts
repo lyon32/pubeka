@@ -88,6 +88,7 @@ export const statsQuery = z.strictObject({
 /** Tableau de bord : `week` ou `month` (revérifié par le cas d'usage). */
 export const overviewQuery = z.strictObject({
   range: z.string().max(10).optional(),
+  page_id: z.uuid().optional(),
 });
 
 /** Actions sans paramètre (`pause-all`, `resume-all`) : le corps est l'objet vide, tout champ en trop est refusé (400). */

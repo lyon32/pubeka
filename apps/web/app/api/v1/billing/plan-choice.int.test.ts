@@ -680,3 +680,80 @@ describe('PATCH /pages/{id} : désactiver une Page met aussi en pause ses public
 
 // Le contrôle `CampaignControlDeps` reste le seul chemin vers Meta : jamais un vrai fournisseur.
 export type { CampaignControlDeps };
+
+// ---- EC-META-03 : une Page perdue chez Meta ne se choisit nulle part ------------------------------------------------------------------
+
+const lose = async (pageId: string): Promise<void> => {
+  const r = await svc()
+    .from('pages')
+    .update({ lost_at: new Date().toISOString(), active: false })
+    .eq('id', pageId);
+  expect(r.error).toBeNull();
+};
+
+describe('EC-META-03 : Page perdue chez Meta', () => {
+  it('avant de payer : une Page perdue dans le choix → 409 conflict page_lost, aucune session SasPay, aucun paiement', async () => {
+    const { s, pageA, pageB } = await proInGrace();
+    await lose(pageB);
+    const before = saspay.sessions().length;
+    const res = await postCheckout(s, {
+      purpose: 'subscription',
+      plan_code: 'starter',
+      keep_page_ids: [pageB],
+      keep_member_ids: [],
+    });
+    expect(res.status).toBe(409);
+    const body = await json(res);
+    expect(body.code).toBe('conflict');
+    expect(body.meta).toMatchObject({ reason: 'page_lost' });
+    expect(saspay.sessions().length).toBe(before);
+    expect((await svc().from('payments').select('id').eq('workspace_id', s.workspace.id)).data).toEqual([]);
+    // Le même choix avec une Page normale passe.
+    const ok = await postCheckout(s, {
+      purpose: 'subscription',
+      plan_code: 'starter',
+      keep_page_ids: [pageA],
+      keep_member_ids: [],
+    });
+    expect(ok.status).toBe(201);
+  });
+
+  it('entre le choix payé et la confirmation : le paiement RÉUSSIT quand même, la Page perdue est écartée, personne ne choisit à la place', async () => {
+    const { s, pageA, pageB, pageC } = await proInGrace();
+    const res = await postCheckout(s, {
+      purpose: 'subscription',
+      plan_code: 'starter',
+      keep_page_ids: [pageA],
+      keep_member_ids: [],
+    });
+    expect(res.status).toBe(201);
+    const paymentId = String((await json(res)).payment_id);
+    const checkoutId = await checkoutIdOf(paymentId);
+    await lose(pageA);
+    saspay.pay(checkoutId, 'success');
+    expect((await postWebhook(checkoutId)).status).toBe(200);
+    const paid = await svc()
+      .from('payments')
+      .select('status, pages_outcome, deactivated_page_ids')
+      .eq('id', paymentId)
+      .single();
+    expect(paid.data).toMatchObject({ status: 'succeeded', pages_outcome: 'choice_missing' });
+    // Aucune Page n'a été désactivée à la place du client : B et C restent actives, A est perdue donc inactive.
+    expect(await activePageIds(s)).toEqual([pageB, pageC].sort());
+  });
+
+  it('PUT /pages/active avec une Page perdue → 409 page_lost, rien ne change (aucune Page, aucune pub en pause)', async () => {
+    const { s, pageA, pageB, pageC, onA } = await proWithThreePages();
+    await lose(pageC);
+    const before = await activePageIds(s);
+    const res = await put(s, s.owner, { page_ids: [pageA, pageC] });
+    expect(res.status).toBe(409);
+    const body = await json(res);
+    expect(body.code).toBe('conflict');
+    expect(body.meta).toMatchObject({ reason: 'page_lost' });
+    expect(await activePageIds(s)).toEqual(before);
+    expect((await row(onA)).status).not.toBe('paused');
+    // Une liste sans la Page perdue passe.
+    expect((await put(s, s.owner, { page_ids: [pageA, pageB] })).status).toBe(200);
+  });
+});

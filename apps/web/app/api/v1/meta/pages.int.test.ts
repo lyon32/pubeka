@@ -11,7 +11,8 @@ import {
 import { beforeAll, expect } from 'vitest';
 import { GET as listPages } from '../workspaces/[workspaceId]/pages/route';
 import { PATCH as updatePage } from '../workspaces/[workspaceId]/pages/[pageId]/route';
-import { call, connectWorkspace, json, ws } from './int-support';
+import { POST as healthCheck } from '../workspaces/[workspaceId]/meta/connections/[connectionId]/health-check/route';
+import { call, conn, connectWorkspace, connectionRows, idOf, json, ws } from './int-support';
 
 let seeded: SeededWorkspace;
 
@@ -103,6 +104,45 @@ describeRoute('listPages', {
   forbiddenRole: na('tout membre voit les Pages (SECURITY_NOTES §2.3)'),
   invalidBody: na('GET sans corps'),
   extra: {
+    'EC-META-03 : GET rend lost et out_of_plan calculés par le serveur (perdue ≠ hors formule, jamais les deux)':
+      async () => {
+        const { s, first, others } = await connectedWith(2);
+        const lostId = others[0]?.id ?? '';
+        const idleId = others[1]?.id ?? '';
+        await testServiceClient()
+          .from('pages')
+          .update({ lost_at: new Date().toISOString() })
+          .eq('id', lostId);
+        const res = await listPages(
+          call('GET', `/workspaces/${s.workspace.id}/pages`, s.viewer.headers),
+          ws(s.workspace.id),
+        );
+        const body = (await json(res)) as {
+          data: { id: string; active: boolean; lost: boolean; out_of_plan: boolean }[];
+        };
+        const by = (id: string) => body.data.find((p) => p.id === id);
+        expect(by(first.id)).toMatchObject({ active: true, lost: false, out_of_plan: false });
+        expect(by(lostId)).toMatchObject({ active: false, lost: true, out_of_plan: false });
+        expect(by(idleId)).toMatchObject({ active: false, lost: false, out_of_plan: true });
+        expect(JSON.stringify(body)).not.toContain('lost_at');
+      },
+    'EC-META-03 : le client ne peut ni poser ni retirer la marque de perte (colonne en lecture seule)': async () => {
+      const { first } = await connectedWith(0);
+      const mine = await seedWorkspace();
+      await connectWorkspace(mine);
+      const page = await testServiceClient()
+        .from('pages')
+        .select('id')
+        .eq('workspace_id', mine.workspace.id)
+        .single();
+      const attempt = await mine.owner.db
+        .from('pages')
+        .update({ lost_at: new Date().toISOString() })
+        .eq('id', page.data?.id ?? '');
+      expect(attempt.error).not.toBeNull();
+      const row = await testServiceClient().from('pages').select('lost_at').eq('id', first.id).single();
+      expect(row.data?.lost_at).toBeNull();
+    },
     'EC-CAMP-03 : plus de verrou de période, même après une campagne lancée avec la Page': async () => {
       const { s, first } = await connectedWith(0);
       const day = 24 * 60 * 60 * 1000;
@@ -258,6 +298,58 @@ describeRoute('updatePage', {
         expect(await json(res)).toMatchObject({ id: first.id, active: false });
         const second = await patch(s, s.owner, others[0]?.id ?? '', { active: true });
         expect(second.status).toBe(200);
+      },
+    'EC-META-03 : activer une Page perdue → 409 conflict page_lost, rien n’est écrit (la désactiver reste permis)':
+      async () => {
+        const { s, others } = await connectedWith(1, 'pro');
+        const lostId = others[0]?.id ?? '';
+        await testServiceClient()
+          .from('pages')
+          .update({ lost_at: new Date().toISOString() })
+          .eq('id', lostId);
+        const res = await patch(s, s.owner, lostId, { active: true, ad_language: 'en' });
+        expect(res.status).toBe(409);
+        const body = await json(res);
+        expect(body.code).toBe('conflict');
+        expect(body.meta).toMatchObject({ reason: 'page_lost' });
+        const row = await testServiceClient()
+          .from('pages')
+          .select('active, ad_language')
+          .eq('id', lostId)
+          .single();
+        expect(row.data).toEqual({ active: false, ad_language: 'fr' });
+        expect((await patch(s, s.owner, lostId, { active: false })).status).toBe(200);
+      },
+    'EC-META-03 : une synchronisation complète marque la Page que Meta ne rend plus (désactivée), et la rétablit quand Meta la rend':
+      async () => {
+        const { s, first, others } = await connectedWith(1);
+        const gone = others[0]?.id ?? '';
+        const [connection] = await connectionRows(s.workspace.id);
+        const run = () =>
+          healthCheck(
+            call(
+              'POST',
+              `/workspaces/${s.workspace.id}/meta/connections/${idOf(connection)}/health-check`,
+              s.owner.headers,
+            ),
+            conn(s.workspace.id, idOf(connection)),
+          );
+        const lostAt = async (id: string) =>
+          (await testServiceClient().from('pages').select('lost_at, active').eq('id', id).single()).data;
+        // La fausse Meta ne rend que la Page « 200000000001 » : l'autre est perdue ; celle rendue ne l'est pas.
+        await testServiceClient().from('pages').update({ active: true }).eq('id', gone);
+        expect((await run()).status).toBe(200);
+        expect(await lostAt(gone)).toMatchObject({ active: false, lost_at: expect.any(String) });
+        expect((await lostAt(first.id))?.lost_at).toBeNull();
+        // Rejouer ne change pas la date de la perte.
+        const dated = (await lostAt(gone))?.lost_at;
+        expect((await run()).status).toBe(200);
+        expect((await lostAt(gone))?.lost_at).toBe(dated);
+        // Meta la rend de nouveau (même identifiant que la fausse Meta) : elle redevient normale, mais reste inactive.
+        const svc = testServiceClient();
+        await svc.from('pages').update({ lost_at: new Date().toISOString() }).eq('id', first.id);
+        expect((await run()).status).toBe(200);
+        expect((await lostAt(first.id))?.lost_at).toBeNull();
       },
     'un espace en lecture seule refuse la modification (403 workspace_read_only)': async () => {
       const { s, first } = await connectedWith(0);
