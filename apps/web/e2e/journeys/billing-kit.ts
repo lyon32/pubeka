@@ -172,7 +172,7 @@ export function watchConsole(page: Page, expected: ExpectedConsoleError[] = []):
     if (message.type() !== 'error') return;
     const url = message.location().url;
     if (expected.some((e) => e.text.test(message.text()) && e.url.test(url))) return;
-    noise.consoleError(message, message.text());
+    noise.consoleError(message, `${message.text()} @ ${url.slice(0, 160)}`);
   });
   page.on('pageerror', (error) => {
     noise.pageError(error, error.message);
