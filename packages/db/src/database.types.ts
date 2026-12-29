@@ -2689,6 +2689,7 @@ export type Database = {
       };
       workspaces: {
         Row: {
+          ad_account_known_at: string | null;
           created_at: string;
           id: string;
           name: string;
@@ -2699,6 +2700,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          ad_account_known_at?: string | null;
           created_at?: string;
           id?: string;
           name: string;
@@ -2709,6 +2711,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          ad_account_known_at?: string | null;
           created_at?: string;
           id?: string;
           name?: string;

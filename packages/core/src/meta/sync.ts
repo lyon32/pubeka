@@ -57,7 +57,7 @@ export async function readGrants(
   }
 }
 
-/** Un seul compte ou une seule Page : on la choisit pour le client (il pourra changer). */
+/** Un seul compte ou une seule Page : on la choisit pour le client (il pourra changer). Pour un compte : la première fois seulement. */
 function onlyOne<T>(items: readonly T[]): T | undefined {
   return items.length === 1 ? items[0] : undefined;
 }
@@ -111,6 +111,10 @@ async function removeStaleAccounts(
 async function syncAdAccounts(svc: ServiceClient, input: SyncInput): Promise<void> {
   const { workspaceId, connectionId } = input;
   const listed = input.accounts.filter((a) => AD_ACCOUNT_ID.test(a.id));
+  // « Première fois » : cette synchronisation est la première à rendre un compte à cet espace. Le marqueur est posé d'un seul geste
+  // (`where ad_account_known_at is null`) : deux synchronisations en même temps ne peuvent pas toutes deux se croire les premières. Il
+  // survit à la suppression d'un compte disparu (sans lui, l'espace semblerait neuf et un compte seul serait choisi en silence).
+  let firstTime = false;
   if (listed.length > 0) {
     check(
       await svc.from('ad_accounts').upsert(
@@ -124,6 +128,15 @@ async function syncAdAccounts(svc: ServiceClient, input: SyncInput): Promise<voi
         { onConflict: 'workspace_id,meta_ad_account_id' },
       ),
     );
+    firstTime =
+      unwrap(
+        await svc
+          .from('workspaces')
+          .update({ ad_account_known_at: input.now.toISOString() })
+          .eq('id', workspaceId)
+          .is('ad_account_known_at', null)
+          .select('id'),
+      ).length > 0;
   }
 
   if (input.accountsComplete) await removeStaleAccounts(svc, input, listed);
@@ -135,7 +148,9 @@ async function syncAdAccounts(svc: ServiceClient, input: SyncInput): Promise<voi
       .eq('workspace_id', workspaceId)
       .eq('is_active', true),
   );
-  if (active.length === 0) {
+  // Choisi d'office SEULEMENT la première fois et seulement s'il n'y a qu'un compte utilisable. Ensuite, un compte actif qui disparaît
+  // laisse l'espace sans compte actif : le client choisit lui-même (décision du 29/12/2026), Pubeka n'en prend jamais un autre.
+  if (firstTime && active.length === 0) {
     const usable = listed.filter((a) => a.usable);
     const choice = onlyOne(usable);
     const row =

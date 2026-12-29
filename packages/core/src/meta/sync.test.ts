@@ -64,6 +64,7 @@ describe('syncMetaAssets : comptes publicitaires', () => {
   it('enregistre par identifiant Meta, sans fournir is_active (le choix du client est gardé)', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([]),
       ok([{ id: 'x' }]), // déjà un compte actif
       ok([]), // Pages connues
@@ -88,7 +89,7 @@ describe('syncMetaAssets : comptes publicitaires', () => {
   });
 
   it('écarte un identifiant invalide et une monnaie qui n’a pas 3 lettres majuscules', async () => {
-    const svc = new FakeClient().reply(ok(null), ok([]), ok([{ id: 'x' }]), ok([]));
+    const svc = new FakeClient().reply(ok(null), ok([]), ok([]), ok([{ id: 'x' }]), ok([]));
     await syncMetaAssets(
       svc.asService(),
       input(
@@ -102,9 +103,10 @@ describe('syncMetaAssets : comptes publicitaires', () => {
     ]);
   });
 
-  it('choisit d’office le seul compte utilisable quand aucun n’est actif', async () => {
+  it('choisit d’office le seul compte utilisable quand aucun n’est actif, la première fois', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([{ id: WS }]), // premier compte rendu à l'espace : le marqueur vient d'être posé
       ok([]),
       ok([]), // aucun actif
       ok({ id: 'a2' }),
@@ -119,8 +121,17 @@ describe('syncMetaAssets : comptes publicitaires', () => {
     expect(rpc?.ops).toContainEqual(['args', { ws: WS, p_id: 'a2' }]);
   });
 
+  it('EC-META-03 : plus la première fois (le marqueur était déjà posé) : aucun compte n’est choisi d’office, même seul et utilisable', async () => {
+    const svc = new FakeClient().reply(ok(null), ok([]), ok([]), ok([]), ok([]));
+    await syncMetaAssets(svc.asService(), input([account(2)], []));
+    expect(targets(svc)).not.toContain('rpc:set_active_ad_account');
+    const claim = svc.calls.find((c) => c.target === 'workspaces');
+    expect(claim?.ops).toContainEqual(['update', { ad_account_known_at: NOW.toISOString() }]);
+    expect(claim?.ops).toContainEqual(['is', 'ad_account_known_at', null]);
+  });
+
   it('ne choisit rien d’office quand plusieurs comptes sont utilisables', async () => {
-    const svc = new FakeClient().reply(ok(null), ok([]), ok([]), ok([]));
+    const svc = new FakeClient().reply(ok(null), ok([{ id: WS }]), ok([]), ok([]), ok([]));
     await syncMetaAssets(svc.asService(), input([account(1), account(2)], []));
     expect(targets(svc)).not.toContain('rpc:set_active_ad_account');
   });
@@ -128,6 +139,7 @@ describe('syncMetaAssets : comptes publicitaires', () => {
   it('supprime un compte disparu qui ne sert à aucune campagne, désactive celui qui en a', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([
         { id: 'keep', meta_ad_account_id: 'act_100000000001' },
         { id: 'gone', meta_ad_account_id: 'act_100000000002' },
@@ -143,7 +155,9 @@ describe('syncMetaAssets : comptes publicitaires', () => {
     const del = svc.calls.find((c) => c.ops.some((op) => op[0] === 'delete'));
     expect(del?.ops).toContainEqual(['in', 'id', ['gone']]);
     expect(del?.ops).toContainEqual(['eq', 'workspace_id', WS]);
-    const deactivate = svc.calls.find((c) => c.ops.some((op) => op[0] === 'update'));
+    const deactivate = svc.calls.find(
+      (c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update'),
+    );
     expect(deactivate?.ops).toContainEqual(['update', { is_active: false }]);
     expect(deactivate?.ops).toContainEqual(['in', 'id', ['used']]);
   });
@@ -151,18 +165,22 @@ describe('syncMetaAssets : comptes publicitaires', () => {
   it('EC-META-03 : liste de comptes non concluante : on enregistre ce qui est rendu, on ne supprime ni ne désactive aucun compte connu', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([{ id: 'known' }]), // un compte actif existe déjà
       ok([]), // Pages
     );
     await syncMetaAssets(svc.asService(), input([account(1)], [], 1, true, false));
     expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'delete'))).toBe(false);
-    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
+    expect(
+      svc.calls.some((c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update')),
+    ).toBe(false);
     expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'upsert'))).toBe(true);
   });
 
   it('désactive sans supprimer un compte disparu qui sert encore à une campagne', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([{ id: 'used', meta_ad_account_id: 'act_100000000009' }]),
       ok([{ ad_account_id: 'used' }]),
       ok(null),

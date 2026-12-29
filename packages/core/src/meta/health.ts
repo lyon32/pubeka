@@ -158,10 +158,10 @@ export async function runMetaHealthCheck(
         .order('meta_page_id', { ascending: true }),
     );
     const listedPages = new Set(pages.map((p) => p.id));
-    // Aucun compte choisi : on ne vérifie celui d'un autre que s'il est le seul ; parmi plusieurs, on demande de choisir.
-    const adAccount =
-      adRows.find((a) => a.is_active) ?? (adRows.length === 1 ? adRows[0] : undefined);
-    needsAccountChoice = adAccount === undefined && adRows.length > 1;
+    // Aucun compte choisi : on n'en vérifie aucun, même s'il est le seul (décision du 29/12/2026 : Pubeka ne prend jamais un compte à la
+    // place du client après le premier choix) ; le bilan demande de choisir.
+    const adAccount = adRows.find((a) => a.is_active);
+    needsAccountChoice = adAccount === undefined && adRows.length > 0;
     const page =
       pageRows.find((p) => p.active && listedPages.has(p.meta_page_id)) ??
       pageRows.find((p) => listedPages.has(p.meta_page_id));
