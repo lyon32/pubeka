@@ -1,11 +1,12 @@
 // Compte publicitaire : Pubeka n'en choisit un d'office que LA PREMIÈRE FOIS (décision du 29/12/2026 : « Oui, il choisit » le premier,
 // jamais un autre ensuite). Vraie synchronisation (`syncMetaAssets`) contre la pile Supabase locale, fausse Meta pour la connexion.
 import { syncMetaAssets } from '@pubeka/core';
-import type { PlatformAdAccount } from '@pubeka/platforms';
 import { seedWorkspace, testServiceClient, type SeededWorkspace } from '@pubeka/testing';
 import { describe, expect, it } from 'vitest';
 import { DELETE as disconnect } from '../workspaces/[workspaceId]/meta/connections/[connectionId]/route';
 import { call, conn, connectWorkspace, connectionRows, idOf } from './int-support';
+
+type PlatformAdAccount = Parameters<typeof syncMetaAssets>[1]['accounts'][number];
 
 const account = (id: string): PlatformAdAccount => ({
   id,

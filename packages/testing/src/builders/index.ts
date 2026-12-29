@@ -55,6 +55,7 @@ export function buildWorkspace(over: Partial<WorkspaceRow> = {}): WorkspaceRow {
     status: 'active',
     referral_code: 'AWA2026',
     referred_by_workspace_id: null,
+    ad_account_known_at: null,
     created_at: '2026-10-10T09:00:00Z',
     updated_at: '2026-10-10T09:00:00Z',
     ...over,
