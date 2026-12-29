@@ -1116,6 +1116,37 @@ describe('Réglages modifiables : la publicité est modifiée sans être recré�
     expect(sent(calls)).toHaveLength(0);
   });
 
+  it('EC-META-05 : modification sans réponse du serveur (délai dépassé) → « pas de réponse », jamais « Rien n’a changé », rien n’est renvoyé', async () => {
+    const calls = stubApi(routes(json({})));
+    const answering = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method !== 'POST' || !url.endsWith('/update')) return answering(url, init);
+        calls.push({ method: 'POST', path: '/c/update', body: init.body });
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new DOMException('', 'AbortError'));
+          });
+        });
+      }),
+    );
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    type('Nom de la campagne', 'N');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    save();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1);
+    });
+    vi.useRealTimers();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Pubeka n’a pas eu de réponse');
+    expect(alert.textContent).toContain('Nous ne savons pas si la dernière demande est passée');
+    expect(alert.textContent).not.toContain('Rien n’a changé');
+    expect(sent(calls)).toHaveLength(1);
+  });
+
   it('EC-META-05 : résultat incertain → l’écran ne promet rien, revient aux valeurs enregistrées et ne renvoie rien', async () => {
     const calls = stubApi(
       routes(problem('meta_error', 502, { applied: ['name'], uncertain: true })),
