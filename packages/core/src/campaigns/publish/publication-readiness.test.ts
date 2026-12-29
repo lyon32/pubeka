@@ -42,7 +42,7 @@ describe('getPublicationReadiness', () => {
         choose_ad_account: false,
         payment_method: 'present',
       },
-      page: { id: PAGE, name: 'Ma Boutique', active: true, lost: false },
+      page: { id: PAGE, name: 'Ma Boutique', active: true, lost: false, can_advertise: null },
       cities: [],
     });
   });
@@ -226,6 +226,7 @@ describe('getPublicationReadiness', () => {
       name: 'Ma Boutique',
       active: false,
       lost: false,
+      can_advertise: null,
     });
     const none = publishWorld({ draft: { page_id: null } });
     expect((await getPublicationReadiness(none.ctx, none.campaignId)).page).toBeNull();
@@ -243,6 +244,7 @@ describe('getPublicationReadiness', () => {
       name: 'Ma Boutique',
       active: false,
       lost: true,
+      can_advertise: null,
     });
   });
 

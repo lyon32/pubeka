@@ -6,7 +6,7 @@
 // propriétaire n'a pas choisi ses Pages et ses membres, rien ne publie : Pubeka ne choisit jamais à sa place.
 import { AppError } from '@pubeka/contracts';
 import { unwrap, type ServiceClient } from '@pubeka/db';
-import { pageLost, upgradeTarget } from '../../meta/pages';
+import { pageLost, pageNoAdsRight, upgradeTarget } from '../../meta/pages';
 import { pagePlanOf } from '../../meta/plan';
 import { countMembers, memberLimitOf } from '../../workspaces/plan-limits';
 
@@ -83,4 +83,13 @@ export async function assertPageInPlan(
     });
   }
   await assertChoiceDone(scope);
+}
+
+/**
+ * EC-META-06 : l'utilisateur doit avoir le droit de faire de la publicité avec la Page (`tasks` de Meta). Seul `false` bloque ; inconnu
+ * (`null`) ne bloque jamais. Appelé à la publication seulement : une Page active qui perd ce droit n'est ni mise en pause ni désactivée,
+ * sa prochaine publication est refusée. Ce n'est pas la Page qui paie la publicité, c'est le compte publicitaire.
+ */
+export function assertPageCanAdvertise(page: { canAdvertise: boolean | null } | null): void {
+  if (page?.canAdvertise === false) throw pageNoAdsRight();
 }

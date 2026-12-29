@@ -584,6 +584,18 @@ describe('Vérifications refaites par la tâche (tout est relu en base)', () => 
     expect(t.fake.createAttempts).toBe(0);
   });
 
+  it('EC-META-06 : Page devenue sans droit de publicité entre la route et la tâche : échec conflict (page_no_ads_right), aucune création', async () => {
+    const t = await published();
+    const page = t.w.db.rows('pages').find((p) => p.id === PAGE);
+    if (page !== undefined) page.can_advertise = false;
+    expect(await t.run()).toMatchObject({ outcome: 'failed', code: 'conflict' });
+    expect(t.fake.createAttempts).toBe(0);
+    expect(rowOf(t.w.db, t.w.campaignId)).toMatchObject({
+      status: 'error',
+      quota_state: 'released',
+    });
+  });
+
   it('photo supprimée entre la route et la tâche : 410 gone, aucune création', async () => {
     const t = await published();
     t.w.db.objects.delete(`sources/${PHOTO_PATH}`);

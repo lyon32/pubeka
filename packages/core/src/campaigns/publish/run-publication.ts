@@ -33,7 +33,7 @@ import { pagePlanOf } from '../../meta/plan';
 import { buildCampaignSpec } from './campaign-spec';
 import { failPublication } from './fail-publication';
 import { loadPublishInputs, type PublishInputs } from './load-inputs';
-import { assertPageInPlan } from './page-guard';
+import { assertPageCanAdvertise, assertPageInPlan } from './page-guard';
 import { assertMetaReady } from './publish-campaign';
 import { loadPublishRow } from './publish-row';
 import {
@@ -581,6 +581,7 @@ export async function runPublication(
   const early = { ...base, token: { accessToken: '', expiresAt: null }, adAccountId: '' };
   try {
     await assertPageInPlan({ svc, workspaceId }, inputs.page, row.page_id);
+    assertPageCanAdvertise(inputs.page);
     assertMetaReady(inputs);
   } catch (error) {
     return fail(early, error instanceof AppError ? error : toAppError(error));

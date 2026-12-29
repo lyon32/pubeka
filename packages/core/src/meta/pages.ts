@@ -21,6 +21,10 @@ export interface PageView {
   ad_address: 'vous' | 'tu';
   /** Perdue chez Meta (droits perdus, retirée du portefeuille) : affichée, grisée, jamais choisie ni activée. */
   lost: boolean;
+  /** Droit de faire de la publicité avec cette Page, tel que Meta l'a dit ; `null` : inconnu (rien n'est bloqué). */
+  can_advertise: boolean | null;
+  /** Le lien WhatsApp a déjà été lu chez Meta : sinon `whatsapp_linked` n'est pas une réponse de Meta (« impossible de vérifier »). */
+  whatsapp_known: boolean;
   /** Hors de la formule : non active, pas perdue ET limite de la formule atteinte (s'il reste une place, la Page est seulement inactive). */
   out_of_plan: boolean;
 }
@@ -46,10 +50,12 @@ interface PageRow {
   ad_language: string;
   ad_address: string;
   lost_at: string | null;
+  can_advertise: boolean | null;
+  whatsapp_checked_at: string | null;
 }
 
 const PAGE_COLUMNS =
-  'id, meta_page_id, name, active, instagram_account_id, whatsapp_linked, ad_language, ad_address, lost_at';
+  'id, meta_page_id, name, active, instagram_account_id, whatsapp_linked, ad_language, ad_address, lost_at, can_advertise, whatsapp_checked_at';
 
 /** Formule supérieure à proposer quand la limite est atteinte ; `null` pour la plus haute. */
 export function upgradeTarget(plan: PlanCode): PlanCode | null {
@@ -68,6 +74,8 @@ function toView(row: PageRow, limitReached: boolean): PageView {
     ad_language: row.ad_language === 'en' ? 'en' : 'fr',
     ad_address: row.ad_address === 'tu' ? 'tu' : 'vous',
     lost,
+    can_advertise: row.can_advertise ?? null,
+    whatsapp_known: (row.whatsapp_checked_at ?? null) !== null,
     out_of_plan: !row.active && !lost && limitReached,
   };
 }
@@ -75,6 +83,11 @@ function toView(row: PageRow, limitReached: boolean): PageView {
 /** Une Page perdue chez Meta ne se choisit ni ne s'active nulle part (EC-META-03) : 409 `conflict`, `meta.reason: page_lost`. */
 export function pageLost(): AppError {
   return new AppError('conflict', { meta: { reason: 'page_lost' } });
+}
+
+/** Une Page sans droit de publicité ne s'active pas et ne publie pas (EC-META-06) : 409 `conflict`, `meta.reason: page_no_ads_right`. */
+export function pageNoAdsRight(): AppError {
+  return new AppError('conflict', { meta: { reason: 'page_no_ads_right' } });
 }
 
 /** `GET {ws}/pages` : tout membre voit les Pages (jamais le jeton de Page). */
@@ -144,7 +157,16 @@ export async function updatePage(
   assertWritable(ctx);
   const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
   // 404 pour une Page d'un autre espace, avant toute écriture.
-  await readPage(ctx, pageId);
+  const current = await readPage(ctx, pageId);
+  // Sans droit de publicité (Meta), une Page ne s'active pas. Perdue : c'est `page_lost` qui répond (plus bas). Déjà active : rien à refuser.
+  if (
+    patch.active === true &&
+    !current.active &&
+    !current.lost &&
+    current.can_advertise === false
+  ) {
+    throw pageNoAdsRight();
+  }
 
   // L'activation d'abord : si elle est refusée (limite), rien d'autre n'a changé. Aucun verrou de période (28/12/2026).
   if (patch.active !== undefined) {
@@ -198,6 +220,17 @@ export async function replaceActivePages(
   assertWritable(ctx);
   const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
   if (new Set(pageIds).size > plan.maxPages) throw pageLimitReached(plan);
+  // Une Page sans droit de publicité ne s'ajoute pas aux Pages actives (EC-META-06) ; une Page déjà active qui l'a perdu peut y rester.
+  const rights = unwrap(
+    await ctx.svc
+      .from('pages')
+      .select('id, active, lost_at, can_advertise')
+      .eq('workspace_id', ctx.workspace.id)
+      .in('id', [...pageIds]),
+  );
+  if (rights.some((r) => r.can_advertise === false && !r.active && r.lost_at === null)) {
+    throw pageNoAdsRight();
+  }
   const replaced = await ctx.svc.rpc('replace_active_pages', {
     ws: ctx.workspace.id,
     p_page_ids: [...pageIds],

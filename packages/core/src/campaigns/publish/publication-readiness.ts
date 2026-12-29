@@ -31,7 +31,14 @@ export interface PublicationReadiness {
     choose_ad_account: boolean;
     payment_method: 'present' | 'missing' | 'unknown';
   };
-  page: { id: string; name: string | null; active: boolean; lost: boolean } | null;
+  page: {
+    id: string;
+    name: string | null;
+    active: boolean;
+    lost: boolean;
+    /** Droit de publicité (Meta) : `false` bloque ; `null` inconnu. */
+    can_advertise: boolean | null;
+  } | null;
   cities: { name: string; radius_km: number; effective_radius_km: number }[];
 }
 
@@ -133,6 +140,7 @@ export async function getPublicationReadiness(
             name: inputs.page.name,
             active: inputs.page.active,
             lost: inputs.page.lost,
+            can_advertise: inputs.page.canAdvertise,
           },
     cities: (geo.cities ?? []).map((city) => ({
       name: city.name,
