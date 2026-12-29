@@ -1,7 +1,15 @@
 'use client';
 // Panneau du compte : réglages, langue, thème, déconnexion (APPFLOW §2.1 « carte utilisateur »
 // et onglet Compte du téléphone). Sur téléphone il contient aussi le sélecteur de Page.
-import { Button, Dialog, DialogClose, DialogContent, DialogTitle, cn } from '@pubeka/ui';
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  cn,
+  useFocusSafeDisabled,
+} from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
@@ -12,6 +20,40 @@ import { ACCOUNT_ITEMS } from './nav-config';
 import { PageSelector } from './page-selector';
 import { displayName, useSession } from './session-context';
 import { useUpdateMe } from './use-update-me';
+
+// Un bouton du choix (langue, thème) : pendant l'enregistrement il garde le focus en `aria-disabled` (TR-ACC-01).
+function ChoiceOption({
+  label,
+  checked,
+  disabled,
+  onSelect,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}): ReactNode {
+  const safe = useFocusSafeDisabled<HTMLButtonElement>(disabled, { onClick: onSelect });
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      disabled={safe.disabled}
+      aria-disabled={safe['aria-disabled']}
+      onClick={safe.onClick}
+      onFocus={safe.onFocus}
+      onBlur={safe.onBlur}
+      onKeyDown={safe.onKeyDown}
+      className={cn(
+        'min-h-11 flex-1 rounded-sm px-3 text-sm font-semibold transition-colors motion-reduce:transition-none',
+        checked ? 'bg-ink text-bg' : 'text-muted hover:text-ink',
+      )}
+    >
+      {label}
+    </button>
+  );
+}
 
 function Choice<T extends string>({
   label,
@@ -33,22 +75,15 @@ function Choice<T extends string>({
       className="border-field-line flex rounded-md border p-0.5"
     >
       {options.map((option) => (
-        <button
+        <ChoiceOption
           key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={option.value === value}
+          label={option.label}
+          checked={option.value === value}
           disabled={disabled}
-          onClick={() => {
+          onSelect={() => {
             if (option.value !== value) onChange(option.value);
           }}
-          className={cn(
-            'min-h-11 flex-1 rounded-sm px-3 text-sm font-semibold transition-colors motion-reduce:transition-none',
-            option.value === value ? 'bg-ink text-bg' : 'text-muted hover:text-ink',
-          )}
-        >
-          {option.label}
-        </button>
+        />
       ))}
     </div>
   );

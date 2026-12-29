@@ -262,7 +262,7 @@ describe('clic sur [Payer]', () => {
     expect(posts()[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('double clic : un seul POST, le bouton est bloqué pendant l’envoi', async () => {
+  it('double clic : un seul POST, le bouton (qui a le focus à l’ouverture) est bloqué en aria-disabled pendant l’envoi', async () => {
     const { posts } = setup({
       billing: billing(),
       checkout: () => new Promise<Response>(() => undefined),
@@ -278,8 +278,32 @@ describe('clic sur [Payer]', () => {
     expect(
       within(dialog)
         .getByRole('button', { name: /Ouverture/ })
-        .hasAttribute('disabled'),
-    ).toBe(true);
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+
+  it('TR-ACC-01 : [Payer] focalisé reste focalisable pendant l’envoi (aria-disabled) et clic, double clic, Entrée, Espace n’envoient qu’une demande', async () => {
+    const { posts } = setup({
+      billing: billing(),
+      checkout: () => new Promise<Response>(() => undefined),
+    });
+    renderPage();
+    const dialog = await openDialog('Payer Pro');
+    const pay = within(dialog).getByRole('button', { name: 'Payer' });
+    pay.focus();
+    fireEvent.click(pay);
+    const waiting = await within(dialog).findByRole('button', { name: /Ouverture/ });
+    expect(waiting).toBe(pay);
+    expect(waiting.getAttribute('aria-disabled')).toBe('true');
+    expect(waiting.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(waiting);
+    fireEvent.click(waiting);
+    fireEvent.click(waiting);
+    fireEvent.keyDown(waiting, { key: 'Enter' });
+    fireEvent.click(waiting);
+    fireEvent.keyDown(waiting, { key: ' ' });
+    fireEvent.click(waiting);
+    expect(posts()).toHaveLength(1);
   });
 
   it('coupure réseau : message clair, [Réessayer] reprend la MÊME demande (même clé)', async () => {

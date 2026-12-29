@@ -25,8 +25,22 @@
 | 2026-12-28 | S25 (correction) | **Formule plus petite** : le client choisit lui-même, avant de payer, les Pages gardées (jamais Pubeka), les publicités des autres Pages sont mises en pause ; il choisit aussi les membres gardés ; il change de Page active quand il veut, est prévenu du nombre de publicités concernées, elles sont mises en pause et il les relance lui-même ; déconnexion de Meta refusée tant que des publicités tournent (connexion expirée : non bloquée, choix technique annoncé, renvoi vers le Gestionnaire de publicités) ; reçu par e-mail seulement, aucun bouton de téléchargement ; les options pas encore construites restent affichées. **Réalisé** dans la branche `fix/pages-selon-formule`. |
 | 2026-12-28 | S25 → S26 | **Fin d'abonnement, décidée mais PAS ENCORE FAITE** (corrections avant S26) : plus de grâce de 3 jours ; fin à 23:59 heure du pays du client ; avertissements à J-5 et J-3 ; paiement du mois suivant dès J-5 (un seul mois) ; abonnement fini : achat de crédits et visuels seulement, essai fini sans abonnement : ni l'un ni l'autre ; crédits d'abonnement perdus à la fin, crédits achetés gardés ; visuels non utilisés supprimés après 7 jours (« Garder 7 jours ») ; sélecteur de Page du menu. Détail : ROADMAP fiche S25. |
 | 2026-12-25 | CI | Protection de `main` activée sur GitHub (CI_CD §9.4). Dépôt GitHub déconnecté de Trigger.dev par la personne. Le dépôt reste public pour le moment. |
+| 2026-12-29 | S25 → S26 | L’essai gratuit finit lui aussi à 23:59 du dernier jour, heure du pays du client, comme l’abonnement, sans crédit en plus. **Pas encore fait.** |
 
 ## Sessions terminées
+
+### S25 · Correction « Clavier pendant une attente » (TR-ACC-01) — ⏳ 2026-12-29
+
+- **Branche** : `fix/clavier-pendant-attente`, tête de code `93c9fa6`. S25 reste ⏳.
+- **Défaut** : quand le bouton activé au clavier se désactivait pendant une attente, ou disparaissait, le focus retombait sur la page et le clavier repartait du haut.
+- **Fait** : `packages/ui/src/lib/use-focus-safe-disabled.ts` garde le contrôle focalisable (`aria-disabled`) sans qu'il agisse ; `apps/web/lib/focus-rescue.ts` envoie le focus au titre du bloc, sinon au titre de la page, **jamais à un autre bouton**. Rien ne bouge à la souris ni au doigt.
+- **Défaut plus grave trouvé en chemin, corrigé** : Entrée gardée appuyée sur « Payer » avec un échec relançait la demande (1 puis 7 envois mesurés), car le même bouton devient « Réessayer ». Une activation = un appui : la répétition d'Entrée et d'Espace est annulée.
+- **Preuves locales** (rapport de l'agent, code relu par le chef de projet) : 5 tests rouges avant, verts après ; format, lint, types et tests verts. En local, sous Chrome visible, 82 parcours sur 84 : deux blocages pendant l'analyse d'accessibilité, cause probable mais non prouvée ; la CI fait foi.
+- **PR #174 fusionnée** (`7e9f490`) : tests d'intégration 782/782 ; `main`, préproduction et contrôles planifiés verts (exécution [52444186721](https://github.com/lyon32/pubeka/actions/runs/52444186721), six lots, 258 tests par lot).
+- **Meta en préproduction (29/12/2026)** : « Feature Unavailable » (code 1349186) venait d'un `META_LOGIN_CONFIG_ID` absent de l'application utilisée. Nouvelle configuration « Pubeka essai » créée avec l'accord de la personne : l'écran d'accord s'affiche. Connexion complète non prouvée.
+- **À corriger ensuite** : après un refus de ce type, Meta revient sans `state` et Pubeka affiche une erreur technique au lieu de « La connexion n'a pas abouti ».
+- **Avant le lancement (S36)** : application Meta au nom de Pubeka, avec la vérification et les accès avancés.
+- **Non vérifié** : vrai Safari ; vrai toucher ; `SelectField` et `FilePicker` avec Entrée tenue ; « Modifier moi-même » dans un refus.
 
 ### S25 · Correction « Pages, équipe et déconnexion selon la formule » — ⏳ 2026-12-28 (PR #174)
 - **PR** : #174. Branche `fix/pages-selon-formule`, tête de code `b6e1f29`, base `origin/main` `6b7416a`. « CI terminée » verte sur `dcf2184` puis `effbd46`. Contrôleur d'accord sur `482e3c5` puis sur `effbd46`, aucun bloquant ; réserves : sous WebKit et Firefox, un `fetch` du produit coupé pile pendant une navigation peut être écarté des erreurs comptées ; la phrase du bandeau « suspendu » sur la mise en pause n'apparaît plus sur `/abonnement` (à reprendre avec la fin des 3 jours) ; **rien n'est coché**, S25 reste ⏳ (comme S14, S15, S16, S18, S18b, S21, S22 et S23).

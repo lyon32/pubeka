@@ -122,6 +122,9 @@ function Form({
   });
   const { errors } = form.formState;
   const pending = putKit.isPending || updatePage.isPending;
+  // Pendant l'enregistrement (y compris entre les deux requêtes), rien ne change sans être enregistré et rien ne repart : les champs
+  // texte passent en lecture seule et les choix gardent le focus (`aria-disabled`), plutôt que de le perdre avec `disabled` (TR-ACC-01).
+  const busy = pending || form.formState.isSubmitting;
   const failed = putKit.isError || updatePage.isError;
 
   const message = (key: string | undefined): string | undefined =>
@@ -150,10 +153,14 @@ function Form({
       noValidate
       className="flex flex-col gap-6"
       onSubmit={(event) => {
+        if (busy) {
+          event.preventDefault();
+          return;
+        }
         void submit(event);
       }}
     >
-      <fieldset disabled={!canEdit || pending} className="flex flex-col gap-6">
+      <fieldset disabled={!canEdit} className="flex flex-col gap-6">
         <section aria-labelledby="brand-colors" className="flex flex-col gap-3">
           <h3 id="brand-colors" className="text-title font-semibold">
             {t('colors')}
@@ -168,6 +175,7 @@ function Form({
                   autoCapitalize="characters"
                   spellCheck={false}
                   error={message(errors[name]?.message)}
+                  readOnly={busy}
                   defaultValue={initial[name]}
                   {...form.register(name)}
                 />
@@ -190,6 +198,7 @@ function Form({
               inputMode="tel"
               hint={t('number_hint')}
               error={message(errors.whatsapp?.message)}
+              readOnly={busy}
               defaultValue={initial.whatsapp}
               {...form.register('whatsapp')}
             />
@@ -199,6 +208,7 @@ function Form({
                 type="tel"
                 inputMode="tel"
                 error={message(errors.phone?.message)}
+                readOnly={busy}
                 defaultValue={initial.phone}
                 {...form.register('phone')}
               />
@@ -216,6 +226,7 @@ function Form({
                 render={({ field }) => (
                   <Switch
                     id="brand-show-number"
+                    disabled={busy}
                     checked={field.value}
                     onCheckedChange={field.onChange}
                   />
@@ -236,6 +247,7 @@ function Form({
                 { value: 'vous', label: t('address_vous') },
                 { value: 'tu', label: t('address_tu') },
               ]}
+              disabled={busy}
               defaultValue={initial.ad_address}
               {...form.register('ad_address')}
             />
@@ -244,6 +256,7 @@ function Form({
                 label={t('tone')}
                 placeholder={t('tone_none')}
                 options={BRAND_TONES.map((tone) => ({ value: tone, label: t(`tones.${tone}`) }))}
+                disabled={busy}
                 defaultValue={initial.tone}
                 {...form.register('tone')}
               />
@@ -254,12 +267,14 @@ function Form({
               <Field
                 label={t('tagline')}
                 error={message(errors.tagline?.message)}
+                readOnly={busy}
                 defaultValue={initial.tagline}
                 {...form.register('tagline')}
               />
               <Field
                 label={t('font')}
                 error={message(errors.font?.message)}
+                readOnly={busy}
                 defaultValue={initial.font}
                 {...form.register('font')}
               />
@@ -281,7 +296,7 @@ function Form({
 
       {canEdit ? (
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+          <Button type="submit" disabled={busy} className="w-full sm:w-auto">
             {pending ? t('saving') : compact ? common('continue') : t('submit')}
           </Button>
           {failed ? (

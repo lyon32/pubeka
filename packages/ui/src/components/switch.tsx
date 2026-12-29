@@ -2,16 +2,38 @@
 import { Switch as SwitchPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
+import { useFocusSafeDisabled } from '../lib/use-focus-safe-disabled';
 
 /** Interrupteur 40×24 (DS §5) ; activé = Obsidienne (clair) / Lime (sombre). Cible tactile 44 px. */
-export function Switch({ className, ...props }: ComponentProps<typeof SwitchPrimitive.Root>) {
+export function Switch({
+  className,
+  disabled,
+  onClick,
+  onFocus,
+  onBlur,
+  onKeyDown,
+  ...props
+}: ComponentProps<typeof SwitchPrimitive.Root>) {
+  // Désactivé pendant une attente : il garde le focus en `aria-disabled` et ne bascule plus (TR-ACC-01).
+  const safe = useFocusSafeDisabled<HTMLButtonElement>(disabled, {
+    onClick,
+    onFocus,
+    onBlur,
+    onKeyDown,
+  });
   return (
     <SwitchPrimitive.Root
       className={cn(
-        'group relative inline-flex h-11 w-12 shrink-0 cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-50',
+        'group relative inline-flex h-11 w-12 shrink-0 cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
         className,
       )}
       {...props}
+      disabled={safe.disabled}
+      aria-disabled={safe['aria-disabled'] ?? props['aria-disabled']}
+      onClick={safe.onClick}
+      onFocus={safe.onFocus}
+      onBlur={safe.onBlur}
+      onKeyDown={safe.onKeyDown}
     >
       <span
         aria-hidden="true"

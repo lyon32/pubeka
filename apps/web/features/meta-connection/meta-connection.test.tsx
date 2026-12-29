@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Écrans Meta : connexion, bilan de santé, Pages, kit de marque (APPFLOW §5, §6, §14).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
@@ -678,6 +678,50 @@ describe('BrandKitPanel', () => {
     });
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ ad_address: 'tu' });
     expect(await screen.findByText('Enregistré')).toBeTruthy();
+  });
+
+  it('TR-ACC-01 : pendant l’enregistrement, le champ garde le focus en lecture seule, les choix restent focalisables, un seul PUT', async () => {
+    stubApi({
+      ...kitRoutes({ colors: {}, show_number_on_visuals: true }),
+      'PATCH /pages/p1': json(PAGES.data[0]),
+    });
+    const real = vi.mocked(fetch);
+    let puts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          puts += 1;
+          return new Promise<Response>(() => undefined);
+        }
+        return real(url, init);
+      }),
+    );
+    wrap(<BrandKitPanel workspaceId={WS} role="editor" />);
+    const field = await screen.findByRole('textbox', { name: 'Principale' });
+    const tone = screen.getByLabelText('Ton des pubs');
+    const form = field.closest('form');
+    const fieldset = field.closest('fieldset');
+    if (form === null || fieldset === null) throw new Error('Formulaire du kit introuvable.');
+    act(() => {
+      field.focus();
+    });
+    // Entrée dans le champ = envoi du formulaire ; trois fois, un seul PUT.
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(puts).toBe(1);
+    });
+    await waitFor(() => {
+      expect(field.hasAttribute('readonly')).toBe(true);
+    });
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(puts).toBe(1);
+    expect(fieldset.disabled).toBe(false);
+    expect(field.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(field);
+    // Les listes (non focalisées) sont désactivées ; focalisée, une liste garde le focus sans rien changer.
+    expect(tone.hasAttribute('disabled')).toBe(true);
   });
 
   it('première configuration : version courte, [Continuer] enregistre puis avance', async () => {
