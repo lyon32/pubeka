@@ -11,7 +11,7 @@ import { assertRole, assertWritable } from '../workspaces/guards';
 import type { MetaDeps } from './deps';
 import { consumeOAuthState, createOAuthState, readOAuthState, type ReturnTo } from './oauth-state';
 import { pagePlanOf } from './plan';
-import { syncMetaAssets } from './sync';
+import { canConcludeAccountsGone, canConcludePagesLost, readGrants, syncMetaAssets } from './sync';
 import { sealToken } from './token';
 import {
   effectiveStatus,
@@ -128,9 +128,10 @@ export async function completeMetaConnect(
 
   try {
     const token = await deps.connector.exchangeCode(input.code, deps.redirectUri);
-    const [accounts, pages] = await Promise.all([
+    const [accounts, pages, grants] = await Promise.all([
       deps.connector.listAdAccounts(token),
       deps.connector.listPages(token),
+      readGrants(deps.connector, token),
     ]);
     const { sealed, keyId } = sealToken(deps, token.accessToken);
     const connectionId = unwrap(
@@ -142,7 +143,7 @@ export async function completeMetaConnect(
         ...(token.expiresAt === null ? {} : { p_expires_at: token.expiresAt.toISOString() }),
       }),
     );
-    await recordAssets(ctx, payload.w, connectionId, accounts, pages);
+    await recordAssets(ctx, payload.w, connectionId, accounts, pages, grants);
     return { location: destination(back, null) };
   } catch (error) {
     // Erreur de Meta (code refusé, jeton rejeté, panne) : message neutre à l'écran ; la cause
@@ -160,6 +161,7 @@ async function recordAssets(
   connectionId: string,
   accounts: readonly PlatformAdAccount[],
   pages: readonly PlatformPage[],
+  grants: readonly string[] | null,
 ): Promise<void> {
   const plan = await pagePlanOf(ctx.svc, workspaceId);
   await syncMetaAssets(ctx.svc, {
@@ -168,7 +170,8 @@ async function recordAssets(
     accounts,
     pages,
     maxPages: plan.maxPages,
-    pagesComplete: true, // le connecteur rend toute la liste ou échoue (jamais de liste partielle)
+    pagesComplete: canConcludePagesLost(grants),
+    accountsComplete: canConcludeAccountsGone(grants),
     now: ctx.now(),
   });
 }

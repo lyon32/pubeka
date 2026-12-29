@@ -9,7 +9,12 @@ import type { StateCodec } from './oauth-state';
  */
 export type MetaAccountConnector = Pick<
   PlatformConnector,
-  'authorizeUrl' | 'exchangeCode' | 'listAdAccounts' | 'listPages' | 'healthCheck'
+  | 'authorizeUrl'
+  | 'exchangeCode'
+  | 'listAdAccounts'
+  | 'listPages'
+  | 'listGrantedPermissions'
+  | 'healthCheck'
 >;
 
 export interface MetaDeps {

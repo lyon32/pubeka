@@ -10,6 +10,43 @@ import type { GraphClient } from './graph';
 
 const dataOf = <T extends z.ZodType>(item: T) => z.looseObject({ data: z.array(item).optional() });
 
+/** Lectures par requête, et nombre maximal de requêtes : au-delà, la liste est refusée plutôt que rendue partielle. */
+const LIST_PER_REQUEST = 100;
+const LIST_MAX_REQUESTS = 20;
+const pagingOf = z.looseObject({
+  paging: z.looseObject({ next: z.string().optional() }).optional(),
+});
+
+/**
+ * Une liste COMPLÈTE ou une erreur : `paging.next` est suivi jusqu'à sa disparition (https://developers.facebook.com/docs/graph-api/results).
+ * Une liste partielle ferait croire qu'une Page ou un compte a disparu (EC-META-03).
+ */
+async function readAll<T extends z.ZodType>(
+  graph: GraphClient,
+  path: string,
+  params: Record<string, string>,
+  item: T,
+  failure: string,
+): Promise<z.infer<T>[]> {
+  const all: z.infer<T>[] = [];
+  let next: string | undefined;
+  for (let request = 0; request < LIST_MAX_REQUESTS; request += 1) {
+    let raw: unknown;
+    try {
+      raw =
+        next === undefined
+          ? await graph.get(path, { ...params, limit: LIST_PER_REQUEST })
+          : await graph.get(next);
+      all.push(...(dataOf(item).parse(raw).data ?? []));
+      next = pagingOf.parse(raw).paging?.next;
+    } catch (error) {
+      throw new MetaOperationError(failure, error);
+    }
+    if (next === undefined) return all;
+  }
+  throw new MetaOperationError(`${failure} : liste incomplète (trop d'éléments)`);
+}
+
 export const actId = (adAccountId: string): string =>
   adAccountId.startsWith('act_') ? adAccountId : `act_${adAccountId}`;
 
@@ -45,33 +82,32 @@ const adAccountSchema = z.looseObject({
   timezone_name: z.string().optional(),
 });
 
-/** Comptes publicitaires du jeton, avec statut en clair (sans le nombre de pixels). */
+/** Comptes publicitaires du jeton, avec statut en clair (sans le nombre de pixels). Liste complète ou erreur. */
 export async function getAdAccounts(
   graph: GraphClient,
   accessToken: string,
 ): Promise<PlatformAdAccount[]> {
-  try {
-    const raw = await graph.get('me/adaccounts', {
-      fields: 'id,name,account_status,currency,timezone_name',
-      access_token: accessToken,
-    });
-    return (dataOf(adAccountSchema).parse(raw).data ?? []).map((c) => {
-      const statusCode = c.account_status ?? 0;
-      const status = describeAdAccountStatus(statusCode);
-      return {
-        id: c.id,
-        name: c.name ?? c.id,
-        statusCode,
-        statusLabel: status.label,
-        usable: status.usable,
-        currency: c.currency ?? null,
-        timezone: c.timezone_name ?? null,
-        pixelsCount: null,
-      };
-    });
-  } catch (error) {
-    throw new MetaOperationError('Impossible de récupérer les comptes publicitaires', error);
-  }
+  const raw = await readAll(
+    graph,
+    'me/adaccounts',
+    { fields: 'id,name,account_status,currency,timezone_name', access_token: accessToken },
+    adAccountSchema,
+    'Impossible de récupérer les comptes publicitaires',
+  );
+  return raw.map((c) => {
+    const statusCode = c.account_status ?? 0;
+    const status = describeAdAccountStatus(statusCode);
+    return {
+      id: c.id,
+      name: c.name ?? c.id,
+      statusCode,
+      statusLabel: status.label,
+      usable: status.usable,
+      currency: c.currency ?? null,
+      timezone: c.timezone_name ?? null,
+      pixelsCount: null,
+    };
+  });
 }
 
 // ═══ Pages ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -96,49 +132,21 @@ export function pageTokenOrUser(
   return page?.accessToken ?? userToken;
 }
 
-/** Pages lues par requête, et nombre maximal de requêtes (2 000 Pages) : au-delà, la liste est refusée plutôt que rendue partielle. */
-const PAGES_PER_REQUEST = 100;
-const MAX_PAGES_REQUESTS = 20;
-const pagesEnvelope = z.looseObject({
-  data: z.array(pageSchema).optional(),
-  paging: z.looseObject({ next: z.string().optional() }).optional(),
-});
-
-/**
- * Pages du jeton, avec leur jeton propre quand Meta le fournit. La liste est COMPLÈTE ou la lecture échoue : `paging.next` est suivi
- * jusqu'à sa disparition (https://developers.facebook.com/docs/graph-api/results). Une liste partielle ferait croire qu'une Page est
- * perdue (EC-META-03).
- */
+/** Pages du jeton, avec leur jeton propre quand Meta le fournit. Liste complète ou erreur. */
 export async function getUserPages(graph: GraphClient, accessToken: string): Promise<MetaPage[]> {
-  const pages: MetaPage[] = [];
-  let next: string | undefined;
-  for (let request = 0; request < MAX_PAGES_REQUESTS; request += 1) {
-    let parsed: z.infer<typeof pagesEnvelope>;
-    try {
-      const raw =
-        next === undefined
-          ? await graph.get('me/accounts', {
-              fields: 'id,name,access_token,category,tasks',
-              limit: PAGES_PER_REQUEST,
-              access_token: accessToken,
-            })
-          : await graph.get(next);
-      parsed = pagesEnvelope.parse(raw);
-    } catch (error) {
-      throw new MetaOperationError('Impossible de récupérer les pages Facebook', error);
-    }
-    for (const p of parsed.data ?? []) {
-      pages.push({
-        id: p.id,
-        name: p.name ?? p.id,
-        category: p.category ?? null,
-        accessToken: typeof p.access_token === 'string' ? p.access_token : null,
-      });
-    }
-    next = parsed.paging?.next;
-    if (next === undefined) return pages;
-  }
-  throw new MetaOperationError('Liste des pages Facebook incomplète (trop de pages)');
+  const raw = await readAll(
+    graph,
+    'me/accounts',
+    { fields: 'id,name,access_token,category,tasks', access_token: accessToken },
+    pageSchema,
+    'Impossible de récupérer les pages Facebook',
+  );
+  return raw.map((p) => ({
+    id: p.id,
+    name: p.name ?? p.id,
+    category: p.category ?? null,
+    accessToken: typeof p.access_token === 'string' ? p.access_token : null,
+  }));
 }
 
 // ═══ Ensembles de données (pixels) ══════════════════════════════════════════════════════════════════════════

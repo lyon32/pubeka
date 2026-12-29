@@ -2285,7 +2285,7 @@ export interface components {
             active: boolean;
             /** @description Page perdue chez Meta (droits perdus, retirée du portefeuille), constatée par une synchronisation complète et réussie. Elle reste listée, grisée « Page perdue chez Meta », et ne se choisit nulle part : `409 conflict` avec `meta.reason: page_lost` pour l'activer, la mettre dans `PUT /pages/active` ou dans `keep_page_ids`, créer un brouillon avec elle, publier, reprendre ou modifier. Elle est inactive (elle ne prend aucune place de la formule). Redevient normale après une reconnexion qui la retrouve (elle reste inactive : le client la réactive). */
             lost: boolean;
-            /** @description Calculé par le serveur : Page non active (hors de la formule) et non perdue. Grisée « Hors de ta formule ». Jamais vrai en même temps que `lost`. */
+            /** @description Calculé par le serveur : Page non active, non perdue ET limite de la formule atteinte (`quotas.pages_active >= pages_limit`). Grisée « Hors de ta formule ». S'il reste une place, la Page est seulement inactive (`active: false`, `out_of_plan: false`). Jamais vrai en même temps que `lost`. */
             out_of_plan: boolean;
             instagram_linked?: boolean;
             whatsapp_linked?: boolean;
@@ -3226,6 +3226,8 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 name: string;
+                /** @description Page perdue chez Meta : à afficher grisée « Page perdue chez Meta », jamais à choisir (`409 page_lost`). Elle est inactive : elle ne compte ni dans le nombre de Pages actives ni dans celui à garder, et ne rend aucun choix obligatoire. */
+                lost: boolean;
             }[];
             members: {
                 /** Format: uuid */

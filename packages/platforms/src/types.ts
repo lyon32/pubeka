@@ -273,6 +273,11 @@ export interface PlatformConnector {
   listAdAccounts(token: PlatformToken): Promise<PlatformAdAccount[]>;
   listPages(token: PlatformToken): Promise<PlatformPage[]>;
   /**
+   * Autorisations accordées au jeton (`me/permissions`, statut `granted`). Sans `pages_show_list`, `me/accounts` peut rendre une liste vide
+   * SANS erreur : une liste de Pages ne prouve alors aucune perte (EC-META-03).
+   */
+  listGrantedPermissions(token: PlatformToken): Promise<string[]>;
+  /**
    * Estimation de diffusion de Meta pour le ciblage de cette campagne (lecture seule, rien n'est créé). `null` quand Meta ne
    * donne pas d'estimation exploitable : l'appelant n'affiche alors AUCUN chiffre.
    */

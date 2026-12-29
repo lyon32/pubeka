@@ -153,6 +153,14 @@ await check('EC-META-03 : 4 Pages actives, Pro (3) payée, une des 3 choisies es
   const pay = await one(`select status from public.payments where id=$1`, [id]);
   return r.outcome === 'applied' && pay.status === 'succeeded' && r.pages_status === 'applied' && same(await activeIds(sp.ws), [sp.p[1], sp.p[2]]);
 });
+await check('EC-META-03 : une seule connexion Meta par espace — se reconnecter (même autre compte Facebook) remplace le jeton de la MÊME connexion', async () => {
+  const sp = await space();
+  const first = (await svc(`select public.upsert_meta_connection($1,'user','v1.k1.a.b.c','k1')`, [sp.ws]))[0].upsert_meta_connection;
+  const second = (await svc(`select public.upsert_meta_connection($1,'user','v1.k1.d.e.f','k1')`, [sp.ws]))[0].upsert_meta_connection;
+  const n = Number((await one(`select count(*) n from public.meta_connections where workspace_id=$1`, [sp.ws])).n);
+  const tok = await one(`select sealed from private.meta_tokens where connection_id=$1`, [first]);
+  return first === second && n === 1 && tok.sealed === 'v1.k1.d.e.f';
+});
 await check('EC-META-03 : les index du filtre par Page des campagnes existent', async () => {
   const rows = await q(`select indexname from pg_indexes where tablename = 'campaigns' and indexname in ('campaigns_page_created_idx','campaigns_draft_nopage_idx')`);
   return rows.length === 2;

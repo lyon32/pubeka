@@ -38,6 +38,9 @@ export class UnavailableConnector implements PlatformConnector {
   listPages(): Promise<PlatformPage[]> {
     return Promise.reject(this.refusal());
   }
+  listGrantedPermissions(): Promise<string[]> {
+    return Promise.reject(this.refusal());
+  }
   estimateDelivery(): Promise<DeliveryEstimate | null> {
     return Promise.reject(this.refusal());
   }

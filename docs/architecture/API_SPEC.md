@@ -414,7 +414,7 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | GET | `{ws}/meta/connections` | Connexions |
 | DELETE | `{ws}/meta/connections/{id}` | Déconnecter (propriétaire). **Refusé tant que des publicités tournent** : `409 conflict`, `meta.reason: live_campaigns`, `meta.live_campaigns` ; le client les met d'abord en pause (`pause-all`). Connexion expirée ou retirée : non bloquée, réponse `200 {live_campaigns_left}` (EC-META-12) |
 | POST | `{ws}/meta/connections/{id}/health-check` | Bilan de santé |
-| GET | `{ws}/pages` | Pages, perdues et hors formule comprises : `lost` (perdue chez Meta) et `out_of_plan` (non active, non perdue) sont calculés par le serveur, `instagram_linked` et `whatsapp_linked` si déjà connus |
+| GET | `{ws}/pages` | Pages, perdues et hors formule comprises : `lost` (perdue chez Meta) et `out_of_plan` (non active, non perdue, limite de la formule atteinte ; sinon la Page est seulement inactive) sont calculés par le serveur, `instagram_linked` et `whatsapp_linked` si déjà connus |
 | PATCH | `{ws}/pages/{pageId}` | Activer, langue et ton des pubs (aucun verrou de période ; désactiver met en pause les publicités de la Page) |
 | PUT | `{ws}/pages/active` | Remplacer d'un coup la liste des Pages actives (propriétaire, atomique, jamais plus que la formule : `402 page_limit_reached`) ; réponse `{ data, quotas, deactivated_page_ids, pause: { paused, pending } }` ; les publicités des Pages quittées sont mises en pause chez Meta, `pending` = il en reste, la tâche `campaign.lock-pause` les reprend (EC-CAMP-03, EC-CAMP-09) |
 | GET · PUT | `{ws}/pages/{pageId}/brand-kit` | Kit de marque |

@@ -68,7 +68,7 @@ describe('listPages', () => {
         name: '200000000002',
         active: false,
         lost: false,
-        out_of_plan: true,
+        out_of_plan: false, // Pro permet 3 Pages, 1 seule est active : il reste de la place
       }),
     ]);
     expect(db.calls[0]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
@@ -88,10 +88,32 @@ describe('listPages', () => {
     const result = await listPages(memberCtx(db, svc, 'viewer'));
     expect(result.data.map((p) => [p.id, p.lost, p.out_of_plan])).toEqual([
       ['p1', true, false],
-      ['p2', false, true],
+      ['p2', false, false],
       ['p3', false, false],
     ]);
     expect(result.quotas).toEqual({ pages_active: 1, pages_limit: 3 });
+  });
+
+  it('hors formule = non active, non perdue ET limite atteinte ; sinon simplement inactive', async () => {
+    const rows = [PAGE({ id: 'p1', active: true }), PAGE({ id: 'p2', active: false })];
+    const full = await listPages(
+      memberCtx(
+        new FakeClient().reply(ok(rows)),
+        new FakeClient().reply(...STARTER_PLAN),
+        'viewer',
+      ),
+    );
+    expect(full.data.map((p) => [p.id, p.out_of_plan])).toEqual([
+      ['p1', false],
+      ['p2', true],
+    ]);
+    const room = await listPages(
+      memberCtx(new FakeClient().reply(ok(rows)), new FakeClient().reply(...PRO_PLAN), 'viewer'),
+    );
+    expect(room.data.map((p) => [p.id, p.out_of_plan])).toEqual([
+      ['p1', false],
+      ['p2', false],
+    ]);
   });
 
   it('sans abonnement : limite de Starter', async () => {
@@ -164,10 +186,13 @@ describe('updatePage', () => {
 
   it('EC-CAMP-03 : une Page peut être quittée tout de suite, même après une campagne de la période (plus de 409 page_locked)', async () => {
     const svc = new FakeClient().reply(...PRO_PLAN, ok('ok'));
-    const result = await updatePage(memberCtx(dbWith(ok(PAGE({ active: false }))), svc), 'p1', {
-      active: false,
-    });
+    const result = await updatePage(
+      memberCtx(dbWith(ok(PAGE({ active: false })), ok([{ id: 'p2' }])), svc),
+      'p1',
+      { active: false },
+    );
     expect(result.active).toBe(false);
+    expect(result.out_of_plan).toBe(false); // 1 Page active sur 3 : il reste de la place
     const rpc = svc.calls.find((c) => c.target === 'rpc:set_page_active');
     expect(rpc?.ops).toContainEqual(['args', { ws: WS, p_page: 'p1', want: false, max_pages: 3 }]);
   });

@@ -42,6 +42,7 @@ describe.each([
       connector.exchangeCode('c', 'https://x.test/cb'),
       connector.listAdAccounts(TOKEN),
       connector.listPages(TOKEN),
+      connector.listGrantedPermissions(TOKEN),
       connector.searchLocations(TOKEN, { name: 'Douala', type: 'city' }),
       connector.healthCheck(TOKEN, 'a', 'p'),
       connector.createCampaign(TOKEN, SPEC),

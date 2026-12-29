@@ -2,7 +2,12 @@
 // Relançable sans double effet (upsert par identifiant Meta). Ce que le client a choisi (Page
 // active, compte actif, langue et ton des pubs) n'est jamais écrasé par une relecture.
 import { check, unwrap, type ServiceClient } from '@pubeka/db';
-import type { PlatformAdAccount, PlatformPage } from '@pubeka/platforms';
+import type {
+  PlatformAdAccount,
+  PlatformConnector,
+  PlatformPage,
+  PlatformToken,
+} from '@pubeka/platforms';
 
 const AD_ACCOUNT_ID = /^act_[0-9]{5,25}$/;
 const PAGE_ID = /^[0-9]{5,25}$/;
@@ -19,7 +24,37 @@ export interface SyncInput {
    * Page est perdue ; jamais sur une erreur, un jeton expiré ou une liste partielle (EC-META-03).
    */
   pagesComplete: boolean;
+  /** Idem pour les comptes publicitaires : sans cela, aucun compte connu n'est supprimé ni désactivé (il bloquerait la publication). */
+  accountsComplete: boolean;
   now: Date;
+}
+
+/**
+ * Une liste de Pages ne prouve une perte que si la personne a accordé `pages_show_list` : sans elle, `me/accounts` peut rendre une liste
+ * vide SANS erreur. Une Page non cochée à la reconnexion (accès granulaire) est, elle, rendue en moins avec l'autorisation accordée :
+ * inutilisable jusqu'à une reconnexion, donc perdue. Autorisations inconnues (lecture en échec) : aucune décision.
+ * Documentation : https://developers.facebook.com/docs/graph-api/reference/user/accounts/ et .../reference/debug_token/ (`scopes`,
+ * `granular_scopes`).
+ */
+export function canConcludePagesLost(granted: readonly string[] | null): boolean {
+  return granted?.includes('pages_show_list') === true;
+}
+
+/** Même règle pour les comptes publicitaires : `me/adaccounts` demande `ads_read` ou `ads_management`. */
+export function canConcludeAccountsGone(granted: readonly string[] | null): boolean {
+  return granted !== null && (granted.includes('ads_read') || granted.includes('ads_management'));
+}
+
+/** Autorisations accordées au jeton, ou `null` si Meta ne les donne pas : jamais une raison de conclure à une perte. */
+export async function readGrants(
+  connector: Pick<PlatformConnector, 'listGrantedPermissions'>,
+  token: PlatformToken,
+): Promise<string[] | null> {
+  try {
+    return await connector.listGrantedPermissions(token);
+  } catch {
+    return null;
+  }
 }
 
 /** Un seul compte ou une seule Page : on la choisit pour le client (il pourra changer). */
@@ -27,25 +62,13 @@ function onlyOne<T>(items: readonly T[]): T | undefined {
   return items.length === 1 ? items[0] : undefined;
 }
 
-async function syncAdAccounts(svc: ServiceClient, input: SyncInput): Promise<void> {
+async function removeStaleAccounts(
+  svc: ServiceClient,
+  input: SyncInput,
+  listed: readonly PlatformAdAccount[],
+): Promise<void> {
   const { workspaceId, connectionId } = input;
-  const listed = input.accounts.filter((a) => AD_ACCOUNT_ID.test(a.id));
-  if (listed.length > 0) {
-    check(
-      await svc.from('ad_accounts').upsert(
-        listed.map((a) => ({
-          workspace_id: workspaceId,
-          meta_connection_id: connectionId,
-          meta_ad_account_id: a.id,
-          name: a.name.slice(0, 200),
-          currency: a.currency !== null && /^[A-Z]{3}$/.test(a.currency) ? a.currency : null,
-        })),
-        { onConflict: 'workspace_id,meta_ad_account_id' },
-      ),
-    );
-  }
-
-  // Comptes qui ne sont plus renvoyés par Meta : supprimés s'ils ne servent à aucune campagne,
+  // Comptes qui ne sont plus renvoyés par Meta (liste complète et concluante seulement) : supprimés s'ils ne servent à aucune campagne,
   // sinon seulement désactivés (l'historique des campagnes est conservé).
   const known = unwrap(
     await svc
@@ -83,6 +106,27 @@ async function syncAdAccounts(svc: ServiceClient, input: SyncInput): Promise<voi
       );
     }
   }
+}
+
+async function syncAdAccounts(svc: ServiceClient, input: SyncInput): Promise<void> {
+  const { workspaceId, connectionId } = input;
+  const listed = input.accounts.filter((a) => AD_ACCOUNT_ID.test(a.id));
+  if (listed.length > 0) {
+    check(
+      await svc.from('ad_accounts').upsert(
+        listed.map((a) => ({
+          workspace_id: workspaceId,
+          meta_connection_id: connectionId,
+          meta_ad_account_id: a.id,
+          name: a.name.slice(0, 200),
+          currency: a.currency !== null && /^[A-Z]{3}$/.test(a.currency) ? a.currency : null,
+        })),
+        { onConflict: 'workspace_id,meta_ad_account_id' },
+      ),
+    );
+  }
+
+  if (input.accountsComplete) await removeStaleAccounts(svc, input, listed);
 
   const active = unwrap(
     await svc

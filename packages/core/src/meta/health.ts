@@ -9,7 +9,7 @@ import { assertRole, assertWritable } from '../workspaces/guards';
 import { getMetaConnection } from './connections';
 import type { MetaDeps } from './deps';
 import { pagePlanOf } from './plan';
-import { syncMetaAssets } from './sync';
+import { canConcludeAccountsGone, canConcludePagesLost, readGrants, syncMetaAssets } from './sync';
 import { loadToken } from './token';
 import { healthToJson, type HealthCheckView, type HealthItem, type HealthKey } from './view';
 
@@ -125,9 +125,10 @@ export async function runMetaHealthCheck(
   let checkedAccount: HealthCheckView['ad_account'] = null;
   let checkedPage: HealthCheckView['page'] = null;
   try {
-    const [accounts, pages] = await Promise.all([
+    const [accounts, pages, grants] = await Promise.all([
       deps.connector.listAdAccounts(token),
       deps.connector.listPages(token),
+      readGrants(deps.connector, token),
     ]);
     const plan = await pagePlanOf(ctx.svc, workspaceId);
     await syncMetaAssets(ctx.svc, {
@@ -136,7 +137,8 @@ export async function runMetaHealthCheck(
       accounts,
       pages,
       maxPages: plan.maxPages,
-      pagesComplete: true, // le connecteur rend toute la liste ou échoue (jamais de liste partielle)
+      pagesComplete: canConcludePagesLost(grants),
+      accountsComplete: canConcludeAccountsGone(grants),
       now: ctx.now(),
     });
 

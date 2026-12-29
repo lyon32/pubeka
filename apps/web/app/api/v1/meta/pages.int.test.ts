@@ -1,6 +1,8 @@
 // Pages Facebook contre la pile Supabase locale et la fausse Meta : les 5 cas de chaque route
 // (API_SPEC §15), limite de la formule (TR-PLA-08), changement de Page sans verrou de période (EC-CAMP-03, 28/12/2026).
 import { randomUUID } from 'node:crypto';
+import { createFullMetaConnector, FakeMetaConnector } from '@pubeka/core';
+import { getEnv } from '@pubeka/shared';
 import {
   describeRoute,
   na,
@@ -126,52 +128,58 @@ describeRoute('listPages', {
         expect(by(idleId)).toMatchObject({ active: false, lost: false, out_of_plan: true });
         expect(JSON.stringify(body)).not.toContain('lost_at');
       },
-    'EC-META-03 : le client ne peut ni poser ni retirer la marque de perte (colonne en lecture seule)': async () => {
-      const { first } = await connectedWith(0);
-      const mine = await seedWorkspace();
-      await connectWorkspace(mine);
-      const page = await testServiceClient()
-        .from('pages')
-        .select('id')
-        .eq('workspace_id', mine.workspace.id)
-        .single();
-      const attempt = await mine.owner.db
-        .from('pages')
-        .update({ lost_at: new Date().toISOString() })
-        .eq('id', page.data?.id ?? '');
-      expect(attempt.error).not.toBeNull();
-      const row = await testServiceClient().from('pages').select('lost_at').eq('id', first.id).single();
-      expect(row.data?.lost_at).toBeNull();
-    },
-    'EC-CAMP-03 : plus de verrou de période, même après une campagne lancée avec la Page': async () => {
-      const { s, first } = await connectedWith(0);
-      const day = 24 * 60 * 60 * 1000;
-      const { data: sub } = await testServiceClient()
-        .from('subscriptions')
-        .insert({
-          workspace_id: s.workspace.id,
-          plan_code: 'starter',
-          status: 'active',
-          period_start: new Date(Date.now() - 5 * day).toISOString(),
-          period_end: new Date(Date.now() + 25 * day).toISOString(),
-        })
-        .select('period_start')
-        .single();
-      await testServiceClient()
-        .from('page_activations')
-        .insert({
-          workspace_id: s.workspace.id,
-          page_id: first.id,
-          period_start: sub?.period_start ?? '',
-          first_campaign_at: new Date(Date.now() - 4 * day).toISOString(),
-        });
-      const res = await listPages(
-        call('GET', `/workspaces/${s.workspace.id}/pages`, s.owner.headers),
-        ws(s.workspace.id),
-      );
-      const body = (await json(res)) as { data: Record<string, unknown>[] };
-      expect(body.data.find((p) => p.id === first.id)).not.toHaveProperty('locked_for_period');
-    },
+    'EC-META-03 : le client ne peut ni poser ni retirer la marque de perte (colonne en lecture seule)':
+      async () => {
+        const { first } = await connectedWith(0);
+        const mine = await seedWorkspace();
+        await connectWorkspace(mine);
+        const page = await testServiceClient()
+          .from('pages')
+          .select('id')
+          .eq('workspace_id', mine.workspace.id)
+          .single();
+        const attempt = await mine.owner.db
+          .from('pages')
+          .update({ lost_at: new Date().toISOString() })
+          .eq('id', page.data?.id ?? '');
+        expect(attempt.error).not.toBeNull();
+        const row = await testServiceClient()
+          .from('pages')
+          .select('lost_at')
+          .eq('id', first.id)
+          .single();
+        expect(row.data?.lost_at).toBeNull();
+      },
+    'EC-CAMP-03 : plus de verrou de période, même après une campagne lancée avec la Page':
+      async () => {
+        const { s, first } = await connectedWith(0);
+        const day = 24 * 60 * 60 * 1000;
+        const { data: sub } = await testServiceClient()
+          .from('subscriptions')
+          .insert({
+            workspace_id: s.workspace.id,
+            plan_code: 'starter',
+            status: 'active',
+            period_start: new Date(Date.now() - 5 * day).toISOString(),
+            period_end: new Date(Date.now() + 25 * day).toISOString(),
+          })
+          .select('period_start')
+          .single();
+        await testServiceClient()
+          .from('page_activations')
+          .insert({
+            workspace_id: s.workspace.id,
+            page_id: first.id,
+            period_start: sub?.period_start ?? '',
+            first_campaign_at: new Date(Date.now() - 4 * day).toISOString(),
+          });
+        const res = await listPages(
+          call('GET', `/workspaces/${s.workspace.id}/pages`, s.owner.headers),
+          ws(s.workspace.id),
+        );
+        const body = (await json(res)) as { data: Record<string, unknown>[] };
+        expect(body.data.find((p) => p.id === first.id)).not.toHaveProperty('locked_for_period');
+      },
   },
 });
 
@@ -320,6 +328,100 @@ describeRoute('updatePage', {
         expect(row.data).toEqual({ active: false, ad_language: 'fr' });
         expect((await patch(s, s.owner, lostId, { active: false })).status).toBe(200);
       },
+    'EC-META-03 : sans pages_show_list (ou autorisations inconnues) une liste de Pages ne prouve rien : aucune Page marquée ni désactivée ; avec, la Page non rendue est perdue':
+      async () => {
+        const { s, others } = await connectedWith(1);
+        const gone = others[0]?.id ?? '';
+        const [connection] = await connectionRows(s.workspace.id);
+        const fake = createFullMetaConnector(getEnv(), () => new Date());
+        if (!(fake instanceof FakeMetaConnector)) throw new Error('fausse Meta attendue');
+        const run = () =>
+          healthCheck(
+            call(
+              'POST',
+              `/workspaces/${s.workspace.id}/meta/connections/${idOf(connection)}/health-check`,
+              s.owner.headers,
+            ),
+            conn(s.workspace.id, idOf(connection)),
+          );
+        const row = async () =>
+          (
+            await testServiceClient()
+              .from('pages')
+              .select('active, lost_at')
+              .eq('id', gone)
+              .single()
+          ).data;
+        await testServiceClient().from('pages').update({ active: true }).eq('id', gone);
+        try {
+          fake.simulateGrantedPermissions(['ads_management', 'ads_read']);
+          expect((await run()).status).toBe(200);
+          expect(await row()).toEqual({ active: true, lost_at: null });
+          fake.simulateGrantedPermissions(['pages_show_list', 'ads_read']);
+          expect((await run()).status).toBe(200);
+          expect((await row())?.active).toBe(false);
+          expect((await row())?.lost_at).not.toBeNull();
+        } finally {
+          fake.simulateGrantedPermissions([
+            'pages_show_list',
+            'ads_management',
+            'ads_read',
+            'business_management',
+            'pages_read_engagement',
+          ]);
+        }
+      },
+    'EC-META-03 : sans ads_read ni ads_management, un compte publicitaire connu n’est ni supprimé ni désactivé':
+      async () => {
+        const { s } = await connectedWith(0);
+        const [connection] = await connectionRows(s.workspace.id);
+        const svc = testServiceClient();
+        const extra = await svc
+          .from('ad_accounts')
+          .insert({
+            workspace_id: s.workspace.id,
+            meta_connection_id: idOf(connection),
+            meta_ad_account_id: 'act_100000000777',
+            name: 'Compte absent de la liste',
+          })
+          .select('id')
+          .single();
+        expect(extra.error).toBeNull();
+        const fake = createFullMetaConnector(getEnv(), () => new Date());
+        if (!(fake instanceof FakeMetaConnector)) throw new Error('fausse Meta attendue');
+        const run = () =>
+          healthCheck(
+            call(
+              'POST',
+              `/workspaces/${s.workspace.id}/meta/connections/${idOf(connection)}/health-check`,
+              s.owner.headers,
+            ),
+            conn(s.workspace.id, idOf(connection)),
+          );
+        const exists = async () =>
+          (
+            await svc
+              .from('ad_accounts')
+              .select('id')
+              .eq('id', extra.data?.id ?? '')
+          ).data?.length === 1;
+        try {
+          fake.simulateGrantedPermissions(['pages_show_list']);
+          expect((await run()).status).toBe(200);
+          expect(await exists()).toBe(true);
+          fake.simulateGrantedPermissions(['pages_show_list', 'ads_read']);
+          expect((await run()).status).toBe(200);
+          expect(await exists()).toBe(false);
+        } finally {
+          fake.simulateGrantedPermissions([
+            'pages_show_list',
+            'ads_management',
+            'ads_read',
+            'business_management',
+            'pages_read_engagement',
+          ]);
+        }
+      },
     'EC-META-03 : une synchronisation complète marque la Page que Meta ne rend plus (désactivée), et la rétablit quand Meta la rend':
       async () => {
         const { s, first, others } = await connectedWith(1);
@@ -335,7 +437,8 @@ describeRoute('updatePage', {
             conn(s.workspace.id, idOf(connection)),
           );
         const lostAt = async (id: string) =>
-          (await testServiceClient().from('pages').select('lost_at, active').eq('id', id).single()).data;
+          (await testServiceClient().from('pages').select('lost_at, active').eq('id', id).single())
+            .data;
         // La fausse Meta ne rend que la Page « 200000000001 » : l'autre est perdue ; celle rendue ne l'est pas.
         await testServiceClient().from('pages').update({ active: true }).eq('id', gone);
         expect((await run()).status).toBe(200);

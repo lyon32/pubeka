@@ -199,6 +199,28 @@ describe('comptes publicitaires', () => {
     expect(describeAdAccountStatus(42)).toEqual({ usable: false, label: 'Statut inconnu' });
   });
 
+  it('EC-META-03 : suit la pagination de me/adaccounts jusqu’au bout (un compte manquant à tort bloquerait la publication)', async () => {
+    const graph = new FakeGraph((call) =>
+      call.path === 'me/adaccounts'
+        ? {
+            data: [{ id: 'act_1', account_status: 1 }],
+            paging: { next: 'https://graph.facebook.com/v23.0/me/adaccounts?after=C1&limit=100' },
+          }
+        : { data: [{ id: 'act_2', account_status: 1 }] },
+    );
+    const comptes = await getAdAccounts(graph.client(), 'jeton');
+    expect(comptes.map((c) => c.id)).toEqual(['act_1', 'act_2']);
+    expect(graph.calls[0]?.params.limit).toBe('100');
+  });
+
+  it('EC-META-03 : une liste de comptes dont la fin n’est jamais atteinte est refusée, jamais rendue partielle', async () => {
+    const graph = new FakeGraph(() => ({
+      data: [{ id: 'act_1' }],
+      paging: { next: 'https://graph.facebook.com/v23.0/me/adaccounts?after=C1' },
+    }));
+    await expect(getAdAccounts(graph.client(), 'jeton')).rejects.toThrow(/incompl/i);
+  });
+
   it('un compte sans nom ni statut reste lisible', async () => {
     const graph = new FakeGraph(() => ({ data: [{ id: 'act_5' }] }));
     const [compte] = await getAdAccounts(graph.client(), 'jeton');

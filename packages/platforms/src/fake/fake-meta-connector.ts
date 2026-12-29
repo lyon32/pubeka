@@ -246,6 +246,21 @@ export class FakeMetaConnector implements PlatformConnector {
     ]);
   }
 
+  private grantedPermissions: readonly string[] = [
+    'pages_show_list',
+    'ads_management',
+    'ads_read',
+    'business_management',
+    'pages_read_engagement',
+  ];
+  /** Les autorisations que la fausse Meta dit accordées (par défaut toutes celles de Pubeka). */
+  simulateGrantedPermissions(granted: readonly string[]): void {
+    this.grantedPermissions = granted;
+  }
+  listGrantedPermissions(token: PlatformToken): Promise<string[]> {
+    return this.respond(token, () => [...this.grantedPermissions]);
+  }
+
   /** Lieux connus de la fausse Meta : `seedLocation` en ajoute ; chaque nom donne la clé `loc-<nom en minuscules>`. */
   private readonly locations: LocationMatch[] = [];
   seedLocation(match: LocationMatch): void {

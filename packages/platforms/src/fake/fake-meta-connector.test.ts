@@ -38,6 +38,13 @@ describe('FakeMetaConnector — pannes simulables', () => {
     await expect(fake.listPages(TOKEN)).resolves.toHaveLength(1);
   });
 
+  it('EC-META-03 : dit les autorisations accordées, toutes par défaut, réglables', async () => {
+    const fake = new FakeMetaConnector();
+    expect(await fake.listGrantedPermissions(TOKEN)).toContain('pages_show_list');
+    fake.simulateGrantedPermissions(['ads_read']);
+    expect(await fake.listGrantedPermissions(TOKEN)).toEqual(['ads_read']);
+  });
+
   it('simule un refus avec motif, lisible par fetchRejection, et interdit de réactiver', async () => {
     const fake = new FakeMetaConnector();
     const refs = await fake.createCampaign(TOKEN, CONTRACT_SPEC);

@@ -21,7 +21,7 @@ export interface PageView {
   ad_address: 'vous' | 'tu';
   /** Perdue chez Meta (droits perdus, retirée du portefeuille) : affichée, grisée, jamais choisie ni activée. */
   lost: boolean;
-  /** Hors de la formule : non active (limite de la formule), et pas perdue. Une seule des deux raisons est vraie à la fois. */
+  /** Hors de la formule : non active, pas perdue ET limite de la formule atteinte (s'il reste une place, la Page est seulement inactive). */
   out_of_plan: boolean;
 }
 
@@ -56,7 +56,7 @@ export function upgradeTarget(plan: PlanCode): PlanCode | null {
   return plan === 'starter' ? 'pro' : plan === 'pro' ? 'business' : null;
 }
 
-function toView(row: PageRow): PageView {
+function toView(row: PageRow, limitReached: boolean): PageView {
   const lost = typeof row.lost_at === 'string';
   return {
     id: row.id,
@@ -68,7 +68,7 @@ function toView(row: PageRow): PageView {
     ad_language: row.ad_language === 'en' ? 'en' : 'fr',
     ad_address: row.ad_address === 'tu' ? 'tu' : 'vous',
     lost,
-    out_of_plan: !row.active && !lost,
+    out_of_plan: !row.active && !lost && limitReached,
   };
 }
 
@@ -87,14 +87,17 @@ export async function listPages(ctx: MemberCtx): Promise<PagesView> {
       .order('name', { ascending: true }),
   );
   const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
-  return { data: rows.map(toView), quotas: quotasOf(rows, plan.maxPages) };
+  const quotas = quotasOf(rows, plan.maxPages);
+  const limitReached = quotas.pages_active >= quotas.pages_limit;
+  return { data: rows.map((row) => toView(row, limitReached)), quotas };
 }
 
 function quotasOf(rows: readonly PageRow[], maxPages: number): PagesView['quotas'] {
   return { pages_active: rows.filter((r) => r.active).length, pages_limit: maxPages };
 }
 
-async function readPage(ctx: MemberCtx, pageId: string) {
+/** `maxPages` donné : `out_of_plan` est calculé comme dans la liste (une Page inactive et non perdue, limite atteinte). */
+async function readPage(ctx: MemberCtx, pageId: string, maxPages?: number) {
   const row = one<PageRow>(
     await ctx.db
       .from('pages')
@@ -103,7 +106,18 @@ async function readPage(ctx: MemberCtx, pageId: string) {
       .eq('id', pageId)
       .maybeSingle(),
   );
-  return toView(row);
+  let limitReached = false;
+  if (maxPages !== undefined && !row.active && typeof row.lost_at !== 'string') {
+    const active = unwrap(
+      await ctx.db
+        .from('pages')
+        .select('id')
+        .eq('workspace_id', ctx.workspace.id)
+        .eq('active', true),
+    );
+    limitReached = active.length >= maxPages;
+  }
+  return toView(row, limitReached);
 }
 
 function pageLimitReached(plan: { plan: PlanCode; maxPages: number }): AppError {
@@ -162,7 +176,7 @@ export async function updatePage(
   if (patch.active === false && deps !== undefined) {
     await pauseInactivePageCampaigns(ctx, deps, ctx.workspace.id);
   }
-  return readPage(ctx, pageId);
+  return readPage(ctx, pageId, plan.maxPages);
 }
 
 export interface PagesReplacedView extends PagesView {

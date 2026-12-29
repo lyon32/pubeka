@@ -3,7 +3,7 @@
 import type { PlatformAdAccount, PlatformPage } from '@pubeka/platforms';
 import { describe, expect, it } from 'vitest';
 import { FakeClient } from '../fake-client.test-helper';
-import { syncMetaAssets } from './sync';
+import { canConcludeAccountsGone, canConcludePagesLost, syncMetaAssets } from './sync';
 import { CONN, WS, ok } from './meta.test-helper';
 
 const account = (n: number, over: Partial<PlatformAdAccount> = {}): PlatformAdAccount => ({
@@ -28,6 +28,7 @@ const input = (
   pages: PlatformPage[],
   maxPages = 1,
   pagesComplete = true,
+  accountsComplete = true,
 ) => ({
   workspaceId: WS,
   connectionId: CONN,
@@ -35,9 +36,29 @@ const input = (
   pages,
   maxPages,
   pagesComplete,
+  accountsComplete,
   now: NOW,
 });
 const targets = (svc: FakeClient): string[] => svc.calls.map((c) => c.target);
+
+describe('EC-META-03 : quand peut-on conclure qu’une Page ou un compte a disparu ?', () => {
+  it('Pages : jamais sans la liste des autorisations ni sans pages_show_list (me/accounts peut alors être vide SANS erreur)', () => {
+    expect(canConcludePagesLost(null)).toBe(false);
+    expect(canConcludePagesLost([])).toBe(false);
+    expect(canConcludePagesLost(['ads_management', 'ads_read', 'pages_read_engagement'])).toBe(
+      false,
+    );
+    expect(canConcludePagesLost(['pages_show_list'])).toBe(true);
+  });
+
+  it('comptes publicitaires : jamais sans la liste des autorisations ni sans ads_read ou ads_management', () => {
+    expect(canConcludeAccountsGone(null)).toBe(false);
+    expect(canConcludeAccountsGone([])).toBe(false);
+    expect(canConcludeAccountsGone(['pages_show_list'])).toBe(false);
+    expect(canConcludeAccountsGone(['ads_read'])).toBe(true);
+    expect(canConcludeAccountsGone(['ads_management'])).toBe(true);
+  });
+});
 
 describe('syncMetaAssets : comptes publicitaires', () => {
   it('enregistre par identifiant Meta, sans fournir is_active (le choix du client est gardé)', async () => {
@@ -125,6 +146,18 @@ describe('syncMetaAssets : comptes publicitaires', () => {
     const deactivate = svc.calls.find((c) => c.ops.some((op) => op[0] === 'update'));
     expect(deactivate?.ops).toContainEqual(['update', { is_active: false }]);
     expect(deactivate?.ops).toContainEqual(['in', 'id', ['used']]);
+  });
+
+  it('EC-META-03 : liste de comptes non concluante : on enregistre ce qui est rendu, on ne supprime ni ne désactive aucun compte connu', async () => {
+    const svc = new FakeClient().reply(
+      ok(null),
+      ok([{ id: 'known' }]), // un compte actif existe déjà
+      ok([]), // Pages
+    );
+    await syncMetaAssets(svc.asService(), input([account(1)], [], 1, true, false));
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'delete'))).toBe(false);
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'upsert'))).toBe(true);
   });
 
   it('désactive sans supprimer un compte disparu qui sert encore à une campagne', async () => {

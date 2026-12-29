@@ -331,6 +331,10 @@ export class MetaConnector implements PlatformConnector {
     return this.run(() => listAdAccountsWithPixels(this.graph, token.accessToken));
   }
 
+  listGrantedPermissions(token: PlatformToken): Promise<string[]> {
+    return this.run(() => getGrantedPermissions(this.graph, token.accessToken));
+  }
+
   listPages(token: PlatformToken): Promise<PlatformPage[]> {
     // Le jeton propre de la Page ne sort jamais du connecteur.
     return this.run(async () =>
