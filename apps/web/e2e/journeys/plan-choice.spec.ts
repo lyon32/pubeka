@@ -3,7 +3,7 @@
 // Non prouvé ici (autre processus) : la pause des publicités des Pages quittées est faite par la tâche `campaign.lock-pause` ; la fausse Meta
 // du serveur vit dans sa mémoire, le test ne peut pas lancer cette tâche contre elle. Cette pause est prouvée par
 // `app/api/v1/billing/plan-choice.int.test.ts` (tâche lancée `inline`, Meta confirmant ou en échec, rejeu sans double effet).
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { markTrialUsed, newOwner, addMember, setSubscription, watchConsole } from './billing-kit';
 import {
   lastPayment,
@@ -149,6 +149,24 @@ test('TR-PLA-08, EC-CAMP-09, EC-TEAM-07 : espace verrouillé après Pro (3 Pages
   expect(errors, refused.join('\n')).toEqual([]);
 });
 
+/** L'onglet passe en arrière-plan (état « caché » du navigateur) : les relectures périodiques et au retour de focus se mettent en pause. */
+async function hideTab(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+/** Le client revient sur l'onglet : l'état réel du navigateur reprend. */
+async function showTab(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
 test('TR-PLA-08, EC-CAMP-09 : paiement réussi avec un choix manquant, la page de vérification mène à l’écran des Pages et publier est refusé avec le même lien', async ({
   page,
   context,
@@ -161,8 +179,6 @@ test('TR-PLA-08, EC-CAMP-09 : paiement réussi avec un choix manquant, la page d
       text: /status of 40[23]/,
       url: /\/api\/v1\/workspaces\/[0-9a-f-]{36}\/campaigns\/[0-9a-f-]{36}\/(publish|estimate)$/,
     },
-    // Les chiffres de l'accueil (bandeau, liste) sont refusés (403) pendant que l'espace attend le choix : même refus voulu.
-    { text: /status of 403/, url: /\/api\/v1\/workspaces\/[0-9a-f-]{36}\/overview\?/ },
   ]);
   await context.route(/^https:\/\/pay\.saspay\.test\//, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Page SasPay (faux)</h1>' }),
@@ -177,6 +193,10 @@ test('TR-PLA-08, EC-CAMP-09 : paiement réussi avec un choix manquant, la page d
   // L'assistant garde son état dans la page : le paiement se fait dans un AUTRE onglet, l'aperçu reste ouvert ici.
   const billing = await context.newPage();
   const billingErrors = watchConsole(billing);
+  // Comme dans un vrai navigateur, l'aperçu laissé dans un onglet d'arrière-plan n'est plus « visible » : il ne relit rien (les chiffres de
+  // l'accueil sont relus toutes les 30 s) tant que le client n'y est pas revenu. Sans cela, Playwright le garde « visible » et son relevé
+  // périodique tombe, une fois sur six environ, pendant que l'espace est verrouillé : refus légitime `403 workspace_locked`, noté dans la console.
+  await hideTab(page);
 
   // Espace verrouillé (Pro échu) avec UNE seule Page active : Starter se paie sans rien choisir.
   await setSubscription(workspaceId, {
@@ -235,6 +255,7 @@ test('TR-PLA-08, EC-CAMP-09 : paiement réussi avec un choix manquant, la page d
   await billing.close();
   // Une page en arrière-plan ne peint plus : capture et axe y restent suspendus. L'aperçu repasse au premier plan.
   await page.bringToFront();
+  await showTab(page);
 
   await test.step('2. publier est refusé, le brouillon est gardé, le lien mène aux Pages', async () => {
     await page.getByRole('button', { name: 'Continuer vers la publication' }).click();
