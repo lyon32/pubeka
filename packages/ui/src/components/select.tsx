@@ -66,7 +66,7 @@ export function Select({
     <div className={cn('flex flex-col gap-1.5', className)}>
       <div
         className={cn(
-          'border-field-line bg-panel focus-within:border-focus relative flex h-12 items-center rounded-md border focus-within:border-2',
+          'border-field-line bg-panel focus-within:border-focus relative flex min-h-12 items-center rounded-md border focus-within:border-2',
           error ? 'border-error border-2' : null,
         )}
       >
@@ -94,7 +94,7 @@ export function Select({
             aria-describedby={error ? errorId : undefined}
             aria-disabled={safe['aria-disabled']}
             disabled={safe.disabled}
-            className="text-ink flex h-full min-w-0 flex-1 items-center gap-2 rounded-md bg-transparent px-4 text-left text-base outline-none disabled:opacity-60 [&>span:first-child]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:truncate"
+            className="text-ink flex min-h-12 min-w-0 flex-1 items-center gap-2 self-stretch rounded-md bg-transparent px-4 py-1.5 text-left text-base outline-none disabled:opacity-60 [&>span:first-child]:min-w-0 [&>span:first-child]:flex-1"
             onFocus={safe.onFocus}
             onBlur={safe.onBlur}
             onClick={safe.onClick}
@@ -109,12 +109,10 @@ export function Select({
             {/* Radix ignore `className` sur Value : la mise en page est sur le span intérieur, et le span de Radix peut rétrécir. */}
             <SelectPrimitive.Value placeholder={placeholder ?? ''}>
               {selected === undefined ? null : (
-                <span className="flex min-w-0 items-baseline gap-2">
+                <span className="flex min-w-0 flex-col">
                   <span className="truncate">{selected.label}</span>
                   {selected.description === undefined ? null : (
-                    <span className="text-meta text-muted min-w-0 truncate">
-                      {selected.description}
-                    </span>
+                    <span className="text-meta text-muted break-all">{selected.description}</span>
                   )}
                 </span>
               )}

@@ -225,7 +225,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
           </div>
         </Card>
         <Card>
-          <CostPanel cost={campaign.cost} />
+          <CostPanel cost={campaign.cost} alone />
         </Card>
       </section>
     );
@@ -360,7 +360,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
       </Card>
 
       <Card>
-        <CostPanel cost={campaign.cost} />
+        <CostPanel cost={campaign.cost} alone />
       </Card>
 
       <ReservePanel cost={campaign.cost} />

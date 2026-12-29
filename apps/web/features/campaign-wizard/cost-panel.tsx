@@ -3,13 +3,14 @@
 // TVA retirée pour le moment (décision du 17/10/2026), à réactiver sur décision : le coût est le budget.
 // Une donnée manquante est DITE, jamais remplacée : taux de change indisponible = le dollar seul.
 import { minorUnits } from '@pubeka/shared';
-import { Amount, formatUsdApprox, type UiLocale } from '@pubeka/ui';
+import { Amount, cn, formatUsdApprox, type UiLocale } from '@pubeka/ui';
 import { Info } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { Cost } from './proposal-api';
 
-export function CostPanel({ cost }: { cost: Cost }): ReactNode {
+/** `alone` : le panneau est seul dans sa carte, sans bloc au-dessus, donc sans trait de séparation. */
+export function CostPanel({ cost, alone = false }: { cost: Cost; alone?: boolean }): ReactNode {
   const t = useTranslations('campaign.wizard.proposal.cost');
   const locale: UiLocale = useLocale() === 'en' ? 'en' : 'fr';
   const days = cost.days ?? 0;
@@ -17,7 +18,10 @@ export function CostPanel({ cost }: { cost: Cost }): ReactNode {
   const budget = cost.budget_usd_cents ?? null;
 
   return (
-    <section aria-labelledby="cost-title" className="border-line flex flex-col gap-3 border-t pt-5">
+    <section
+      aria-labelledby="cost-title"
+      className={cn('flex flex-col gap-3', alone ? null : 'border-line border-t pt-5')}
+    >
       <h2 id="cost-title" className="tracking-eyebrow text-muted text-xs font-bold uppercase">
         {t('title')}
       </h2>

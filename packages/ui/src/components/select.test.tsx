@@ -178,4 +178,23 @@ describe('Select, usage normal', () => {
     expect(selectedText('Monnaie')).toBe('naira (NGN)');
     expect(onValueChange).not.toHaveBeenCalled();
   });
+
+  it('option choisie avec description : nom et description sur deux lignes, description entière (jamais tronquée)', () => {
+    const id = 'act_12345678901234567 · USD';
+    render(
+      <Select
+        label="Compte"
+        value="a"
+        options={[{ value: 'a', label: 'Un nom de compte très long', description: id }]}
+      />,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Compte' });
+    const name = screen.getByText('Un nom de compte très long');
+    const description = screen.getByText(id);
+    expect(name.parentElement).toBe(description.parentElement);
+    expect(name.parentElement?.className).toContain('flex-col');
+    expect(name.className).toContain('truncate');
+    expect(description.className).not.toContain('truncate');
+    expect(trigger.className).toContain('min-h-12');
+  });
 });
