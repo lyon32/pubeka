@@ -239,7 +239,9 @@ describe('MetaConnector — comptes et Pages', () => {
       usable: true,
       pixelsCount: 1,
     });
-    expect(await meta.listPages(TOKEN)).toEqual([{ id: 'P1', name: 'Page', category: null }]);
+    expect(await meta.listPages(TOKEN)).toEqual([
+      { id: 'P1', name: 'Page', category: null, canAdvertise: null },
+    ]);
     const avecJeton = connecteur((call) =>
       call.path === 'me/accounts'
         ? { data: [{ id: 'P1', name: 'Page', access_token: 'JETON-PAGE' }] }
@@ -267,20 +269,26 @@ describe('MetaConnector.healthCheck (F1)', () => {
       return { data: [{ id: 'P1', name: 'Page', access_token: 'JETON-PAGE' }] };
     if (call.path === 'me/businesses') return { data: [{ id: 'B1' }] };
     if (call.path === 'B1/owned_whatsapp_business_accounts') return { data: [{ id: 'WA' }] };
-    if (call.path === 'act_1' && call.params.fields === 'funding_source')
-      return { funding_source: '123' };
-    if (call.path === 'P1') return { instagram_business_account: { id: 'IG' } };
+    if (call.path === 'act_1' && call.params.fields === 'funding_source,business')
+      return { funding_source: '123', business: { id: 'B1' } };
+    if (call.path === 'P1')
+      return {
+        instagram_business_account: { id: 'IG' },
+        has_whatsapp_number: true,
+        whatsapp_number: '+237 650 198 196',
+      };
     if (call.path.endsWith('adspixels')) return { data: [{ id: 'px' }] };
     if (call.path === 'me/permissions')
       return { data: META_SCOPES.map((permission) => ({ permission, status: 'granted' })) };
     return { data: [] };
   };
 
-  it('cherche Instagram avec le jeton de la Page et WhatsApp avec celui de l’utilisateur, comme AdFacile', async () => {
+  it('EC-META-07 : lit Instagram et WhatsApp de CETTE Page avec le jeton de la Page, sans chercher dans le portefeuille', async () => {
     const { graph, meta } = connecteur(sante);
     await meta.healthCheck(TOKEN, '1', 'P1');
     expect(graph.find('GET', 'P1')[0]?.params.access_token).toBe('JETON-PAGE');
-    expect(graph.find('GET', 'me/businesses')[0]?.params.access_token).toBe('JETON');
+    expect(graph.find('GET', 'me/businesses')).toEqual([]);
+    expect(graph.find('GET', 'P1').every((c) => c.params.access_token === 'JETON-PAGE')).toBe(true);
   });
 
   it('retombe sur le jeton de l’utilisateur quand la Page n’a pas de jeton propre', async () => {
@@ -295,6 +303,7 @@ describe('MetaConnector.healthCheck (F1)', () => {
     const items = await connecteur(sante).meta.healthCheck(TOKEN, '1', 'P1');
     expect(Object.fromEntries(items.map((i) => [i.key, i.status]))).toEqual({
       ad_account: 'ok',
+      business_portfolio: 'ok',
       payment_method: 'ok',
       page: 'ok',
       instagram: 'ok',
@@ -303,18 +312,93 @@ describe('MetaConnector.healthCheck (F1)', () => {
       permissions: 'ok',
     });
     expect(JSON.stringify(items)).not.toContain('JETON');
+    expect(items.find((i) => i.key === 'whatsapp')?.detail).toEqual({ number: '237650198196' });
+  });
+
+  it('EC-META-08 : funding_source en erreur de lecture = inconnu, pas « manquant » ; compte personnel = utilisable, sans portefeuille', async () => {
+    const lecture = connecteur((call) =>
+      call.path === 'act_1' && call.params.fields === 'funding_source,business'
+        ? failure({ code: 1, message: 'x' }, 500)
+        : sante(call),
+    );
+    const items = await lecture.meta.healthCheck(TOKEN, '1', 'P1');
+    expect(items.find((i) => i.key === 'payment_method')?.status).toBe('unknown');
+    expect(items.find((i) => i.key === 'business_portfolio')?.status).toBe('unknown');
+
+    const personnel = connecteur((call) =>
+      call.path === 'act_1' && call.params.fields === 'funding_source,business'
+        ? { funding_source: '1' }
+        : sante(call),
+    );
+    const perso = await personnel.meta.healthCheck(TOKEN, '1', 'P1');
+    expect(perso.find((i) => i.key === 'business_portfolio')).toMatchObject({
+      status: 'ok',
+      detail: { personal: true },
+    });
+    expect(perso.find((i) => i.key === 'payment_method')?.status).toBe('ok');
+  });
+
+  it('EC-META-07 : une lecture refusée de la Page rend WhatsApp et Instagram « inconnus », jamais « manquants »', async () => {
+    const items = await connecteur((call) =>
+      call.path === 'P1' ? failure({ code: 200, message: 'x' }, 403) : sante(call),
+    ).meta.healthCheck(TOKEN, '1', 'P1');
+    expect(items.find((i) => i.key === 'whatsapp')?.status).toBe('unknown');
+    expect(items.find((i) => i.key === 'instagram')?.status).toBe('unknown');
+  });
+
+  it('EC-META-06 : listPages rend le droit de publicité de chaque Page, sans jamais sortir son jeton', async () => {
+    const { meta } = connecteur((call) =>
+      call.path === 'me/accounts'
+        ? {
+            data: [
+              { id: 'P1', name: 'A', access_token: 'JETON-PAGE', tasks: ['ANALYZE'] },
+              { id: 'P2', name: 'B', tasks: ['ADVERTISE'] },
+              { id: 'P3', name: 'C' },
+            ],
+          }
+        : {},
+    );
+    const pages = await meta.listPages(TOKEN);
+    expect(pages.map((p) => p.canAdvertise)).toEqual([false, true, null]);
+    expect(JSON.stringify(pages)).not.toContain('JETON-PAGE');
+  });
+
+  it('EC-META-07 : readPagesLinks lit chaque Page avec son jeton ; une Page en échec n’empêche pas les autres', async () => {
+    const { graph, meta } = connecteur((call) => {
+      if (call.path === 'me/accounts')
+        return {
+          data: [
+            { id: 'P1', name: 'A', access_token: 'T1' },
+            { id: 'P2', name: 'B', access_token: 'T2' },
+          ],
+        };
+      if (call.path === 'P1') return failure({ code: 200, message: 'x' }, 403);
+      if (call.path === 'P2') return { has_whatsapp_number: false };
+      return {};
+    });
+    const links = await meta.readPagesLinks(TOKEN, ['P1', 'P2']);
+    expect(links.map((l) => [l.pageId, l.whatsapp.state])).toEqual([
+      ['P1', 'unknown'],
+      ['P2', 'none'],
+    ]);
+    expect(graph.find('GET', 'P2')[0]?.params.access_token).toBe('T2');
+    expect(graph.find('GET', 'me/accounts')).toHaveLength(1);
   });
 
   it('signale ce qui manque : paiement, Page, Instagram, WhatsApp, pixel, permissions', async () => {
     const vide = connecteur((call) => {
       if (call.path === 'me/permissions')
         return { data: [{ permission: 'ads_read', status: 'granted' }] };
+      if (call.path === 'me/adaccounts')
+        return { data: [{ id: 'act_1', name: 'Lyon', account_status: 1 }] };
+      if (call.path === 'P1') return { has_whatsapp_number: false };
       return { data: [] };
     });
     const items = await vide.meta.healthCheck(TOKEN, '1', 'P1');
     const statuts = Object.fromEntries(items.map((i) => [i.key, i.status]));
     expect(statuts).toMatchObject({
-      ad_account: 'missing',
+      ad_account: 'ok',
+      business_portfolio: 'ok',
       payment_method: 'missing',
       page: 'missing',
       instagram: 'missing',
@@ -323,6 +407,12 @@ describe('MetaConnector.healthCheck (F1)', () => {
       permissions: 'warning',
     });
     expect(items.find((i) => i.key === 'permissions')?.detail?.missing).toContain('ads_management');
+  });
+
+  it('compte absent de la liste de Meta : « manquant », et son paiement reste inconnu (rien à lire)', async () => {
+    const items = await connecteur(() => ({ data: [] })).meta.healthCheck(TOKEN, '1', 'P1');
+    expect(items.find((i) => i.key === 'ad_account')?.status).toBe('missing');
+    expect(items.find((i) => i.key === 'payment_method')?.status).toBe('unknown');
   });
 
   it('prévient quand le compte est inutilisable ou que les pixels sont à partager', async () => {

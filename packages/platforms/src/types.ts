@@ -36,12 +36,37 @@ export interface PlatformPage {
   id: string;
   name: string;
   category: string | null;
+  /**
+   * Droit de faire de la publicité avec cette Page (`tasks` de `me/accounts` : ADVERTISE, PROFILE_PLUS_ADVERTISE, MANAGE,
+   * PROFILE_PLUS_FULL_CONTROL). `null` ou absent : Meta ne l'a pas dit, donc inconnu (jamais une raison de bloquer).
+   */
+  canAdvertise?: boolean | null | undefined;
+}
+
+/** Ce que Meta dit d'un lien d'une Page : lu et absent, lu et présent, ou impossible à lire (jamais confondu avec « absent »). */
+export type LinkState<T> = { state: 'unknown' } | { state: 'none' } | { state: 'linked'; value: T };
+
+/** Instagram et WhatsApp reliés à UNE Page (lus avec le jeton de cette Page quand il existe). */
+export interface PageLinks {
+  pageId: string;
+  /** Identifiant du compte Instagram professionnel relié. */
+  instagram: LinkState<string>;
+  /** Numéro WhatsApp relié à la Page, en chiffres ; `null` : relié mais numéro non lisible. Donnée personnelle : jamais journalisée. */
+  whatsapp: LinkState<string | null>;
 }
 
 export interface HealthCheckItem {
   key:
-    'ad_account' | 'payment_method' | 'page' | 'instagram' | 'whatsapp' | 'pixel' | 'permissions';
-  status: 'ok' | 'missing' | 'warning';
+    | 'business_portfolio'
+    | 'ad_account'
+    | 'payment_method'
+    | 'page'
+    | 'instagram'
+    | 'whatsapp'
+    | 'pixel'
+    | 'permissions';
+  /** `unknown` : la lecture a échoué ou Meta n'a rien dit : ni « présent » ni « absent ». */
+  status: 'ok' | 'missing' | 'warning' | 'unknown';
   /** Identifiants utiles à l'écran (ex. pixel trouvé) ; jamais de jeton. */
   detail?: Record<string, string | number | boolean | null>;
 }
@@ -293,6 +318,11 @@ export interface PlatformConnector {
     adAccountId: string | null,
     pageId: string,
   ): Promise<HealthCheckItem[]>;
+  /**
+   * Instagram et WhatsApp reliés à chacune de ces Pages (lecture seule, en parallèle borné). Une lecture en échec sur une Page rend
+   * `unknown` pour elle seule, sans empêcher les autres.
+   */
+  readPagesLinks(token: PlatformToken, pageIds: readonly string[]): Promise<PageLinks[]>;
   createCampaign(token: PlatformToken, spec: PublishSpec): Promise<PlatformCampaignRefs>;
   /**
    * Modifie une campagne déjà publiée, sans la recréer. Une réponse perdue est suivie d'une LECTURE chez la plateforme, jamais d'un

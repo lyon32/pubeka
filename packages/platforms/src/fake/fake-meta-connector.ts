@@ -17,6 +17,7 @@ import type {
   PlatformAdAccount,
   PlatformCampaignRefs,
   PlatformConnector,
+  PageLinks,
   PlatformPage,
   PlatformRejection,
   PlatformStatus,
@@ -79,6 +80,13 @@ export class FakeMetaConnector implements PlatformConnector {
   private lookupFailures = 0;
   private lookupTruncated = false;
   private paymentMissing = false;
+  private paymentUnknown = false;
+  private personalAccount = false;
+  private pagesOverride: PlatformPage[] | undefined;
+  private readonly pageLinks = new Map<string, Partial<Omit<PageLinks, 'pageId'>>>();
+  private linksFailure: AppError | undefined;
+  /** Pages dont la lecture des liens a été demandée (pour vérifier « toutes les Pages actives »). */
+  readonly linksReadFor: string[] = [];
   private readonly stats = new Map<string, DailyStats[]>();
 
   constructor(private readonly options: FakeMetaOptions = {}) {}
@@ -88,6 +96,40 @@ export class FakeMetaConnector implements PlatformConnector {
   /** Le moyen de paiement du compte publicitaire est absent : toute création est refusée. */
   simulatePaymentMethodMissing(missing = true): void {
     this.paymentMissing = missing;
+  }
+
+  /** Meta ne dit pas si le compte a un moyen de paiement (lecture en erreur ou compte désactivé) : `unknown`, ni présent ni absent. */
+  simulatePaymentUnknown(unknown = true): void {
+    this.paymentUnknown = unknown;
+  }
+
+  /** Compte personnel : utilisable, sans portefeuille (`business` absent). */
+  simulatePersonalAccount(personal = true): void {
+    this.personalAccount = personal;
+  }
+
+  /** Remplace la liste des Pages que Meta rend (par défaut : une Page). Une Page peut porter `canAdvertise` (droit de publicité). */
+  simulatePages(pages: readonly PlatformPage[]): void {
+    this.pagesOverride = [...pages];
+  }
+
+  /** Liens d'une Page (par défaut : Instagram et WhatsApp reliés). Une Page sans entrée garde les valeurs par défaut. */
+  simulatePageLinks(pageId: string, links: Partial<Omit<PageLinks, 'pageId'>>): void {
+    this.pageLinks.set(pageId, links);
+  }
+
+  /** La lecture des liens de toutes les Pages échoue par cette erreur (par exemple un jeton révoqué). */
+  simulateLinksFailure(error: AppError): void {
+    this.linksFailure = error;
+  }
+
+  private linksOf(pageId: string): PageLinks {
+    const own = this.pageLinks.get(pageId);
+    return {
+      pageId,
+      instagram: own?.instagram ?? { state: 'linked', value: '17841400000000001' },
+      whatsapp: own?.whatsapp ?? { state: 'linked', value: '237650198196' },
+    };
   }
 
   /** Les `count` prochains appels échouent par une erreur passagère de Meta (`meta_error`). */
@@ -241,9 +283,19 @@ export class FakeMetaConnector implements PlatformConnector {
   }
 
   listPages(token: PlatformToken): Promise<PlatformPage[]> {
-    return this.respond(token, () => [
-      { id: '200000000001', name: 'Page de test', category: 'Boutique' },
-    ]);
+    return this.respond(
+      token,
+      () =>
+        this.pagesOverride ?? [{ id: '200000000001', name: 'Page de test', category: 'Boutique' }],
+    );
+  }
+
+  readPagesLinks(token: PlatformToken, pageIds: readonly string[]): Promise<PageLinks[]> {
+    return this.respond(token, () => {
+      if (this.linksFailure !== undefined) throw this.linksFailure;
+      this.linksReadFor.push(...pageIds);
+      return pageIds.map((id) => this.linksOf(id));
+    });
   }
 
   private grantedPermissions: readonly string[] = [
@@ -297,11 +349,27 @@ export class FakeMetaConnector implements PlatformConnector {
       const items: HealthCheckItem[] = [];
       if (adAccountId !== null) {
         items.push(ok('ad_account'), {
+          key: 'business_portfolio',
+          status: 'ok',
+          detail: { personal: this.personalAccount },
+        });
+        items.push({
           key: 'payment_method',
-          status: this.paymentMissing ? 'missing' : 'ok',
+          status: this.paymentUnknown ? 'unknown' : this.paymentMissing ? 'missing' : 'ok',
         });
       }
-      items.push(ok('page'), ok('instagram'), ok('whatsapp'));
+      const links = this.linksOf(pageId);
+      items.push(
+        ok('page'),
+        links.instagram.state === 'linked'
+          ? { key: 'instagram', status: 'ok', detail: { id: links.instagram.value } }
+          : { key: 'instagram', status: links.instagram.state === 'none' ? 'missing' : 'unknown' },
+        links.whatsapp.state === 'linked'
+          ? links.whatsapp.value === null
+            ? ok('whatsapp')
+            : { key: 'whatsapp', status: 'ok', detail: { number: links.whatsapp.value } }
+          : { key: 'whatsapp', status: links.whatsapp.state === 'none' ? 'missing' : 'unknown' },
+      );
       if (adAccountId !== null) items.push(ok('pixel'));
       items.push(ok('permissions'));
       return items;

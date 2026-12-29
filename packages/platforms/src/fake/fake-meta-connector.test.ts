@@ -235,3 +235,25 @@ describe('FakeMetaConnector — pannes de résultat incertain (EC-META-05)', () 
     expect(await fake.getStatus(token, refs)).toEqual({ status: 'stopped', rawStatus: 'DELETED' });
   });
 });
+
+describe('FakeMetaConnector : liens des Pages et paiement inconnu (EC-META-07, EC-META-08)', () => {
+  it('rend les liens de chaque Page demandée, avec des valeurs simulables page par page', async () => {
+    const fake = new FakeMetaConnector();
+    fake.simulatePageLinks('2', { whatsapp: { state: 'unknown' }, instagram: { state: 'none' } });
+    const links = await fake.readPagesLinks(TOKEN, ['1', '2']);
+    expect(links.map((l) => [l.pageId, l.whatsapp.state, l.instagram.state])).toEqual([
+      ['1', 'linked', 'linked'],
+      ['2', 'unknown', 'none'],
+    ]);
+    expect(fake.linksReadFor).toEqual(['1', '2']);
+  });
+
+  it('le paiement inconnu et le compte personnel se voient dans le bilan', async () => {
+    const fake = new FakeMetaConnector();
+    fake.simulatePaymentUnknown();
+    fake.simulatePersonalAccount();
+    const items = await fake.healthCheck(TOKEN, 'act_1', '1');
+    expect(items.find((i) => i.key === 'payment_method')?.status).toBe('unknown');
+    expect(items.find((i) => i.key === 'business_portfolio')?.detail).toEqual({ personal: true });
+  });
+});

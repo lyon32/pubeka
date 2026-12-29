@@ -15,6 +15,7 @@ import type {
   HealthCheckItem,
   LocationMatch,
   LocationQuery,
+  PageLinks,
   PlatformAdAccount,
   PlatformCampaignRefs,
   PlatformConnector,
@@ -29,13 +30,13 @@ import type {
 } from '../types';
 import {
   actId,
-  getConnectedInstagramAccount,
-  getWhatsAppAccounts,
   getGrantedPermissions,
   getPixelsOverview,
   getUserPages,
   pageTokenOrUser,
   listAdAccountsWithPixels,
+  readAdAccountFacts,
+  readPageLinks,
 } from './accounts';
 import { deleteCampaignOnMeta, updateCampaignStatus } from './campaign-actions';
 import { createFullCampaign, normalizeObjective } from './create-campaign';
@@ -225,7 +226,8 @@ const reviewSchema = z.looseObject({
   ad_review_feedback: z.unknown().optional(),
 });
 const tokenExchangeSchema = tokenSchema;
-const fundingSchema = z.looseObject({ funding_source: z.string().optional() });
+/** Pages lues en même temps par `readPagesLinks` : borné pour ne pas saturer la Graph API. */
+const PAGE_LINKS_CONCURRENCY = 4;
 
 const toInt = (v: string | undefined): number => {
   const n = Number.parseInt(v ?? '', 10);
@@ -338,12 +340,35 @@ export class MetaConnector implements PlatformConnector {
   listPages(token: PlatformToken): Promise<PlatformPage[]> {
     // Le jeton propre de la Page ne sort jamais du connecteur.
     return this.run(async () =>
-      (await getUserPages(this.graph, token.accessToken)).map(({ id, name, category }) => ({
-        id,
-        name,
-        category,
-      })),
+      (await getUserPages(this.graph, token.accessToken)).map(
+        ({ id, name, category, canAdvertise }) => ({ id, name, category, canAdvertise }),
+      ),
     );
+  }
+
+  readPagesLinks(token: PlatformToken, pageIds: readonly string[]): Promise<PageLinks[]> {
+    return this.run(async () => {
+      const pages = await getUserPages(this.graph, token.accessToken);
+      const results: PageLinks[] = [];
+      for (let start = 0; start < pageIds.length; start += PAGE_LINKS_CONCURRENCY) {
+        const batch = pageIds.slice(start, start + PAGE_LINKS_CONCURRENCY);
+        results.push(
+          ...(await Promise.all(
+            batch.map((id) =>
+              readPageLinks(
+                this.graph,
+                id,
+                pageTokenOrUser(
+                  pages.find((p) => p.id === id),
+                  token.accessToken,
+                ),
+              ),
+            ),
+          )),
+        );
+      }
+      return results;
+    });
   }
 
   /**
@@ -437,35 +462,44 @@ export class MetaConnector implements PlatformConnector {
               },
         );
 
-        // Moyen de paiement : sans `funding_source`, des publicités peuvent être créées mais ne sont pas diffusées.
-        const funding = await this.graph
-          .get(account, { fields: 'funding_source', access_token: t })
-          .then((raw) => fundingSchema.parse(raw).funding_source)
-          .catch(() => undefined);
-        items.push({ key: 'payment_method', status: funding ? 'ok' : 'missing' });
+        // C'est le COMPTE publicitaire qui paie, pas la Page. Sans moyen de paiement, des publicités peuvent être créées mais ne sont pas
+        // diffusées ; une lecture impossible n'est pas une absence (EC-META-08).
+        const facts = await readAdAccountFacts(this.graph, account, t, found?.usable === true);
+        items.push(
+          facts.portfolio === 'unknown'
+            ? { key: 'business_portfolio', status: 'unknown' }
+            : {
+                key: 'business_portfolio',
+                status: 'ok',
+                detail: { personal: facts.portfolio === 'personal' },
+              },
+          {
+            key: 'payment_method',
+            status:
+              facts.payment === 'present'
+                ? 'ok'
+                : facts.payment === 'missing'
+                  ? 'missing'
+                  : 'unknown',
+          },
+        );
       }
 
       items.push({ key: 'page', status: pages.some((p) => p.id === pageId) ? 'ok' : 'missing' });
 
-      // Comme AdFacile : Instagram se cherche avec le jeton de la Page quand il existe, sinon celui de l'utilisateur.
+      // Instagram et WhatsApp : ceux de CETTE Page, lus avec son jeton quand il existe (sinon celui de l'utilisateur). Un compte WhatsApp
+      // du portefeuille n'est pas un lien de la Page ; une lecture impossible est « inconnu », jamais « manquant » (EC-META-07).
       const page = pages.find((p) => p.id === pageId);
-      const instagram = await getConnectedInstagramAccount(
-        this.graph,
-        pageId,
-        pageTokenOrUser(page, t),
-      );
+      const links = await readPageLinks(this.graph, pageId, pageTokenOrUser(page, t));
       items.push(
-        instagram
-          ? { key: 'instagram', status: 'ok', detail: { id: instagram.id } }
-          : { key: 'instagram', status: 'missing' },
-      );
-
-      // WhatsApp est lié au Business Manager, pas à la Page : recherche avec le jeton de l'utilisateur (comme AdFacile).
-      const whatsapp = await getWhatsAppAccounts(this.graph, t);
-      items.push(
-        whatsapp
-          ? { key: 'whatsapp', status: 'ok', detail: { id: whatsapp.id } }
-          : { key: 'whatsapp', status: 'missing' },
+        links.instagram.state === 'linked'
+          ? { key: 'instagram', status: 'ok', detail: { id: links.instagram.value } }
+          : { key: 'instagram', status: links.instagram.state === 'none' ? 'missing' : 'unknown' },
+        links.whatsapp.state === 'linked'
+          ? links.whatsapp.value === null
+            ? { key: 'whatsapp', status: 'ok' }
+            : { key: 'whatsapp', status: 'ok', detail: { number: links.whatsapp.value } }
+          : { key: 'whatsapp', status: links.whatsapp.state === 'none' ? 'missing' : 'unknown' },
       );
 
       if (account !== null) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MetaGraphError } from './errors';
-import { failure, FakeGraph } from './fake-graph.test-helper';
+import { failure, FakeGraph, type GraphReply } from './fake-graph.test-helper';
 import {
   describeAdAccountStatus,
   getAdAccountPixels,
@@ -14,6 +14,8 @@ import {
   getWhatsAppAccounts,
   listAdAccountsWithPixels,
   pageTokenOrUser,
+  readAdAccountFacts,
+  readPageLinks,
 } from './accounts';
 import { toAppError } from './errors';
 
@@ -238,8 +240,14 @@ describe('Pages et permissions', () => {
     }));
     const pages = await getUserPages(graph.client(), 'jeton');
     expect(pages).toEqual([
-      { id: 'P1', name: 'Lyon Deals', category: 'Boutique', accessToken: 'JETON-PAGE' },
-      { id: 'P2', name: 'P2', category: null, accessToken: null },
+      {
+        id: 'P1',
+        name: 'Lyon Deals',
+        category: 'Boutique',
+        accessToken: 'JETON-PAGE',
+        canAdvertise: null,
+      },
+      { id: 'P2', name: 'P2', category: null, accessToken: null, canAdvertise: null },
     ]);
     expect(graph.calls[0]?.params.fields).toMatch(/access_token/);
   });
@@ -367,4 +375,151 @@ it('MetaGraphError garde le statut HTTP et le message technique pour le diagnost
     .catch((e: unknown) => e);
   expect(error).toBeInstanceOf(MetaGraphError);
   expect(error).toMatchObject({ httpStatus: 400, message: 'Invalid parameter' });
+});
+
+describe('EC-META-06 : droit de publicité de la Page (`tasks` de me/accounts)', () => {
+  const pagesAvec = (tasks: unknown) =>
+    new FakeGraph(() => ({
+      data: [{ id: 'P1', name: 'Lyon', ...(tasks === undefined ? {} : { tasks }) }],
+    }));
+
+  it.each([
+    [['ADVERTISE'], true],
+    [['CREATE_CONTENT', 'PROFILE_PLUS_ADVERTISE'], true],
+    [['MANAGE'], true],
+    [['PROFILE_PLUS_FULL_CONTROL'], true],
+    [['ANALYZE', 'CREATE_CONTENT'], false],
+    [[], false],
+  ])('tasks %j → droit de publicité %s', async (tasks, attendu) => {
+    const pages = await getUserPages(pagesAvec(tasks).client(), 'jeton');
+    expect(pages[0]?.canAdvertise).toBe(attendu);
+  });
+
+  it('`tasks` absent de la réponse : inconnu (null), jamais « sans droit »', async () => {
+    const pages = await getUserPages(pagesAvec(undefined).client(), 'jeton');
+    expect(pages[0]?.canAdvertise).toBeNull();
+  });
+});
+
+describe('EC-META-07 : Instagram et WhatsApp reliés à CETTE Page', () => {
+  const lien = (page: Record<string, unknown> | 'refus' | 'revoque') =>
+    new FakeGraph((call) => {
+      if (call.path !== 'P1') return {};
+      if (page === 'refus') return refus('non');
+      if (page === 'revoque') return failure({ code: 190, message: 'x' }, 401);
+      return page;
+    });
+
+  it('numéro relié à la Page : lié, numéro normalisé, lu avec le jeton de la Page', async () => {
+    const graph = lien({ whatsapp_number: '+237 650 198 196', has_whatsapp_number: true });
+    const links = await readPageLinks(graph.client(), 'P1', 'JETON-PAGE');
+    expect(links.whatsapp).toEqual({ state: 'linked', value: '237650198196' });
+    expect(graph.calls.every((c) => c.params.access_token === 'JETON-PAGE')).toBe(true);
+    expect(graph.calls.some((c) => c.path === 'me/businesses')).toBe(false);
+  });
+
+  it('un compte WhatsApp du portefeuille n’est PAS un lien de la Page', async () => {
+    const graph = new FakeGraph((call) =>
+      call.path === 'P1'
+        ? { has_whatsapp_number: false, has_whatsapp_business_number: false }
+        : call.path === 'me/businesses'
+          ? { data: [{ id: 'B1' }] }
+          : { data: [{ id: 'WA', phone_number: '+237600000000' }] },
+    );
+    expect((await readPageLinks(graph.client(), 'P1', 'jeton')).whatsapp).toEqual({
+      state: 'none',
+    });
+  });
+
+  it('lié sans numéro lisible : lié, numéro null', async () => {
+    const links = await readPageLinks(
+      lien({ has_whatsapp_business_number: true }).client(),
+      'P1',
+      'jeton',
+    );
+    expect(links.whatsapp).toEqual({ state: 'linked', value: null });
+  });
+
+  it('lecture refusée : inconnu, ni lié ni non lié', async () => {
+    const links = await readPageLinks(lien('refus').client(), 'P1', 'jeton');
+    expect(links.whatsapp).toEqual({ state: 'unknown' });
+    expect(links.instagram).toEqual({ state: 'unknown' });
+  });
+
+  it('réponse sans aucun des champs WhatsApp (droits absents) : inconnu', async () => {
+    const links = await readPageLinks(lien({ id: 'P1' }).client(), 'P1', 'jeton');
+    expect(links.whatsapp).toEqual({ state: 'unknown' });
+  });
+
+  it('Instagram : lié, absent, ou inconnu en cas d’erreur', async () => {
+    const lie = await readPageLinks(
+      lien({
+        instagram_business_account: { id: '17841400000000001' },
+        has_whatsapp_number: false,
+      }).client(),
+      'P1',
+      'jeton',
+    );
+    expect(lie.instagram).toEqual({ state: 'linked', value: '17841400000000001' });
+    const sans = await readPageLinks(
+      lien({ id: 'P1', has_whatsapp_number: false }).client(),
+      'P1',
+      'jeton',
+    );
+    expect(sans.instagram).toEqual({ state: 'none' });
+  });
+
+  it('jeton révoqué : l’erreur remonte (la connexion est à refaire), jamais « non lié »', async () => {
+    await expect(readPageLinks(lien('revoque').client(), 'P1', 'jeton')).rejects.toBeInstanceOf(
+      MetaGraphError,
+    );
+  });
+
+  it('le numéro n’apparaît dans aucune erreur lorsque la lecture échoue', async () => {
+    const graph = lien('refus');
+    const links = await readPageLinks(graph.client(), 'P1', 'jeton');
+    expect(JSON.stringify(links)).not.toMatch(/\d{8}/);
+  });
+});
+
+describe('EC-META-08 : moyen de paiement et portefeuille du compte publicitaire', () => {
+  const compte = (reply: GraphReply | Record<string, unknown>) =>
+    new FakeGraph((call) => (call.path === 'act_1' ? reply : {}));
+
+  it('funding_source présent, portefeuille présent : paiement présent, compte dans un portefeuille', async () => {
+    const graph = compte({ funding_source: '123', business: { id: 'B1', name: 'Entreprise' } });
+    expect(await readAdAccountFacts(graph.client(), 'act_1', 'jeton', true)).toEqual({
+      payment: 'present',
+      portfolio: 'portfolio',
+    });
+    expect(graph.calls[0]?.params.fields).toBe('funding_source,business');
+  });
+
+  it('compte actif, lecture réussie sans funding_source : aucun moyen de paiement ; sans business : compte personnel', async () => {
+    expect(
+      await readAdAccountFacts(compte({ id: 'act_1' }).client(), 'act_1', 'jeton', true),
+    ).toEqual({ payment: 'missing', portfolio: 'personal' });
+  });
+
+  it('lecture en erreur : inconnu, jamais « absent »', async () => {
+    const facts = await readAdAccountFacts(compte(refus('non')).client(), 'act_1', 'jeton', true);
+    expect(facts).toEqual({ payment: 'unknown', portfolio: 'unknown' });
+  });
+
+  it('compte désactivé sans funding_source (Meta ne le donne pas) : inconnu ; portefeuille lu quand même', async () => {
+    const facts = await readAdAccountFacts(
+      compte({ business: { id: 'B1' } }).client(),
+      'act_1',
+      'jeton',
+      false,
+    );
+    expect(facts).toEqual({ payment: 'unknown', portfolio: 'portfolio' });
+  });
+
+  it('jeton révoqué : l’erreur remonte (meta_token_expired), jamais « absent »', async () => {
+    const graph = compte(failure({ code: 190, message: 'x' }, 401));
+    await expect(readAdAccountFacts(graph.client(), 'act_1', 'jeton', true)).rejects.toBeInstanceOf(
+      MetaGraphError,
+    );
+  });
 });

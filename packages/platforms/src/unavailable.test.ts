@@ -45,6 +45,7 @@ describe.each([
       connector.listGrantedPermissions(TOKEN),
       connector.searchLocations(TOKEN, { name: 'Douala', type: 'city' }),
       connector.healthCheck(TOKEN, 'a', 'p'),
+      connector.readPagesLinks(TOKEN, ['p']),
       connector.createCampaign(TOKEN, SPEC),
       connector.updateCampaign(TOKEN, REFS, {}),
       connector.pause(TOKEN, REFS),

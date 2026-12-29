@@ -5,6 +5,7 @@ import type {
   DeliveryEstimate,
   HealthCheckItem,
   LocationMatch,
+  PageLinks,
   Platform,
   PlatformAdAccount,
   PlatformCampaignRefs,
@@ -48,6 +49,9 @@ export class UnavailableConnector implements PlatformConnector {
     return Promise.reject(this.refusal());
   }
   healthCheck(): Promise<HealthCheckItem[]> {
+    return Promise.reject(this.refusal());
+  }
+  readPagesLinks(): Promise<PageLinks[]> {
     return Promise.reject(this.refusal());
   }
   createCampaign(): Promise<PlatformCampaignRefs> {
