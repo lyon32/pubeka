@@ -5,7 +5,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { z } from 'zod';
-import { ApiError, apiFetch } from '../../lib/api';
+import { ApiError, apiFetch, isPageLost } from '../../lib/api';
 import { balanceKey } from '../generation/api';
 import { pagesKey } from '../meta-connection/api';
 import { MemberSchema, membersKey } from '../settings/members-api';
@@ -402,7 +402,11 @@ export function useCheckout(workspaceId: string) {
         void client.invalidateQueries({ queryKey: paymentsKey(workspaceId) });
       }
       // Le choix ne tient plus (402 : il en faut un ; 400 : il n'est plus valable) : les Pages, l'équipe et les limites ont changé.
-      if (error instanceof ApiError && (error.status === 402 || error.status === 400)) {
+      // Une Page gardée a été perdue chez Meta (409 `page_lost`) : même relecture, la liste montre alors la Page perdue.
+      if (
+        isPageLost(error) ||
+        (error instanceof ApiError && (error.status === 402 || error.status === 400))
+      ) {
         void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
         void client.invalidateQueries({ queryKey: planChoiceKey(workspaceId) });
         void client.invalidateQueries({ queryKey: pagesKey(workspaceId) });

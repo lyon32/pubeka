@@ -13,7 +13,7 @@ import {
   formatXaf,
 } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useUiLocale } from '../campaigns/money';
 import { useCheckout, usePlanChoice, type Billing, type BillingPlan, type PlanCode } from './api';
 import { formatLongDate, lastUsableDay, upgradeOffer, type BillingState } from './billing-model';
@@ -44,7 +44,6 @@ const DEAD_ENDS: readonly CheckoutErrorKind[] = [
   'not_higher_plan',
   'payment_not_pending',
   'conflict',
-  'page_lost',
   'forbidden',
   'suspended',
 ];
@@ -142,7 +141,8 @@ function CheckoutBody({
   const locale = useUiLocale();
   const checkout = useCheckout(workspaceId);
   const [qtyText, setQtyText] = useState('5');
-  const [selection, setSelection] = useState<KeepSelection>(EMPTY_SELECTION);
+  const [picked, setSelection] = useState<KeepSelection>(EMPTY_SELECTION);
+  const errorRef = useRef<HTMLParagraphElement>(null);
 
   const plan =
     request.purpose === 'credits'
@@ -170,10 +170,27 @@ function CheckoutBody({
   const unavailable = request.purpose === 'upgrade' && offer === null;
 
   // Formule plus petite : le choix se fait AVANT de payer (d'après les chiffres déjà chargés), jamais en découvrant une erreur.
-  const needs =
+  const baseNeeds =
     request.purpose === 'subscription' && plan !== null ? keepNeeds(plan, billing.quotas) : null;
+  const planChoice = usePlanChoice(
+    workspaceId,
+    baseNeeds !== null && (baseNeeds.pages || baseNeeds.members),
+  );
+  // Une Page perdue chez Meta ne compte pas et ne se garde pas : la liste relue (après un refus `page_lost`, ou à l'ouverture) recalcule
+  // le nombre à garder ; si le choix n'est plus nécessaire, il disparaît. Aucune copie d'état : tout est dérivé de la liste du serveur.
+  const lostIds = new Set(
+    (planChoice.data?.pages ?? []).filter((page) => page.lost).map((page) => page.id),
+  );
+  const livePages = (planChoice.data?.pages ?? []).filter((page) => !page.lost).length;
+  const needs =
+    baseNeeds !== null && planChoice.data !== undefined && lostIds.size > 0
+      ? { ...baseNeeds, pagesActive: livePages, pages: livePages > baseNeeds.pagesLimit }
+      : baseNeeds;
   const choosing = needs !== null && (needs.pages || needs.members);
-  const planChoice = usePlanChoice(workspaceId, choosing);
+  const selection: KeepSelection =
+    lostIds.size === 0
+      ? picked
+      : { ...picked, pageIds: picked.pageIds.filter((id) => !lostIds.has(id)) };
   const choiceDone =
     needs === null || !choosing || (keepReady(needs, selection) && planChoice.isSuccess);
 
@@ -181,6 +198,13 @@ function CheckoutBody({
   const deadEnd = kind !== null && DEAD_ENDS.includes(kind);
   const busy = checkout.isPending || checkout.isSuccess;
   const ready = amountXaf !== null && !unavailable && choiceDone;
+
+  // Le refus est annoncé tout de suite : il prend le focus (dans la fenêtre) et se fait voir, même au bas d'une fenêtre qui défile.
+  useEffect(() => {
+    if (kind !== 'page_lost') return;
+    errorRef.current?.focus();
+    errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [kind]);
 
   const pay = (): void => {
     if (busy || !ready) return;
@@ -246,7 +270,12 @@ function CheckoutBody({
         {request.purpose === 'credits' ? t('checkout.note_credits') : t('checkout.note_plan')}
       </p>
       {kind === null ? null : (
-        <p role="alert" className="text-error font-semibold">
+        <p
+          ref={errorRef}
+          tabIndex={-1}
+          role="alert"
+          className="text-error font-semibold outline-none"
+        >
           {t(`checkout.error.${kind}`)}
         </p>
       )}
