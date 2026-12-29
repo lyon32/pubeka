@@ -94,6 +94,44 @@ describeRoute('startMetaConnect', {
     expect(res2.status).toBe(400);
   },
   extra: {
+    "APPFLOW §6.1 : Meta refuse avant l'écran d'accord (error_code sans state) → redirection, jamais de JSON": async () => {
+      const s = await seedWorkspace();
+      const res = await callback(
+        callbackRequest(s.owner.headers, {
+          error_code: '1349186',
+          error_message: 'Feature Unavailable: This feature is not available at this time.',
+        }),
+      );
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('/reglages/comptes-meta?meta=error&reason=meta');
+      expect(await connectionRows(s.workspace.id)).toHaveLength(0);
+    },
+    'sans state valide, même avec un code : rien échangé, rien écrit, aucun texte de Meta réaffiché': async () => {
+      const s = await seedWorkspace();
+      const long = 'x'.repeat(5000);
+      for (const query of [
+        {},
+        { code: 'c' },
+        { state: '', code: 'c' },
+        { state: long, code: 'c' },
+        { error_message: long, error_code: '12' },
+        { error_code: 'abc<script>', error_message: 'Mauvais texte' },
+        { error_description: long },
+      ]) {
+        const res = await callback(callbackRequest(s.owner.headers, query));
+        expect(res.status).toBe(302);
+        const location = res.headers.get('location') ?? '';
+        expect(location).toMatch(/^\/reglages\/comptes-meta\?meta=error&reason=(state|meta)$/);
+      }
+      expect(await connectionRows(s.workspace.id)).toHaveLength(0);
+    },
+    'un paramètre répété ne donne pas de JSON': async () => {
+      const s = await seedWorkspace();
+      const res = await callback(
+        call('GET', '/meta/callback?state=a&state=b&error_code=1&error_code=2', s.owner.headers),
+      );
+      expect(res.status).toBe(302);
+    },
     'EC-META : espace en lecture seule → 403 workspace_read_only': async () => {
       const ro = await seedWorkspace({ status: 'read_only' });
       const id = ro.workspace.id;
@@ -165,11 +203,7 @@ describeRoute('metaCallback', {
     expect(res.headers.get('location')).toBe('/reglages/comptes-meta?meta=error&reason=forbidden');
     expect(await connectionRows(s.workspace.id)).toHaveLength(0);
   },
-  invalidBody: async () => {
-    const s = await seedWorkspace();
-    const res = await callback(callbackRequest(s.owner.headers, { code: 'sans-state' }));
-    expect(res.status).toBe(400);
-  },
+  invalidBody: na('aucun paramètre ne donne un 400 : toujours une redirection (APPFLOW §6.1)'),
   extra: {
     'EC-META : un state rejoué est refusé (usage unique)': async () => {
       const s = await seedWorkspace();

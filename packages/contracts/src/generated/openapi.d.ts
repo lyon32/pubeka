@@ -258,7 +258,7 @@ export interface paths {
         /**
          * Retour de la fenêtre Facebook (redirection vers l'application)
          * @description Vérifie le paramètre `state` (signature, durée, utilisateur de la session, usage unique), échange le code, chiffre et stocke le jeton, puis enregistre les comptes publicitaires et les Pages.
-         *     Toujours une redirection 302 vers `/bienvenue/meta` ou `/reglages/comptes-meta` (selon `return_to` de la demande) avec `?meta=connected`, ou `?meta=error&reason=denied|state|meta` (APPFLOW §6.1 : « La connexion n'a pas abouti »). Sans session : 401.
+         *     Toujours une redirection 302 vers `/bienvenue/meta` ou `/reglages/comptes-meta` (selon `return_to` de la demande) avec `?meta=connected`, ou `?meta=error&reason=denied|state|forbidden|meta` (APPFLOW §6.1 : « La connexion n'a pas abouti »). Sans `state` valide (absent, vide, trop long, expiré, déjà servi), rien n'est échangé ni écrit : `reason=state`, ou `reason=meta` quand Meta a refusé avant l'écran d'accord (`error_code` sans `state`). Aucun paramètre ne donne un 400. Sans session : 401.
          */
         get: operations["metaCallback"];
         put?: never;
@@ -4113,9 +4113,10 @@ export interface operations {
     };
     metaCallback: {
         parameters: {
-            query: {
+            query?: {
                 code?: string;
-                state: string;
+                state?: string;
+                error_code?: string;
                 error?: string;
                 error_reason?: string;
                 error_description?: string;
@@ -4133,7 +4134,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
