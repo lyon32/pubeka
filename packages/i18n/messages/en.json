@@ -1469,7 +1469,7 @@
           },
           "no_answer": {
             "title": "Pubeka got no answer.",
-            "body": "We do not know whether your ad was sent. Check your campaigns before trying again: if it is there, do not press again. Otherwise you can try again, you will not be charged twice.",
+            "body": "We do not know whether your ad was sent. Check your campaigns before trying again: if it is there, do not press again. Otherwise you can try again, your ad will not go out twice.",
             "action": "Try again"
           },
           "unknown": {

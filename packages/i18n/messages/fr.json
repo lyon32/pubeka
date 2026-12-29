@@ -1469,7 +1469,7 @@
           },
           "no_answer": {
             "title": "Pubeka n’a pas eu de réponse.",
-            "body": "On ne sait pas si ta publication est partie. Regarde dans tes campagnes avant de recommencer : si elle y est, n’appuie pas de nouveau. Sinon, tu peux réessayer, tu ne seras pas facturé deux fois.",
+            "body": "On ne sait pas si ta publication est partie. Regarde dans tes campagnes avant de recommencer : si elle y est, n’appuie pas de nouveau. Sinon, tu peux réessayer, ta publicité ne partira pas deux fois.",
             "action": "Réessayer"
           },
           "unknown": {

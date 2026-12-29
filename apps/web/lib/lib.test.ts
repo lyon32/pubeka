@@ -14,6 +14,8 @@ function hangingFetch(): ReturnType<typeof vi.fn> {
   const mock = vi.fn(
     (_url: string, init: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
+        // Comme le vrai `fetch` : un signal déjà annulé refuse tout de suite.
+        if (init.signal?.aborted === true) reject(new DOMException('annulé', 'AbortError'));
         init.signal?.addEventListener('abort', () => {
           reject(new DOMException('annulé', 'AbortError'));
         });
@@ -141,5 +143,56 @@ describe("apiFetch : délai d'attente (serveur qui ne répond jamais)", () => {
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ id: 'a' })));
     await apiFetch('/me', z.object({ id: z.string() }));
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('apiFetch : navigateurs sans AbortSignal.any (Chrome < 116, Safari < 17.4)', () => {
+  function withoutSignalAny(): void {
+    vi.stubGlobal(
+      'AbortSignal',
+      Object.assign(function () {}, { any: undefined }),
+    );
+  }
+
+  it('une lecture avec le signal de TanStack Query marche', async () => {
+    withoutSignalAny();
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ id: 'a' })));
+    const controller = new AbortController();
+    await expect(
+      apiFetch('/me', z.object({ id: z.string() }), { signal: controller.signal }),
+    ).resolves.toEqual({ id: 'a' });
+  });
+
+  it("l'annulation voulue reste une annulation, y compris signal déjà annulé", async () => {
+    withoutSignalAny();
+    hangingFetch();
+    const controller = new AbortController();
+    const pending = apiFetch('/me', z.unknown(), { signal: controller.signal }).catch(
+      (e: unknown) => e,
+    );
+    controller.abort();
+    expect(await pending).toMatchObject({ name: 'AbortError' });
+    const done = new AbortController();
+    done.abort();
+    const again = await apiFetch('/me', z.unknown(), { signal: done.signal }).catch(
+      (e: unknown) => e,
+    );
+    expect(again).not.toBeInstanceOf(ApiTimeoutError);
+    expect(again).toMatchObject({ name: 'AbortError' });
+  });
+
+  it('le délai reste un ApiTimeoutError et le signal de l’appelant ne garde aucun écouteur', async () => {
+    withoutSignalAny();
+    vi.useFakeTimers();
+    hangingFetch();
+    const controller = new AbortController();
+    const add = vi.spyOn(controller.signal, 'addEventListener');
+    const remove = vi.spyOn(controller.signal, 'removeEventListener');
+    const pending = apiFetch('/me', z.unknown(), { signal: controller.signal }).catch(
+      (e: unknown) => e,
+    );
+    await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1);
+    expect(await pending).toBeInstanceOf(ApiTimeoutError);
+    expect(remove).toHaveBeenCalledTimes(add.mock.calls.length);
   });
 });

@@ -82,13 +82,19 @@ export async function apiFetch<S extends z.ZodType>(
   } else if (init.headers !== undefined) {
     request.headers = init.headers;
   }
-  // Délai propre (minuteur simple, testable à l'horloge simulée) combiné au signal de l'appelant : son annulation reste une annulation.
-  const timeout = new AbortController();
+  // Un seul contrôleur : le délai ET l'annulation de l'appelant l'abattent (pas d'`AbortSignal.any`, absent avant Chrome 116 / Safari 17.4).
+  const controller = new AbortController();
+  let timedOut = false;
   const timer = setTimeout(() => {
-    timeout.abort();
+    timedOut = true;
+    controller.abort();
   }, API_TIMEOUT_MS);
-  request.signal =
-    init.signal === undefined ? timeout.signal : AbortSignal.any([init.signal, timeout.signal]);
+  const onCallerAbort = (): void => {
+    controller.abort();
+  };
+  if (init.signal?.aborted === true) controller.abort();
+  else init.signal?.addEventListener('abort', onCallerAbort);
+  request.signal = controller.signal;
   try {
     const response = await fetch(`/api/v1${path}`, request);
     const payload: unknown =
@@ -96,11 +102,12 @@ export async function apiFetch<S extends z.ZodType>(
     if (!response.ok) throw new ApiError(response.status, isProblem(payload) ? payload : null);
     return schema.parse(payload);
   } catch (error) {
-    if (timeout.signal.aborted && init.signal?.aborted !== true) {
+    if (timedOut && init.signal?.aborted !== true) {
       throw new ApiTimeoutError((init.method ?? 'GET') !== 'GET');
     }
     throw error;
   } finally {
     clearTimeout(timer);
+    init.signal?.removeEventListener('abort', onCallerAbort);
   }
 }
