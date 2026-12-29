@@ -11,10 +11,16 @@ export function Switch({
   onClick,
   onFocus,
   onBlur,
+  onKeyDown,
   ...props
 }: ComponentProps<typeof SwitchPrimitive.Root>) {
   // Désactivé pendant une attente : il garde le focus en `aria-disabled` et ne bascule plus (TR-ACC-01).
-  const safe = useFocusSafeDisabled<HTMLButtonElement>(disabled, { onClick, onFocus, onBlur });
+  const safe = useFocusSafeDisabled<HTMLButtonElement>(disabled, {
+    onClick,
+    onFocus,
+    onBlur,
+    onKeyDown,
+  });
   return (
     <SwitchPrimitive.Root
       className={cn(
@@ -27,6 +33,7 @@ export function Switch({
       onClick={safe.onClick}
       onFocus={safe.onFocus}
       onBlur={safe.onBlur}
+      onKeyDown={safe.onKeyDown}
     >
       <span
         aria-hidden="true"

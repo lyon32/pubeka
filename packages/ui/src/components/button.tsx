@@ -43,22 +43,29 @@ export function Button({
   onClick,
   onFocus,
   onBlur,
+  onKeyDown,
   ...props
 }: ButtonProps) {
   const Comp = asChild ? Slot.Root : 'button';
-  const safe = useFocusSafeDisabled<HTMLButtonElement>(disabled, { onClick, onFocus, onBlur });
+  const safe = useFocusSafeDisabled<HTMLButtonElement>(disabled, {
+    onClick,
+    onFocus,
+    onBlur,
+    onKeyDown,
+  });
   return (
     <Comp
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
       {...(asChild
-        ? { disabled, 'aria-disabled': props['aria-disabled'], onClick, onFocus, onBlur }
+        ? { disabled, 'aria-disabled': props['aria-disabled'], onClick, onFocus, onBlur, onKeyDown }
         : {
             disabled: safe.disabled,
             'aria-disabled': safe['aria-disabled'] ?? props['aria-disabled'],
             onClick: safe.onClick,
             onFocus: safe.onFocus,
             onBlur: safe.onBlur,
+            onKeyDown: safe.onKeyDown,
           })}
     />
   );

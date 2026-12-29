@@ -109,3 +109,26 @@ test('TR-ACC-01 : kit de marque : Entrée dans un champ garde le focus dans ce c
   expect(gate.count()).toBe(1);
   await gate.release();
 });
+
+test('TR-ACC-01 : Entrée gardée sur « Payer » : après un échec, la répétition ne lance pas « Réessayer »', async ({
+  page,
+}) => {
+  const owner = await newOwner(page);
+  await markTrialUsed(owner.user);
+  const requests = watchRequests(page, /\/checkout$/);
+  const gate = await hold(page, /\/checkout$/);
+  await page.goto('/abonnement');
+  await page.getByRole('button', { name: 'Payer Starter' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Avant de payer' });
+  await dialog.getByRole('button', { name: 'Payer', exact: true }).focus();
+  // La touche reste enfoncée : une première pression, puis des répétitions (`repeat`).
+  for (let i = 0; i < 5; i += 1) await page.keyboard.down('Enter');
+  await expect(dialog.getByRole('button', { name: /Ouverture/ })).toBeVisible();
+  await gate.release();
+  // Le même bouton devient « Réessayer » alors que la touche est toujours tenue.
+  await expect(dialog.getByRole('button', { name: /Réessayer/ })).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.waitForLoadState('networkidle');
+  expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+});

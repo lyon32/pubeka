@@ -29,6 +29,15 @@ async function activate(page: Page, button: Locator, settle: () => Promise<unkno
   await settle();
 }
 
+/** Entrée GARDÉE appuyée (répétitions `repeat`) : une seule action doit partir, la touche ne doit pas activer l'écran suivant. */
+async function hold(page: Page, button: Locator, settle: () => Promise<unknown>) {
+  await expect(button).toBeEnabled();
+  await button.focus();
+  for (let i = 0; i < 6; i += 1) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await settle();
+}
+
 test('TR-ACC-01 : première configuration : à chaque étape, le focus va au titre de la nouvelle étape, jamais au premier chargement', async ({
   page,
 }) => {
@@ -49,6 +58,36 @@ test('TR-ACC-01 : première configuration : à chaque étape, le focus va au tit
   await next(page.getByRole('button', { name: 'Commencer' }), /meta$/);
   await next(page.getByRole('button', { name: 'Plus tard' }), /marque$/);
   await next(page.getByRole('button', { name: 'Plus tard' }), /\/$/);
+});
+
+test('TR-ACC-01 : Entrée gardée appuyée sur « Continuer » : une seule étape avance, le focus va au titre', async ({
+  page,
+}) => {
+  const user = await createConfirmedUser('Mariam', { onboarded: false });
+  await openSession(page, user);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/bienvenue\/pays$/);
+  await page.getByLabel('Pays').selectOption('SN');
+  await page.getByLabel('Ville').fill('Dakar');
+  await hold(page, page.getByRole('button', { name: 'Continuer' }), () =>
+    expect(page).toHaveURL(/langue$/),
+  );
+  await page.waitForLoadState('networkidle');
+  // La répétition n'a pas activé « Continuer » de l'étape suivante.
+  await expect(page).toHaveURL(/langue$/);
+  await expect.poll(() => focusOf(page)).toMatch(/^H1 /);
+});
+
+test('TR-ACC-01 : à la souris, le mécanisme ne fait rien : le focus reste sur BODY', async ({
+  page,
+}) => {
+  await newOwner(page);
+  await page.goto('/campagnes/nouvelle');
+  const prepare = page.getByRole('button', { name: 'Préparer sans publier' });
+  await prepare.click();
+  await expect(prepare).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  expect(await focusOf(page)).toBe('BODY');
 });
 
 test('TR-ACC-01 : bandeau « Meta non connecté » refermé : le focus reste dans la page', async ({
@@ -84,38 +123,41 @@ test('TR-ACC-01 : assistant de campagne puis Pause et Reprendre : le focus reste
     .fill('Je vends des baskets Nike à Abidjan Cocody, à partir de 25 000 F. Livraison en 24 h.');
   const title = (name: string) =>
     expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 30_000 });
-  const stays = async () => {
+  // La cible exacte : jamais un bouton, toujours un titre (celui du bloc ou de la page).
+  const lands = async (expected: RegExp) => {
     await page.waitForLoadState('networkidle');
-    await expect.poll(() => focusOf(page)).not.toBe('BODY');
+    await expect.poll(() => focusOf(page)).toMatch(expected);
   };
   await activate(page, page.getByRole('button', { name: 'Analyser' }), () =>
     title('Quelques précisions'),
   );
-  await stays();
+  await lands(/^H\d /);
   await page.getByRole('textbox').nth(0).fill('+237 690 12 34 56');
   await page.getByRole('textbox').nth(1).fill('Douala');
   await activate(page, page.getByRole('button', { name: 'Générer la proposition' }), () =>
     expect(page.getByText('Tes réponses sont enregistrées.')).toBeVisible(),
   );
-  await stays();
+  await lands(/^H\d /);
   await activate(page, page.getByRole('button', { name: 'Continuer vers la proposition' }), () =>
     expect(page.getByRole('button', { name: 'Générer la proposition' })).toBeVisible(),
   );
-  await stays();
+  await lands(/^H\d /);
   await page.getByRole('button', { name: 'Générer la proposition' }).click();
   await expect(page.getByText('Coût estimé')).toBeVisible({ timeout: 30_000 });
   await activate(page, page.getByRole('button', { name: 'Continuer', exact: true }), () =>
     title('Choisis l’image de ta pub'),
   );
-  await stays();
+  await lands(/^H\d /);
   await activate(page, page.getByRole('button', { name: 'Garder ma photo' }), () =>
     title('Aperçu de ta pub'),
   );
-  await stays();
-  await activate(page, page.getByRole('button', { name: 'Continuer vers la publication' }), () =>
+  await lands(/^H\d /);
+  await hold(page, page.getByRole('button', { name: 'Continuer vers la publication' }), () =>
     expect(page.getByRole('button', { name: 'Publier la campagne' })).toBeVisible(),
   );
-  await stays();
+  await lands(/^H\d /);
+  // Entrée gardée : « Publier la campagne » n'a pas été activé (aucune fenêtre de confirmation ouverte).
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Publier la campagne' }).click();
   await page.getByRole('button', { name: 'J’ai compris' }).click();
   await expect(page.getByText('Ta campagne est envoyée à Meta')).toBeVisible({ timeout: 60_000 });
@@ -130,6 +172,10 @@ test('TR-ACC-01 : assistant de campagne puis Pause et Reprendre : le focus reste
   const pause = page.getByRole('button', { name: 'Mettre en pause' });
   await expect(pause).toBeVisible({ timeout: 20_000 });
   const resume = page.getByRole('button', { name: 'Reprendre', exact: true });
-  await activate(page, pause, () => expect(resume).toBeVisible({ timeout: 30_000 }));
-  await expect.poll(() => focusOf(page)).toBe('BUTTON Reprendre');
+  await hold(page, pause, () => expect(resume).toBeVisible({ timeout: 30_000 }));
+  await page.waitForLoadState('networkidle');
+  // Le focus va au titre, pas à « Reprendre » : la touche gardée n'a rien relancé (aucune fenêtre « Reprendre » ouverte).
+  await expect.poll(() => focusOf(page)).toMatch(/^H1 /);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(resume).toBeVisible();
 });

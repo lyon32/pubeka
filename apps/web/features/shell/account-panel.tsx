@@ -44,6 +44,7 @@ function ChoiceOption({
       onClick={safe.onClick}
       onFocus={safe.onFocus}
       onBlur={safe.onBlur}
+      onKeyDown={safe.onKeyDown}
       className={cn(
         'min-h-11 flex-1 rounded-sm px-3 text-sm font-semibold transition-colors motion-reduce:transition-none',
         checked ? 'bg-ink text-bg' : 'text-muted hover:text-ink',

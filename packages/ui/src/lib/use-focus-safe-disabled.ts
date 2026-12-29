@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FocusEvent, type MouseEvent } from 'react';
+import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 
 /**
  * Désactiver pendant une action en attente sans perdre le focus (TR-ACC-01). Un contrôle qui a le focus et reçoit l'attribut natif
@@ -14,6 +14,7 @@ export function useFocusSafeDisabled<E extends Element>(
     onClick?: ((event: MouseEvent<E>) => void) | undefined;
     onFocus?: ((event: FocusEvent<E>) => void) | undefined;
     onBlur?: ((event: FocusEvent<E>) => void) | undefined;
+    onKeyDown?: ((event: KeyboardEvent<E>) => void) | undefined;
   } = {},
 ) {
   const [focused, setFocused] = useState(false);
@@ -28,6 +29,12 @@ export function useFocusSafeDisabled<E extends Element>(
         return;
       }
       handlers.onClick?.(event);
+    },
+    // Entrée gardée appuyée répète le clic : après une attente le MÊME bouton peut avoir changé de libellé et d'action (« Payer » devenu
+    // « Réessayer »), et la répétition lancerait cette autre action sans que la personne l'ait voulue. Une activation = un appui.
+    onKeyDown: (event: KeyboardEvent<E>): void => {
+      if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+      handlers.onKeyDown?.(event);
     },
     onFocus: (event: FocusEvent<E>): void => {
       setFocused(true);

@@ -1,17 +1,22 @@
 'use client';
-// TR-ACC-01, WCAG 2.4.3 : le bouton que la personne vient d'activer disparaît (remplacé par un autre, ou toute l'étape change) et le
-// navigateur rend le focus à BODY : le clavier repart du haut de la page. Un seul mécanisme, posé une fois sur `main` : on retient
-// le bouton ou le lien activé ; si, après un changement du contenu, le focus est sur BODY, il va au contrôle qui le remplace dans
-// son bloc, sinon au titre du bloc, sinon au titre `h1` de la page, sinon à `main`. Jamais volé : rien n'est retenu au premier
-// chargement ni quand le statut change tout seul, et dès que le focus va ailleurs (champ, fenêtre) on n'y touche plus.
+// TR-ACC-01, WCAG 2.4.3 : le bouton que la personne vient d'activer AU CLAVIER disparaît (remplacé par un autre, ou toute l'étape
+// change) et le navigateur rend le focus à BODY : le clavier repart du haut de la page. Un seul mécanisme, posé une fois sur `main` :
+// on retient le bouton ou le lien activé ; si, après un changement du contenu, le focus est sur BODY, il va au titre du bloc, sinon au
+// titre `h1` de la page, sinon à `main`. JAMAIS à un autre bouton : une touche Entrée gardée appuyée ou répétée l'activerait (publier,
+// payer). Le contrôle activé lui-même n'est rendu que s'il est le même élément, actif, avec le même nom (React réutilise parfois un
+// nœud pour une autre action). Jamais volé : rien n'est retenu au premier chargement, à la souris ou au doigt, ni quand le statut
+// change tout seul ; dès que le focus ou le pointeur va ailleurs, on n'y touche plus.
 import { useEffect, useRef, type RefObject } from 'react';
 
-const REPLACEMENT = 'button, a[href]';
+const CONTROL = 'button, a[href], [role="button"]';
 const HEADING = 'h1, h2, h3, [role="status"]';
 const NATIVE = 'button, a[href], input, select, textarea';
 
-/** Le dernier bouton ou lien activé par la personne, et le bloc qui le portait. */
-let armed: { control: Element; block: Element | null } | null = null;
+/** Le dernier bouton ou lien activé au clavier, son nom, et le bloc qui le portait. */
+let armed: { control: Element; name: string; block: Element | null; onRoot: boolean } | null = null;
+
+const nameOf = (element: Element): string =>
+  (element.getAttribute('aria-label') ?? element.textContent).trim();
 
 const lost = (): boolean =>
   document.activeElement === null || document.activeElement === document.body;
@@ -28,12 +33,19 @@ const personMoved = (): void => {
   if (!moving) disarm();
 };
 
+/**
+ * On ne retient que l'activation au CLAVIER (Entrée, Espace) : le contrôle a le focus et le clic n'a aucun compteur (`detail === 0`).
+ * À la souris ou au doigt, `detail` vaut au moins 1 ; Safari ne focalise pas un bouton cliqué : le mécanisme ne fait rien.
+ */
 const arm = (event: Event): void => {
   const control =
-    event.target instanceof Element
-      ? event.target.closest('button, a[href], [role="button"]')
+    event.target instanceof Element && event instanceof MouseEvent && event.detail === 0
+      ? event.target.closest(CONTROL)
       : null;
-  armed = control === null ? null : { control, block: control.parentElement };
+  armed =
+    control !== null && control === document.activeElement
+      ? { control, name: nameOf(control), block: control.parentElement, onRoot: false }
+      : null;
 };
 
 function focusOn(element: HTMLElement): void {
@@ -50,24 +62,32 @@ function focusOn(element: HTMLElement): void {
 }
 
 function rescue(root: HTMLElement): void {
-  if (armed === null || !lost()) return;
-  const { control, block } = armed;
+  if (armed === null) return;
+  // Posé sur `main` faute de titre (l'étape se charge) : dès qu'un titre apparaît, le focus y va.
+  const waiting = armed.onRoot && document.activeElement === root;
+  if (!lost() && !waiting) return;
+  const { control, name, block } = armed;
   const inBlock = block !== null && block.isConnected && root.contains(block) ? block : null;
-  const replacement = inBlock?.querySelector<HTMLElement>(REPLACEMENT) ?? null;
-  // Le remplaçant est encore désactivé (action en cours) : on attend qu'il s'active, le focus ira alors sur lui.
-  if (replacement?.matches(':disabled') === true) return;
+  const same =
+    control.isConnected &&
+    control.matches(CONTROL) &&
+    !control.matches(':disabled') &&
+    nameOf(control) === name;
   const target =
-    (control.isConnected && control.matches(REPLACEMENT) && !control.matches(':disabled')
-      ? control
-      : null) ??
-    replacement ??
+    (same ? control : null) ??
     inBlock?.querySelector<HTMLElement>(HEADING) ??
     root.querySelector<HTMLElement>('h1') ??
     root;
   const found = target instanceof HTMLElement ? target : root;
+  if (waiting && found === root) return;
   focusOn(found);
   // Le changement peut se faire en deux temps (l'écran se met à jour, puis la page change) : on reste attentif au nouveau focus.
-  armed = { control: found, block: found.parentElement };
+  armed = {
+    control: found,
+    name: nameOf(found),
+    block: found.parentElement,
+    onRoot: found === root,
+  };
 }
 
 /** À poser sur l'élément `main` de l'application (une seule fois). */
@@ -79,18 +99,16 @@ export function useFocusRescue(): RefObject<HTMLElement | null> {
     // Capture : le bouton est lu avant que son gestionnaire ne change l'écran.
     document.addEventListener('click', arm, true);
     document.addEventListener('focusin', personMoved);
+    // Un clic, un toucher : la personne passe à la souris, plus rien n'est retenu.
+    document.addEventListener('pointerdown', disarm, true);
     const observer = new MutationObserver(() => {
       rescue(root);
     });
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['disabled'],
-    });
+    observer.observe(root, { childList: true, subtree: true });
     return () => {
       document.removeEventListener('click', arm, true);
       document.removeEventListener('focusin', personMoved);
+      document.removeEventListener('pointerdown', disarm, true);
       observer.disconnect();
       disarm();
     };
