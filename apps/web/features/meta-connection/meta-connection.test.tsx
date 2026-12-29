@@ -282,6 +282,41 @@ describe('ConnectionPanel', () => {
     });
   });
 
+  it('TR-ACC-01 : déconnexion avec des publicités qui tournent : le focus entre dans la fenêtre, y reste quand « Déconnecter » se désactive, et revient au bouton après Échap', async () => {
+    stubApi({
+      'GET /meta/connections': json({ data: [CONNECTION] }),
+      'GET /ad-accounts': json(ACCOUNTS),
+      'GET /campaigns?status=active&limit=100': json({ data: [{ id: 'c0' }, { id: 'c1' }] }),
+      'GET /campaigns?status=in_review&limit=100': json({ data: [] }),
+      'GET /campaigns?status=error&limit=100': json({ data: [] }),
+    });
+    wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+    const opener = await screen.findByRole('button', { name: 'Déconnecter' });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog');
+    // Navigateur réel : un bouton qui se désactive perd le focus au profit de BODY. Le focus entre donc sur « Annuler » (jamais désactivé), pas sur « Déconnecter ».
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Annuler' }));
+    });
+    // Le décompte arrive : « Déconnecter » devient désactivé. Le focus ne doit pas tomber sur BODY avec lui.
+    expect(await within(dialog).findByText('2 publicités tournent encore')).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole('button', { name: 'Déconnecter' })
+        .at(-1)
+        ?.hasAttribute('disabled'),
+    ).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
+  });
+
   it('déconnexion : des publicités tournent, la personne les met en pause d’abord, puis déconnecte', async () => {
     let live = 3;
     const calls = stubApi({

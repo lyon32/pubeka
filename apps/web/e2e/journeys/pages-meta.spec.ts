@@ -81,12 +81,23 @@ test('EC-META-12 : déconnexion de Meta : elle est refusée tant que des publici
 
   await page.goto('/reglages/comptes-meta');
   await expect(page.getByText('Connecté', { exact: true })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Déconnecter', exact: true }).click();
+  // Au clavier (TR-ACC-01) : Entrée ouvre la fenêtre, le focus y entre et y reste quand « Déconnecter » se désactive, Échap le rend au bouton.
+  const opener = page.getByRole('button', { name: 'Déconnecter', exact: true });
+  await opener.focus();
+  await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Déconnecter Meta ?' });
   await expect(dialog).toBeVisible();
   const leave = dialog.getByRole('button', { name: 'Déconnecter', exact: true });
+  await expect(dialog.locator(':focus')).toHaveCount(1);
   await expect(dialog.getByText('1 publicité tourne encore')).toBeVisible({ timeout: 20_000 });
   await expect(leave).toBeDisabled();
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(':focus')).toHaveCount(1);
   await shoot(page, 'meta-1-bloquee', info, { dialog: true });
   expect((await campaignOf(campaign.id))?.status).toBe('in_review');
 

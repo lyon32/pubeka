@@ -322,9 +322,18 @@ function DisconnectDialog({
   useEffect(() => {
     if (nothingLeft) confirmRef.current?.focus();
   }, [nothingLeft]);
+  // À l'ouverture, Radix donne le focus au premier bouton actif : « Déconnecter », qui se désactive dès que le décompte annonce des
+  // publicités, et le navigateur renvoie alors le focus sur BODY. « Annuler » ne se désactive jamais : c'est lui qui le reçoit.
+  const cancelRef = useRef<HTMLButtonElement>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={common('close')}>
+      <DialogContent
+        closeLabel={common('close')}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          cancelRef.current?.focus();
+        }}
+      >
         <div className="flex max-h-[calc(100dvh-5rem)] flex-col gap-5 overflow-y-auto pr-2">
           <div className="flex flex-col gap-1">
             <DialogTitle>{t('disconnect_title')}</DialogTitle>
@@ -402,7 +411,7 @@ function DisconnectDialog({
               {t('disconnect_confirm')}
             </Button>
             <DialogClose asChild>
-              <Button variant="quiet" className="w-full sm:w-auto">
+              <Button ref={cancelRef} variant="quiet" className="w-full sm:w-auto">
                 {common('cancel')}
               </Button>
             </DialogClose>
