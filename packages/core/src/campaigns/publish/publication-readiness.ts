@@ -25,6 +25,8 @@ export interface PublicationReadiness {
       /** La monnaie est dans la liste officielle de Meta ; `null` : monnaie pas encore lue. */
       currency_supported: boolean | null;
     } | null;
+    /** La campagne n'a pas de compte alors que l'espace en a, et aucun n'est choisi : l'écran dit « Choisis ton compte », pas « aucun compte ». */
+    choose_ad_account: boolean;
     payment_method: 'present' | 'missing' | 'unknown';
   };
   page: { id: string; name: string | null; active: boolean } | null;
@@ -81,6 +83,16 @@ export async function getPublicationReadiness(
     }
   }
 
+  let chooseAdAccount = false;
+  if (inputs.adAccount === null) {
+    const accounts = await ctx.db
+      .from('ad_accounts')
+      .select('id, is_active')
+      .eq('workspace_id', workspaceId);
+    if (accounts.error !== null) throw new AppError('internal_error', { cause: accounts.error });
+    chooseAdAccount = accounts.data.length > 0 && !accounts.data.some((a) => a.is_active);
+  }
+
   const geo = readJson(geoSchema, row.geo, {});
   return {
     liability_required: accepted.data === null,
@@ -101,6 +113,7 @@ export async function getPublicationReadiness(
                   ? null
                   : isMetaSupportedCurrency(inputs.adAccount.currency),
             },
+      choose_ad_account: chooseAdAccount,
       payment_method:
         inputs.adAccount?.hasPaymentMethod === true
           ? 'present'

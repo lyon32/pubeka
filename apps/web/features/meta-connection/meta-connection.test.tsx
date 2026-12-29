@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Écrans Meta : connexion, bilan de santé, Pages, kit de marque (APPFLOW §5, §6, §14).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { chooseOption, selectedText } from '@pubeka/ui/testing';
+import { chooseOption, optionTexts, selectedText } from '@pubeka/ui/testing';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -248,6 +248,134 @@ describe('ConnectionPanel', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Comment faire' })[0] ?? document.body);
     expect(await screen.findByText('Ajouter un moyen de paiement')).toBeTruthy();
     expect(screen.getByText(/Keecash/)).toBeTruthy();
+  });
+
+  describe('plusieurs comptes publicitaires, aucun choisi', () => {
+    const THREE = {
+      data: [
+        {
+          id: 'a1',
+          meta_ad_account_id: 'act_100000000001',
+          name: 'lyon',
+          currency: 'XAF',
+          has_payment_method: null,
+          is_active: false,
+        },
+        {
+          id: 'a2',
+          meta_ad_account_id: 'act_100000000002',
+          name: 'Lyon',
+          currency: 'USD',
+          has_payment_method: null,
+          is_active: false,
+        },
+        {
+          id: 'a3',
+          meta_ad_account_id: 'act_100000000003',
+          name: 'Autre',
+          currency: 'EUR',
+          has_payment_method: null,
+          is_active: false,
+        },
+      ],
+    };
+    const WAITING: Health = {
+      checked_at: '2026-10-14T10:00:00.000Z',
+      ad_account: null,
+      page: { name: 'Boutique Awa' },
+      items: [
+        { key: 'business_portfolio', ok: false, awaiting_choice: true },
+        { key: 'ad_account', ok: false, required: true, awaiting_choice: true },
+        { key: 'payment_method', ok: false, awaiting_choice: true },
+        { key: 'page', ok: true },
+        { key: 'instagram', ok: true },
+        { key: 'whatsapp', ok: true },
+        { key: 'pixel', ok: false, awaiting_choice: true },
+        { key: 'permissions', ok: true },
+      ],
+    };
+
+    it('dit « Choisis ton compte publicitaire », sans affirmer qu’il n’y a ni compte ni moyen de paiement', async () => {
+      stubApi({
+        'GET /meta/connections': json({ data: [{ ...CONNECTION, last_health_check: WAITING }] }),
+        'GET /ad-accounts': json(THREE),
+      });
+      wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+      expect(
+        (await screen.findAllByText('Choisis ton compte publicitaire')).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByText(/Aucun compte publicitaire utilisable/)).toBeNull();
+      expect(screen.queryByText(/Aucun moyen de paiement/)).toBeNull();
+      expect(screen.queryByText(/Pas de pixel/)).toBeNull();
+      // Ce qui ne dépend pas du compte reste affiché tel quel.
+      expect(screen.getByText('Page trouvée')).toBeTruthy();
+      expect(screen.getByText('Page vérifiée : Boutique Awa')).toBeTruthy();
+      expect(screen.getByText('Compte Instagram lié')).toBeTruthy();
+      // Aucun bouton « Comment faire » pour une ligne qui attend le choix.
+      expect(screen.queryByRole('button', { name: 'Comment faire' })).toBeNull();
+    });
+
+    it('les deux comptes « lyon » et « Lyon » se distinguent dans la liste', async () => {
+      stubApi({
+        'GET /meta/connections': json({ data: [{ ...CONNECTION, last_health_check: WAITING }] }),
+        'GET /ad-accounts': json(THREE),
+      });
+      wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+      await screen.findByRole('combobox', { name: 'Compte actif' });
+      expect(optionTexts('Compte actif')).toEqual([
+        'lyonact_100000000001 · XAF',
+        'Lyonact_100000000002 · USD',
+        'Autreact_100000000003 · EUR',
+      ]);
+    });
+
+    it('choisir un compte relance le bilan : l’ancien bilan disparaît pendant l’attente, puis le nouveau nomme le compte', async () => {
+      let release: (r: Response) => void = () => undefined;
+      const calls = stubApi({
+        'GET /meta/connections': json({ data: [{ ...CONNECTION, last_health_check: WAITING }] }),
+        'GET /ad-accounts': json(THREE),
+        'POST /ad-accounts/a2/activate': json({ ...THREE.data[1], is_active: true }),
+      });
+      const base = vi.mocked(fetch).getMockImplementation();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) =>
+          url.endsWith('/health-check')
+            ? new Promise<Response>((resolve) => {
+                release = resolve;
+              })
+            : (base?.(url, init) ?? Promise.reject(new Error('fetch non simulé'))),
+        ),
+      );
+      wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+      await screen.findByRole('combobox', { name: 'Compte actif' });
+      chooseOption('Compte actif', 'Lyon');
+      expect(await screen.findByText('Vérification de ton compte…')).toBeTruthy();
+      // Pendant l'attente, le bilan d'avant n'est plus présenté.
+      expect(screen.queryByText('Page vérifiée : Boutique Awa')).toBeNull();
+      release(
+        Response.json({
+          checked_at: '2026-10-14T11:00:00.000Z',
+          ad_account: { name: 'Lyon', meta_ad_account_id: 'act_100000000002' },
+          page: { name: 'Boutique Awa' },
+          items: HEALTH.items,
+        }),
+      );
+      expect(await screen.findByText('Compte vérifié : Lyon (act_100000000002)')).toBeTruthy();
+      expect(calls.some((c) => c.method === 'POST' && c.path === '/ad-accounts/a2/activate')).toBe(
+        true,
+      );
+    });
+
+    it('un ancien bilan enregistré, sans compte ni Page nommés, reste lisible', async () => {
+      stubApi({
+        'GET /meta/connections': json({ data: [CONNECTION] }),
+        'GET /ad-accounts': json(ACCOUNTS),
+      });
+      wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+      expect(await screen.findByText('Compte actif et utilisable')).toBeTruthy();
+      expect(screen.queryByText(/Compte vérifié/)).toBeNull();
+    });
   });
 
   it('[Ignorer] un élément facultatif le retire des lignes à corriger', async () => {

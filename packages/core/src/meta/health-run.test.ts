@@ -17,8 +17,12 @@ import {
   sealedRow,
 } from './meta.test-helper';
 
-const ACCOUNT_ROWS = ok([{ id: 'a1', meta_ad_account_id: 'act_100000000001', is_active: true }]);
-const PAGE_ROWS = ok([{ id: 'p1', meta_page_id: '200000000001', active: true }]);
+const ACCOUNT_ROWS = ok([
+  { id: 'a1', meta_ad_account_id: 'act_100000000001', is_active: true, name: 'Compte de test' },
+]);
+const PAGE_ROWS = ok([
+  { id: 'p1', meta_page_id: '200000000001', active: true, name: 'Boutique Awa' },
+]);
 
 /** Ce que `runMetaHealthCheck` demande à la base, dans l'ordre, quand tout va bien. */
 function happySvc(): FakeClient {
@@ -62,6 +66,12 @@ describe('runMetaHealthCheck', () => {
       adAccountId: 'act_100000000001',
       pageId: '200000000001',
     });
+    // Le bilan dit quel compte et quelle Page ont été vérifiés.
+    expect(result.ad_account).toEqual({
+      name: 'Compte de test',
+      meta_ad_account_id: 'act_100000000001',
+    });
+    expect(result.page).toEqual({ name: 'Boutique Awa' });
     const writes = svc.calls.filter((c) => c.ops.some((op) => op[0] === 'update'));
     expect(writes.map((c) => c.target)).toEqual(['ad_accounts', 'pages', 'meta_connections']);
     expect(writes[0]?.ops).toContainEqual(['update', { has_payment_method: true }]);
@@ -77,6 +87,8 @@ describe('runMetaHealthCheck', () => {
           items: expect.arrayContaining([
             { key: 'ad_account', ok: true, required: true },
           ]) as unknown,
+          ad_account: { name: 'Compte de test', meta_ad_account_id: 'act_100000000001' },
+          page: { name: 'Boutique Awa' },
         },
       },
     ]);
@@ -123,6 +135,97 @@ describe('runMetaHealthCheck', () => {
       (c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update'),
     );
     expect(account?.ops).toContainEqual(['update', { has_payment_method: false }]);
+  });
+
+  it('plusieurs comptes et aucun choisi : aucun compte n’est vérifié au hasard, le bilan demande de choisir', async () => {
+    const connector = new FakeMetaConnector();
+    const account = (id: string, name: string) => ({
+      id,
+      name,
+      statusCode: 1,
+      statusLabel: 'Actif',
+      usable: true,
+      currency: 'XAF',
+      timezone: 'Africa/Douala',
+      pixelsCount: 0,
+    });
+    connector.listAdAccounts = () =>
+      Promise.resolve([
+        account('act_100000000001', 'lyon'),
+        account('act_100000000002', 'Lyon'),
+        account('act_100000000003', 'Autre'),
+      ]);
+    const svc = new FakeClient().reply(
+      sealedRow(),
+      ...STARTER_PLAN,
+      ok(null), // upsert comptes
+      ok([
+        { id: 'a1', meta_ad_account_id: 'act_100000000001' },
+        { id: 'a2', meta_ad_account_id: 'act_100000000002' },
+        { id: 'a3', meta_ad_account_id: 'act_100000000003' },
+      ]),
+      ok([]), // aucun compte actif, et trois utilisables : Pubeka n'en choisit pas
+      ok(null), // upsert Pages
+      ok([{ id: 'p1', meta_page_id: '200000000001', active: true }]),
+      ok([
+        { id: 'a1', meta_ad_account_id: 'act_100000000001', is_active: false, name: 'lyon' },
+        { id: 'a2', meta_ad_account_id: 'act_100000000002', is_active: false, name: 'Lyon' },
+        { id: 'a3', meta_ad_account_id: 'act_100000000003', is_active: false, name: 'Autre' },
+      ]),
+      PAGE_ROWS,
+      ok(null), // Page : Instagram, WhatsApp
+      ok(null), // bilan enregistré
+    );
+    const result = await runMetaHealthCheck(
+      memberCtx(new FakeClient().reply(connectionRow()), svc),
+      CONN,
+      metaDeps(connector),
+    );
+    expect(connector.lastHealthTarget).toEqual({ adAccountId: null, pageId: '200000000001' });
+    // Rien n'est écrit sur un compte : ni moyen de paiement « absent », ni quoi que ce soit.
+    expect(
+      svc.calls.some((c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update')),
+    ).toBe(false);
+    expect(result.ad_account).toBeNull();
+    const byKey = Object.fromEntries(result.items.map((i) => [i.key, i]));
+    for (const key of ['business_portfolio', 'ad_account', 'payment_method', 'pixel'] as const) {
+      expect(byKey[key]).toMatchObject({ ok: false, awaiting_choice: true });
+      expect(byKey[key]?.guide_slug).toBeUndefined();
+    }
+    expect(byKey.ad_account?.required).toBe(true);
+    // Ce qui ne dépend pas du compte reste exact.
+    expect(['page', 'instagram', 'whatsapp', 'permissions'].map((k) => [k, byKey[k]?.ok])).toEqual([
+      ['page', true],
+      ['instagram', true],
+      ['whatsapp', true],
+      ['permissions', true],
+    ]);
+  });
+
+  it('un seul compte, pas encore actif : il est vérifié comme avant', async () => {
+    const connector = new FakeMetaConnector();
+    const svc = new FakeClient().reply(
+      sealedRow(),
+      ...STARTER_PLAN,
+      ok(null),
+      ok([{ id: 'a1', meta_ad_account_id: 'act_100000000001' }]),
+      ok([{ id: 'a1' }]),
+      ok(null),
+      ok([{ id: 'p1', meta_page_id: '200000000001', active: true }]),
+      ok([{ id: 'a1', meta_ad_account_id: 'act_100000000001', is_active: false, name: 'Unique' }]),
+      PAGE_ROWS,
+      ok(null),
+      ok(null),
+      ok(null),
+    );
+    const result = await runMetaHealthCheck(
+      memberCtx(new FakeClient().reply(connectionRow()), svc),
+      CONN,
+      metaDeps(connector),
+    );
+    expect(connector.lastHealthTarget?.adAccountId).toBe('act_100000000001');
+    expect(result.ad_account).toEqual({ name: 'Unique', meta_ad_account_id: 'act_100000000001' });
+    expect(result.items.some((i) => i.awaiting_choice === true)).toBe(false);
   });
 
   it('sans compte publicitaire ni Page : bilan rouge, aucun contrôle auprès de Meta', async () => {

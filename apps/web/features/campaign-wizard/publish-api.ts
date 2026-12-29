@@ -28,6 +28,8 @@ export const ReadinessSchema = z.object({
         currency_supported: z.boolean().nullish(),
       })
       .nullable(),
+    // La campagne n'a pas de compte alors que l'espace en a, et aucun n'est choisi.
+    choose_ad_account: z.boolean().optional(),
     payment_method: z.enum(['present', 'missing', 'unknown']),
   }),
   page: z.object({ id: z.string(), name: z.string().nullable(), active: z.boolean() }).nullable(),

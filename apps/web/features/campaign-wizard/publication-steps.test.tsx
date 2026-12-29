@@ -582,6 +582,29 @@ describe('Étape Publier — vérification finale', () => {
     dom(screen.getByRole('button', { name: 'Publier la campagne' })).toBeDisabled();
   });
 
+  it('des comptes existent mais aucun n’est choisi : « Choisis ton compte publicitaire », jamais « Aucun compte relié »', async () => {
+    stubApi(
+      ROUTES({
+        'GET /c/readiness': json(
+          readiness({
+            meta: {
+              connection: 'ok',
+              ad_account: null,
+              choose_ad_account: true,
+              payment_method: 'unknown',
+            },
+          }),
+        ),
+      }),
+    );
+    mount(<PublishStep {...publishProps()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Publier ta campagne' });
+    expect(
+      screen.getByText('Choisis ton compte publicitaire dans Réglages > Comptes Meta.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Aucun compte publicitaire relié.')).toBeNull();
+  });
+
   it('moyen de paiement inconnu : on peut publier, Meta tranchera', async () => {
     stubApi(
       ROUTES({

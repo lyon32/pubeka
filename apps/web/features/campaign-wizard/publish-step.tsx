@@ -283,7 +283,9 @@ export function PublishStep(props: PublishStepProps): ReactNode {
             state={checks.account}
             detail={
               ready.meta.ad_account === null
-                ? checksT('account_ko')
+                ? ready.meta.choose_ad_account === true
+                  ? checksT('account_choose')
+                  : checksT('account_ko')
                 : ready.meta.ad_account.currency_supported === false
                   ? checksT('account_currency_ko', {
                       currency: ready.meta.ad_account.currency ?? '',

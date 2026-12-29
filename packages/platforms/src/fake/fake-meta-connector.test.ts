@@ -20,6 +20,9 @@ describe('FakeMetaConnector — pannes simulables', () => {
     await expect(fake.createCampaign(TOKEN, CONTRACT_SPEC)).rejects.toMatchObject({
       code: 'meta_payment_method_missing',
     });
+    const sansCompte = await fake.healthCheck(TOKEN, null, '1');
+    expect(fake.lastHealthTarget).toEqual({ adAccountId: null, pageId: '1' });
+    expect(sansCompte.map((i) => i.key)).toEqual(['page', 'instagram', 'whatsapp', 'permissions']);
     const items = await fake.healthCheck(TOKEN, 'act_1', '1');
     expect(fake.lastHealthTarget).toEqual({ adAccountId: 'act_1', pageId: '1' });
     expect(items.find((i) => i.key === 'payment_method')?.status).toBe('missing');

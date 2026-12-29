@@ -726,6 +726,10 @@
       "how": "Comment faire",
       "ignore": "Ignorer",
       "ignored": "Ignoré pour l’instant",
+      "awaiting": "À vérifier une fois ton compte publicitaire choisi",
+      "verified_account": "Compte vérifié : {name} ({id})",
+      "verified_page": "Page vérifiée : {name}",
+      "choose_hint": "Tu as plusieurs comptes publicitaires. Choisis celui à utiliser, Pubeka le vérifie ensuite.",
       "whatsapp_banner": "Lie un WhatsApp Business : c’est fortement recommandé, car beaucoup de clients te répondent par WhatsApp.",
       "items": {
         "business_portfolio": {
@@ -736,7 +740,8 @@
         "ad_account": {
           "label": "Compte publicitaire",
           "ok": "Compte actif et utilisable",
-          "ko": "Aucun compte publicitaire utilisable : obligatoire"
+          "ko": "Aucun compte publicitaire utilisable : obligatoire",
+          "choose": "Choisis ton compte publicitaire"
         },
         "payment_method": {
           "label": "Moyen de paiement Meta",
@@ -1319,6 +1324,7 @@
           "page_none": "Aucune Page choisie.",
           "account_ok": "{name}",
           "account_ko": "Aucun compte publicitaire relié.",
+          "account_choose": "Choisis ton compte publicitaire dans Réglages > Comptes Meta.",
           "account_expired": "Ta connexion à Meta a expiré.",
           "payment_ok": "Présent",
           "payment_ko": "Absent : Meta ne diffusera pas ta pub.",

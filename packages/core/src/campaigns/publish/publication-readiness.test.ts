@@ -21,6 +21,7 @@ describe('getPublicationReadiness', () => {
       meta: {
         connection: 'ok',
         ad_account: { name: 'Compte de test', currency: 'USD', currency_supported: true },
+        choose_ad_account: false,
         payment_method: 'present',
       },
       page: { id: PAGE, name: 'Ma Boutique', active: true },
@@ -83,6 +84,7 @@ describe('getPublicationReadiness', () => {
     expect((await getPublicationReadiness(none.ctx, none.campaignId)).meta).toEqual({
       connection: 'none',
       ad_account: null,
+      choose_ad_account: false,
       payment_method: 'unknown',
     });
 
@@ -103,6 +105,17 @@ describe('getPublicationReadiness', () => {
     expect(
       (await getPublicationReadiness(missing.ctx, missing.campaignId)).meta.payment_method,
     ).toBe('unknown');
+  });
+
+  it('des comptes publicitaires existent mais aucun n’est choisi : l’écran dit de choisir, pas « aucun compte »', async () => {
+    const w = publishWorld({ draft: { ad_account_id: null } });
+    for (const row of w.db.rows('ad_accounts')) row.is_active = false;
+    expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta).toMatchObject({
+      ad_account: null,
+      choose_ad_account: true,
+    });
+    w.db.rows('ad_accounts').length = 0;
+    expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.choose_ad_account).toBe(false);
   });
 
   it('monnaie du compte : acceptée par Meta (liste officielle), refusée (franc CFA), inconnue', async () => {

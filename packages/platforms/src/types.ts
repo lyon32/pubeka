@@ -279,9 +279,13 @@ export interface PlatformConnector {
   estimateDelivery(token: PlatformToken, spec: PublishSpec): Promise<DeliveryEstimate | null>;
   /** Cherche un lieu (ville, région, pays) pour en obtenir la clé de ciblage. Lecture seule. */
   searchLocations(token: PlatformToken, query: LocationQuery): Promise<LocationMatch[]>;
+  /**
+   * Bilan de santé. `adAccountId` à `null` : aucun compte publicitaire n'est choisi, on ne vérifie AUCUN compte ; seuls Page, Instagram,
+   * WhatsApp et permissions (qui ne dépendent pas du compte) sont rendus, jamais compte, moyen de paiement ni pixel.
+   */
   healthCheck(
     token: PlatformToken,
-    adAccountId: string,
+    adAccountId: string | null,
     pageId: string,
   ): Promise<HealthCheckItem[]>;
   createCampaign(token: PlatformToken, spec: PublishSpec): Promise<PlatformCampaignRefs>;

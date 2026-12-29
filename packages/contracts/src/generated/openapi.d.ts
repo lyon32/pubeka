@@ -2259,7 +2259,18 @@ export interface components {
                 /** @description Fortement recommandé (WhatsApp) : bandeau orange si rouge */
                 recommended?: boolean;
                 guide_slug?: string;
+                /** @description Plusieurs comptes publicitaires et aucun choisi : cette ligne dépend du compte et n'a pas été vérifiée (ni verte, ni à corriger). Aucun compte n'est vérifié au hasard. */
+                awaiting_choice?: boolean;
             }[];
+            /** @description Compte publicitaire vérifié ; null quand aucun n'est choisi parmi plusieurs. Absent d'un bilan enregistré avant ce champ. */
+            ad_account?: null | {
+                name: string | null;
+                meta_ad_account_id: string;
+            };
+            /** @description Page vérifiée ; null si aucune. Absent d'un bilan enregistré avant ce champ. */
+            page?: null | {
+                name: string | null;
+            };
         };
         Page: {
             /** Format: uuid */
@@ -2495,6 +2506,8 @@ export interface components {
                     /** @description Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue */
                     currency_supported: boolean | null;
                 } | null;
+                /** @description Vrai quand la campagne n'a pas de compte publicitaire alors que l'espace en a et qu'aucun n'est choisi : l'écran dit « Choisis ton compte publicitaire », pas « aucun compte ». */
+                choose_ad_account?: boolean;
                 /** @enum {string} */
                 payment_method: "present" | "missing" | "unknown";
             };

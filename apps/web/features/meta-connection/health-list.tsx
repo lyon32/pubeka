@@ -13,7 +13,7 @@ import {
 } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
-import type { HealthItem, HealthKey } from './api';
+import type { Health, HealthItem, HealthKey } from './api';
 
 /** Éléments facultatifs : rouge n'est pas bloquant, [Ignorer] est possible (APPFLOW §6.3). */
 const OPTIONAL: readonly HealthKey[] = ['instagram', 'pixel'];
@@ -22,6 +22,7 @@ type Tone = 'success' | 'error' | 'warn' | 'neutral';
 
 export function toneOf(item: HealthItem): Tone {
   if (item.ok) return 'success';
+  if (item.awaiting_choice === true) return 'neutral';
   if (item.recommended === true) return 'warn';
   return OPTIONAL.includes(item.key) ? 'neutral' : 'error';
 }
@@ -145,7 +146,17 @@ export function Guide({
   );
 }
 
-export function HealthList({ items }: { items: readonly HealthItem[] }): ReactNode {
+export function HealthList({
+  items,
+  adAccount,
+  page,
+}: {
+  items: readonly HealthItem[];
+  /** Compte vérifié, quand le bilan le dit. */
+  adAccount?: Health['ad_account'];
+  /** Page vérifiée, quand le bilan la dit. */
+  page?: Health['page'];
+}): ReactNode {
   const t = useTranslations('meta.health');
   const [guide, setGuide] = useState<GuideSlug | null>(null);
   const [ignored, setIgnored] = useState<ReadonlySet<HealthKey>>(new Set());
@@ -181,13 +192,30 @@ export function HealthList({ items }: { items: readonly HealthItem[] }): ReactNo
                   <p className="text-meta text-muted">
                     {item.ok
                       ? t(`items.${item.key}.ok`)
-                      : isIgnored
-                        ? t('ignored')
-                        : t(`items.${item.key}.ko`)}
+                      : item.awaiting_choice === true
+                        ? item.key === 'ad_account'
+                          ? t('items.ad_account.choose')
+                          : t('awaiting')
+                        : isIgnored
+                          ? t('ignored')
+                          : t(`items.${item.key}.ko`)}
                   </p>
+                  {item.ok && item.key === 'ad_account' && adAccount ? (
+                    <p className="text-meta text-muted break-words">
+                      {t('verified_account', {
+                        name: adAccount.name ?? adAccount.meta_ad_account_id,
+                        id: adAccount.meta_ad_account_id,
+                      })}
+                    </p>
+                  ) : null}
+                  {item.key === 'page' && item.ok && page?.name ? (
+                    <p className="text-meta text-muted break-words">
+                      {t('verified_page', { name: page.name })}
+                    </p>
+                  ) : null}
                 </div>
               </div>
-              {!item.ok && !isIgnored ? (
+              {!item.ok && !isIgnored && item.awaiting_choice !== true ? (
                 <div className="flex items-center gap-2 pl-5.5 sm:pl-0">
                   {slug === null ? null : (
                     <Button

@@ -426,10 +426,13 @@ function AccountPicker({
   workspaceId,
   isOwner,
   variant,
+  onActivated,
 }: {
   workspaceId: string;
   isOwner: boolean;
   variant: 'onboarding' | 'settings';
+  /** Le compte a changé : le bilan d'avant ne vaut plus pour lui, on le relance. */
+  onActivated: () => void;
 }): ReactNode {
   const t = useTranslations('meta.ad_accounts');
   const accounts = useAdAccounts(workspaceId, true);
@@ -460,7 +463,7 @@ function AccountPicker({
                 : `${a.meta_ad_account_id} · ${a.currency}`,
           }))}
           onValueChange={(next) => {
-            if (next !== '') activate.mutate(next);
+            if (next !== '') activate.mutate(next, { onSuccess: onActivated });
           }}
         />
       ) : null}
@@ -623,7 +626,14 @@ export function ConnectionPanel({
       </Panel>
 
       {unusable ? null : (
-        <AccountPicker workspaceId={workspaceId} isOwner={isOwner} variant={variant} />
+        <AccountPicker
+          workspaceId={workspaceId}
+          isOwner={isOwner}
+          variant={variant}
+          onActivated={() => {
+            check.mutate(connection.id);
+          }}
+        />
       )}
 
       {unusable ? null : (
@@ -636,10 +646,19 @@ export function ConnectionPanel({
                 : health('checked_at', { date: formatDateTime(result.checked_at, locale) })}
             </CardDescription>
           </div>
-          {check.isPending && result === null ? (
-            <p className="text-muted">{health('running')}</p>
+          {check.isPending ? (
+            <p role="status" className="text-muted">
+              {health('running')}
+            </p>
           ) : null}
-          {result === null ? null : <HealthList items={result.items} />}
+          {result === null || check.isPending ? null : (
+            <>
+              {result.items.some((i) => i.awaiting_choice === true) ? (
+                <p className="text-meta text-ink font-semibold">{health('choose_hint')}</p>
+              ) : null}
+              <HealthList items={result.items} adAccount={result.ad_account} page={result.page} />
+            </>
+          )}
         </Panel>
       )}
 

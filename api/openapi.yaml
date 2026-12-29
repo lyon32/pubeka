@@ -2069,6 +2069,24 @@ components:
               required: { type: boolean, description: "Bloque la suite si rouge (seul le compte publicitaire)" }
               recommended: { type: boolean, description: "Fortement recommandé (WhatsApp) : bandeau orange si rouge" }
               guide_slug: { type: string }
+              awaiting_choice: { type: boolean, description: "Plusieurs comptes publicitaires et aucun choisi : cette ligne dépend du compte et n'a pas été vérifiée (ni verte, ni à corriger). Aucun compte n'est vérifié au hasard." }
+        ad_account:
+          description: "Compte publicitaire vérifié ; null quand aucun n'est choisi parmi plusieurs. Absent d'un bilan enregistré avant ce champ."
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [ name, meta_ad_account_id ]
+              properties:
+                name: { type: [ string, 'null' ] }
+                meta_ad_account_id: { type: string }
+        page:
+          description: "Page vérifiée ; null si aucune. Absent d'un bilan enregistré avant ce champ."
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [ name ]
+              properties:
+                name: { type: [ string, 'null' ] }
     Page:
       type: object
       required: [ id, meta_page_id, name, active ]
@@ -2285,6 +2303,7 @@ components:
                     currency: { type: [ string, 'null' ] }
                     currency_supported: { type: [ boolean, 'null' ], description: "Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue" }
                 - type: 'null'
+            choose_ad_account: { type: boolean, description: "Vrai quand la campagne n'a pas de compte publicitaire alors que l'espace en a et qu'aucun n'est choisi : l'écran dit « Choisis ton compte publicitaire », pas « aucun compte »." }
             payment_method: { type: string, enum: [ present, missing, unknown ] }
         page:
           oneOf:
