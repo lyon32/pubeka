@@ -1772,6 +1772,7 @@
       "invalid_state": "This action is not possible in the campaign’s current state.",
       "read_only": "Your workspace is read-only.",
       "page_limit": "This Page is not active in your plan.",
+      "no_answer": "Pubeka got no answer. Your request may have gone through: check your campaign’s status before trying again.",
       "rate_limited": "Too many requests. Try again in a few minutes.",
       "unknown": "Something went wrong.",
       "nothing_changed": "Nothing changed on your campaign.",

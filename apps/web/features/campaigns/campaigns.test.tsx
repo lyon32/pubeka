@@ -12,6 +12,7 @@ import { messagesFor, type Locale } from '@pubeka/i18n';
 import { usePageStore } from '../../stores/page-store';
 import { SessionProvider, type SessionValue } from '../shell/session-context';
 import { TopBanner } from '../shell/top-banner';
+import { API_TIMEOUT_MS } from '../../lib/api';
 import { CampaignPage } from './campaign-page';
 import { CampaignsPage } from './campaigns-page';
 import { Dashboard } from './dashboard';
@@ -643,6 +644,46 @@ describe('Page de campagne — en-tête et actions (APPFLOW §11.1-11.2)', () =>
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'POST' && c.path === '/c/resume')).toBe(true);
     });
+  });
+
+  it('reprendre sans aucune réponse du serveur : message « pas de réponse », jamais « rien n’a changé », bouton de nouveau utilisable, état relu, aucun renvoi (EC-META-05)', async () => {
+    const calls = stubApi(
+      ROUTES({
+        'GET /c': json(campaign({ status: 'paused', paused_at: '2026-10-24T10:00:00Z' })),
+        'POST /c/resume': json(campaign()),
+      }),
+    );
+    const answering = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method !== 'POST' || !url.endsWith('/resume')) return answering(url, init);
+        calls.push({ method: 'POST', path: '/c/resume', body: undefined });
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+        });
+      }),
+    );
+    mount(page());
+    fireEvent.click(await screen.findByRole('button', { name: 'Reprendre' }));
+    const dialog = await screen.findByRole('dialog');
+    const readsBefore = calls.filter((c) => c.method === 'GET' && c.path === '/c').length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reprendre' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1);
+    });
+    vi.useRealTimers();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Pubeka n’a pas eu de réponse');
+    expect(alert.textContent).not.toContain('Rien n’a changé');
+    expect(isDisabled(await screen.findByRole('button', { name: 'Reprendre' }))).toBe(false);
+    await waitFor(() => {
+      expect(calls.filter((c) => c.method === 'GET' && c.path === '/c').length).toBeGreaterThan(
+        readsBefore,
+      );
+    });
+    expect(calls.filter((c) => c.path === '/c/resume')).toHaveLength(1);
   });
 
   it('campagne arrêtée : explication du paiement et « Relancer » avec la version lue (EC-TEAM-08)', async () => {

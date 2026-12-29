@@ -1,7 +1,7 @@
 // Ce que la page de campagne dit quand une pause, une reprise, une relance ou une actualisation n'aboutit pas. Les codes sont ceux de
 // la liste fermée (API_SPEC §4) ; le titre et le message d'une erreur de Meta sont déjà traduits par le serveur. Meta est appelé
 // d'abord : un échec veut toujours dire « rien n'a changé » (EC-META-07), et l'écran le dit.
-import { ApiError, isPageLost } from '../../lib/api';
+import { ApiError, ApiTimeoutError, isPageLost } from '../../lib/api';
 
 export type ControlFailureKind =
   | 'publish_disabled'
@@ -18,6 +18,8 @@ export type ControlFailureKind =
   | 'choice_pages'
   | 'choice_members'
   | 'rate_limited'
+  /** Aucune réponse du serveur : le résultat est INCERTAIN, jamais « rien n'a changé » ni renvoi automatique. */
+  | 'no_answer'
   | 'unknown';
 
 export interface ControlFailure {
@@ -46,6 +48,7 @@ export function choiceLinkOf(kind: ControlFailureKind): {
 }
 
 export function controlFailureOf(error: unknown): ControlFailure {
+  if (error instanceof ApiTimeoutError) return { kind: 'no_answer' };
   if (!(error instanceof ApiError)) return { kind: 'unknown' };
   const meta = error.problem?.meta ?? {};
   const metaTitle = text(meta.title);

@@ -9,7 +9,7 @@
 // (la session est dans des cookies HttpOnly que le navigateur ne lit pas), voir le rapport de S17.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiFetch } from '../../lib/api';
+import { ApiTimeoutError, apiFetch } from '../../lib/api';
 import { CampaignSchema, campaignKey, type Campaign } from '../campaign-wizard/proposal-api';
 import { usePageChoice } from '../shell/use-page-choice';
 import type { SettingsUpdateBody } from './settings-model';
@@ -347,5 +347,7 @@ export function useControlCampaign(ws: string, id: string) {
       });
     },
     onSuccess: invalidate,
+    // Pas de réponse : l'action est peut-être passée, l'état réel est relu aussitôt (jamais renvoyée seule, EC-META-05).
+    onError: (error) => (error instanceof ApiTimeoutError ? invalidate() : undefined),
   });
 }

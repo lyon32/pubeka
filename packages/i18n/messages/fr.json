@@ -1772,6 +1772,7 @@
       "invalid_state": "Cette action n’est pas possible dans l’état actuel de la campagne.",
       "read_only": "Ton espace est en lecture seule.",
       "page_limit": "Cette Page n’est pas active dans ta formule.",
+      "no_answer": "Pubeka n’a pas eu de réponse. Ta demande est peut-être passée : regarde l’état de ta campagne avant de recommencer.",
       "rate_limited": "Trop de demandes. Réessaie dans quelques minutes.",
       "unknown": "Une erreur est survenue.",
       "nothing_changed": "Rien n’a changé sur ta campagne.",
