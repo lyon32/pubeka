@@ -2503,6 +2503,8 @@ export interface components {
                 ad_account: {
                     /** Format: uuid */
                     id: string;
+                    /** @description Identifiant Meta (act_…), montré avec le nom pour distinguer deux comptes de même nom. */
+                    meta_ad_account_id: string;
                     name: string | null;
                     currency: string | null;
                     /** @description Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue */

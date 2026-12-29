@@ -94,7 +94,12 @@ const readiness = (over: Record<string, unknown> = {}) => ({
   campaign_photo_url: 'https://files.test/photo.png',
   meta: {
     connection: 'ok',
-    ad_account: { id: 'ad-1', name: 'Compte de test', currency: 'USD' },
+    ad_account: {
+      id: 'ad-1',
+      meta_ad_account_id: 'act_111',
+      name: 'Compte de test',
+      currency: 'USD',
+    },
     choose_ad_account: false,
     payment_method: 'present',
   },
@@ -398,7 +403,7 @@ describe('Étape Publier — vérification finale', () => {
       await screen.findByRole('heading', { level: 1, name: 'Publier ta campagne' }),
     ).toBeVisible();
     dom(screen.getByText('Ma Boutique')).toBeVisible();
-    dom(screen.getByText('Compte de test')).toBeVisible();
+    dom(screen.getByText('Compte de test (act_111)')).toBeVisible();
     dom(screen.getByText('Présent')).toBeVisible();
     // Aucune affirmation non vérifiée : plus de « sans prélever ta carte », les fonds disponibles sont une CONDITION.
     dom(screen.getByText(/Si ton compte utilise des fonds disponibles/)).toBeVisible();
@@ -488,7 +493,7 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { id: 'ad-1', name: 'C', currency: 'USD' },
+              ad_account: { id: 'ad-1', meta_ad_account_id: 'act_111', name: 'C', currency: 'USD' },
               choose_ad_account: false,
               payment_method: 'missing',
             },
@@ -535,6 +540,7 @@ describe('Étape Publier — vérification finale', () => {
               connection: 'ok',
               ad_account: {
                 id: 'ad-1',
+                meta_ad_account_id: 'act_333',
                 name: 'Compte CFA',
                 currency: 'XAF',
                 currency_supported: false,
@@ -573,7 +579,7 @@ describe('Étape Publier — vérification finale', () => {
       {
         meta: {
           connection: 'expired',
-          ad_account: { id: 'ad-1', name: 'C', currency: 'USD' },
+          ad_account: { id: 'ad-1', meta_ad_account_id: 'act_111', name: 'C', currency: 'USD' },
           choose_ad_account: false,
           payment_method: 'present',
         },
@@ -643,6 +649,32 @@ describe('Étape Publier — vérification finale', () => {
     expect(screen.queryByText('Aucun compte publicitaire relié.')).toBeNull();
   });
 
+  it('compte sans nom : l’identifiant Meta seul, jamais de guillemets ni de parenthèses vides', async () => {
+    stubApi(
+      ROUTES({
+        'GET /c/readiness': json(
+          readiness({
+            meta: {
+              connection: 'ok',
+              ad_account: {
+                id: 'ad-1',
+                meta_ad_account_id: 'act_444',
+                name: null,
+                currency: 'USD',
+                currency_supported: true,
+              },
+              choose_ad_account: false,
+              payment_method: 'present',
+            },
+          }),
+        ),
+      }),
+    );
+    mount(<PublishStep {...publishProps()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Publier ta campagne' });
+    dom(screen.getByText('act_444')).toBeVisible();
+  });
+
   it('moyen de paiement inconnu : on peut publier, Meta tranchera', async () => {
     stubApi(
       ROUTES({
@@ -650,7 +682,7 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { id: 'ad-1', name: 'C', currency: 'USD' },
+              ad_account: { id: 'ad-1', meta_ad_account_id: 'act_111', name: 'C', currency: 'USD' },
               choose_ad_account: false,
               payment_method: 'unknown',
             },
@@ -979,12 +1011,12 @@ describe('Étape Publier — chaque erreur (APPFLOW §8.6)', () => {
     const { calls } = await failWith(
       problem('conflict', 409, {
         reason: 'ad_account_changed',
-        new_ad_account: { id: 'ad-2', name: 'Boutique Awa' },
+        new_ad_account: { id: 'ad-2', name: 'Boutique Awa', meta_ad_account_id: 'act_222' },
       }),
     );
     const alert = await screen.findByRole('alert');
     dom(within(alert).getByText('Ton compte publicitaire a changé.')).toBeVisible();
-    dom(within(alert).getByText(/Boutique Awa/)).toBeVisible();
+    dom(within(alert).getByText(/Boutique Awa \(act_222\)/)).toBeVisible();
     const first = calls.find((c) => c.method === 'POST');
     expect(first?.body).toMatchObject({ expected_ad_account_id: 'ad-1' });
     fireEvent.click(screen.getByRole('button', { name: 'Publier la campagne' }));

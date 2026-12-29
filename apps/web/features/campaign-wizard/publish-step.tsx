@@ -24,7 +24,12 @@ import { CostPanel } from './cost-panel';
 import { useCampaign } from './proposal-api';
 import { FailurePanel } from './publish-failure-panel';
 import { ReservePanel } from './reserve-panel';
-import { failureFrom, failureFromRecord, type PublishFailure } from './publish-errors';
+import {
+  accountLabel,
+  failureFrom,
+  failureFromRecord,
+  type PublishFailure,
+} from './publish-errors';
 import { usePublish, usePublishedCampaign, useReadiness, type Readiness } from './publish-api';
 
 export interface PublishStepProps {
@@ -297,7 +302,10 @@ export function PublishStep(props: PublishStepProps): ReactNode {
                   : checks.account === 'ko'
                     ? checksT('account_expired')
                     : checksT('account_ok', {
-                        name: ready.meta.ad_account.name ?? ready.meta.ad_account.currency ?? '',
+                        name: accountLabel(
+                          ready.meta.ad_account.name,
+                          ready.meta.ad_account.meta_ad_account_id,
+                        ),
                       })
             }
           />

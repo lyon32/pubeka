@@ -2297,9 +2297,10 @@ components:
             ad_account:
               oneOf:
                 - type: object
-                  required: [ id, name, currency, currency_supported ]
+                  required: [ id, meta_ad_account_id, name, currency, currency_supported ]
                   properties:
                     id: { type: string, format: uuid }
+                    meta_ad_account_id: { type: string, description: "Identifiant Meta (act_…), montré avec le nom pour distinguer deux comptes de même nom." }
                     name: { type: [ string, 'null' ] }
                     currency: { type: [ string, 'null' ] }
                     currency_supported: { type: [ boolean, 'null' ], description: "Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue" }

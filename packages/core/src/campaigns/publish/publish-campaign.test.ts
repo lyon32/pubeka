@@ -722,7 +722,7 @@ describe('Meta : connexion, moyen de paiement, monnaie', () => {
     expect(error.code).toBe('conflict');
     expect(error.opts.meta).toMatchObject({
       reason: 'ad_account_changed',
-      new_ad_account: { id: 'ad1', name: 'Compte de test' },
+      new_ad_account: { id: 'ad1', name: 'Compte de test', meta_ad_account_id: 'act_100000000001' },
     });
     expect(rowOf(w.db, w.campaignId)).toMatchObject({ status: 'draft', publish_attempt: 0 });
     expect(w.hooks.events).toEqual([]);

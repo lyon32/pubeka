@@ -23,6 +23,7 @@ export const ReadinessSchema = z.object({
     ad_account: z
       .object({
         id: z.string(),
+        meta_ad_account_id: z.string(),
         name: z.string().nullable(),
         currency: z.string().nullable(),
         // La monnaie est-elle dans la liste officielle de Meta ? `null` : pas encore lue.

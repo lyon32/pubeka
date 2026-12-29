@@ -93,7 +93,11 @@ function assertAdAccountSeen(inputs: PublishInputs, expected: string | undefined
   if (expected === undefined || inputs.adAccount === null || inputs.adAccount.id === expected)
     return;
   throw conflict('ad_account_changed', {
-    new_ad_account: { id: inputs.adAccount.id, name: inputs.adAccount.name },
+    new_ad_account: {
+      id: inputs.adAccount.id,
+      name: inputs.adAccount.name,
+      meta_ad_account_id: inputs.adAccount.metaAdAccountId,
+    },
   });
 }
 

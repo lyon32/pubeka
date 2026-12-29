@@ -34,6 +34,7 @@ describe('getPublicationReadiness', () => {
         connection: 'ok',
         ad_account: {
           id: 'ad1',
+          meta_ad_account_id: 'act_100000000001',
           name: 'Compte de test',
           currency: 'USD',
           currency_supported: true,

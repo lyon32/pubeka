@@ -86,6 +86,12 @@ function quotaOf(meta: Record<string, unknown>): QuotaFailure {
   };
 }
 
+/** « nom (act_…) » ; nom absent : l'identifiant seul (jamais de guillemets vides). */
+export function accountLabel(name: string | null, metaId: string): string {
+  const trimmed = name?.trim() ?? '';
+  return trimmed === '' ? metaId : `${trimmed} (${metaId})`;
+}
+
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
@@ -172,11 +178,14 @@ function failureOf(
         return { kind: 'total_changed', newTotal: newTotalOf(meta.new_total) ?? null };
       if (meta.reason === 'ad_account_changed') {
         const account = meta.new_ad_account;
-        const name =
-          typeof account === 'object' && account !== null && 'name' in account
-            ? text(account.name)
-            : null;
-        return { kind: 'ad_account_changed', accountName: name ?? '' };
+        const read = (key: string): string | undefined =>
+          typeof account === 'object' && account !== null && key in account
+            ? text((account as Record<string, unknown>)[key])
+            : undefined;
+        return {
+          kind: 'ad_account_changed',
+          accountName: accountLabel(read('name') ?? null, read('meta_ad_account_id') ?? ''),
+        };
       }
       if (meta.reason === 'publication_in_progress') return { kind: 'in_progress' };
       if (meta.reason === 'fx_not_available') return { kind: 'fx_not_available' };
