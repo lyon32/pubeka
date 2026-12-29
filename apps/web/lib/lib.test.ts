@@ -11,12 +11,13 @@ afterEach(() => {
 
 /** Un serveur qui ne répond jamais : `fetch` ne finit que si on l'annule. */
 function hangingFetch(): ReturnType<typeof vi.fn> {
-  const mock = vi.fn((_url: string, init: RequestInit) =>
-    new Promise<Response>((_resolve, reject) => {
-      init.signal?.addEventListener('abort', () =>
-        reject(new DOMException('annulé', 'AbortError')),
-      );
-    }),
+  const mock = vi.fn(
+    (_url: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () =>
+          reject(new DOMException('annulé', 'AbortError')),
+        );
+      }),
   );
   vi.stubGlobal('fetch', mock);
   return mock;
@@ -88,8 +89,8 @@ describe('ui-store (LLD §7.4)', () => {
   });
 });
 
-describe('apiFetch : délai d\'attente (serveur qui ne répond jamais)', () => {
-  it('une lecture sans réponse s\'arrête après le délai : ApiTimeoutError, pas une écriture', async () => {
+describe("apiFetch : délai d'attente (serveur qui ne répond jamais)", () => {
+  it("une lecture sans réponse s'arrête après le délai : ApiTimeoutError, pas une écriture", async () => {
     vi.useFakeTimers();
     hangingFetch();
     const pending = apiFetch('/me', z.unknown()).catch((e: unknown) => e);
@@ -99,7 +100,7 @@ describe('apiFetch : délai d\'attente (serveur qui ne répond jamais)', () => {
     expect(error).toMatchObject({ write: false });
   });
 
-  it('une écriture sans réponse s\'arrête aussi, marquée « résultat incertain », sans nouvel envoi', async () => {
+  it("une écriture sans réponse s'arrête aussi, marquée « résultat incertain », sans nouvel envoi", async () => {
     vi.useFakeTimers();
     const mock = hangingFetch();
     const pending = apiFetch('/workspaces/w/campaigns/c/resume', z.unknown(), {
@@ -114,13 +115,15 @@ describe('apiFetch : délai d\'attente (serveur qui ne répond jamais)', () => {
     vi.useFakeTimers();
     const mock = hangingFetch();
     let settled = false;
-    void apiFetch('/me', z.unknown()).catch(() => undefined).finally(() => (settled = true));
+    void apiFetch('/me', z.unknown())
+      .catch(() => undefined)
+      .finally(() => (settled = true));
     await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS - 1000);
     expect(settled).toBe(false);
     expect(mock).toHaveBeenCalledTimes(1);
   });
 
-  it('une annulation voulue (TanStack Query) reste une annulation, jamais un message d\'erreur', async () => {
+  it("une annulation voulue (TanStack Query) reste une annulation, jamais un message d'erreur", async () => {
     vi.useFakeTimers();
     hangingFetch();
     const controller = new AbortController();

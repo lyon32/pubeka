@@ -32,7 +32,7 @@ export interface FailurePanelProps {
   onSources: () => void;
 }
 
-type KeyedKind = Exclude<PublishFailureKind, 'liability' | 'meta_known' | 'unknown'>;
+type KeyedKind = Exclude<PublishFailureKind, 'liability' | 'meta_known' | 'unknown' | 'no_answer'>;
 
 const LINKS: Partial<Record<KeyedKind, string>> = {
   reconnect: '/reglages/comptes-meta',
@@ -79,6 +79,23 @@ export function FailurePanel(props: FailurePanelProps): ReactNode {
           onClick={props.onRetry}
         >
           {t('meta_known.action')}
+        </Button>
+      </Card>
+    );
+  }
+  // Aucune réponse : résultat incertain, l'écran dit de vérifier avant de renvoyer (la même clé retrouve la même publication).
+  if (failure.kind === 'no_answer') {
+    return (
+      <Card role="alert" className="flex flex-col gap-3">
+        {heading(t('no_answer.title'), t('no_answer.body'))}
+        <Button
+          type="button"
+          variant="quiet"
+          className="w-full sm:w-auto sm:self-start"
+          disabled={props.busy}
+          onClick={props.onRetry}
+        >
+          {t('no_answer.action')}
         </Button>
       </Card>
     );

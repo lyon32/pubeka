@@ -1467,6 +1467,11 @@
             "body_fallback": "Lis le message de Meta ci-dessous. Ton quota n’est pas décompté.",
             "action": "Réessayer"
           },
+          "no_answer": {
+            "title": "Pubeka n’a pas eu de réponse.",
+            "body": "On ne sait pas si ta publication est partie. Regarde dans tes campagnes avant de recommencer : si elle y est, n’appuie pas de nouveau. Sinon, tu peux réessayer, tu ne seras pas facturé deux fois.",
+            "action": "Réessayer"
+          },
           "unknown": {
             "title": "La publication a échoué.",
             "body": "Réessaie dans quelques minutes. Si le problème continue, écris au support.",

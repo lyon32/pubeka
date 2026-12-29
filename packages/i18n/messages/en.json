@@ -1467,6 +1467,11 @@
             "body_fallback": "Read Meta’s message below. Your quota is not used.",
             "action": "Try again"
           },
+          "no_answer": {
+            "title": "Pubeka got no answer.",
+            "body": "We do not know whether your ad was sent. Check your campaigns before trying again: if it is there, do not press again. Otherwise you can try again, you will not be charged twice.",
+            "action": "Try again"
+          },
           "unknown": {
             "title": "The publication failed.",
             "body": "Try again in a few minutes. If the problem continues, write to support.",

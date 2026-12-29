@@ -77,7 +77,13 @@ export function checkoutErrorKind(error: unknown): CheckoutErrorKind {
 
 /** Ces erreurs se réparent en réessayant la même demande ; les autres demandent de changer quelque chose. */
 export function isRetryable(kind: CheckoutErrorKind): boolean {
-  return kind === 'network' || kind === 'no_answer' || kind === 'provider' || kind === 'link' || kind === 'too_many';
+  return (
+    kind === 'network' ||
+    kind === 'no_answer' ||
+    kind === 'provider' ||
+    kind === 'link' ||
+    kind === 'too_many'
+  );
 }
 
 /** Le même mot partout : un état d'un paiement et sa teinte (jamais la couleur seule). */

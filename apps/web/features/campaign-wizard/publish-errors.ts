@@ -2,7 +2,7 @@
 // qui est arrivé au brouillon et au quota. Les codes sont ceux de la liste fermée d'API_SPEC §4. Le titre et le message d'une erreur
 // connue de Meta sont déjà traduits par le serveur ; une erreur inconnue donne le message général et propose un ticket.
 import { z } from 'zod';
-import { ApiError } from '../../lib/api';
+import { ApiError, ApiTimeoutError } from '../../lib/api';
 
 export type PublishFailureKind =
   | 'liability'
@@ -33,6 +33,8 @@ export type PublishFailureKind =
   | 'currency_unsupported'
   | 'unverified'
   | 'meta_known'
+  /** Aucune réponse dans le délai : on ne sait pas si la publication est partie ; la même clé sert au renvoi. */
+  | 'no_answer'
   | 'unknown';
 
 export interface PublishFailure {
@@ -215,6 +217,7 @@ function failureOf(
 
 /** Une erreur de la route `publish` en un cas d'écran. */
 export function failureFrom(error: unknown): PublishFailure {
+  if (error instanceof ApiTimeoutError) return { kind: 'no_answer' };
   if (!(error instanceof ApiError)) return { kind: 'unknown' };
   return failureOf(error.code, error.problem?.meta ?? {}, error.problem?.errors ?? []);
 }
