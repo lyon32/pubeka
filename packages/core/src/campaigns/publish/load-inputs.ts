@@ -13,9 +13,15 @@ export interface PageInfo {
   metaPageId: string;
   name: string | null;
   active: boolean;
+  /** Perdue chez Meta (EC-META-03) : ne publie, ne reprend et ne se modifie plus. */
+  lost: boolean;
   instagramAccountId: string | null;
   whatsappLinked: boolean;
+  /** Date de la dernière lecture RÉUSSIE du lien WhatsApp ; `null` : jamais lu (`whatsappLinked` vaut alors le défaut, pas une réponse de Meta). */
+  whatsappCheckedAt: string | null;
   whatsappNumber: string | null;
+  /** Droit de faire de la publicité avec la Page : `false` bloque la publication ; `null` (inconnu) ne bloque jamais. */
+  canAdvertise: boolean | null;
   pixelIds: string[];
 }
 
@@ -96,7 +102,7 @@ async function loadPage(
   const found = await reader
     .from('pages')
     .select(
-      'id, meta_page_id, name, active, instagram_account_id, whatsapp_linked, whatsapp_number, pixel_ids',
+      'id, meta_page_id, name, active, lost_at, instagram_account_id, whatsapp_linked, whatsapp_checked_at, whatsapp_number, can_advertise, pixel_ids',
     )
     .eq('workspace_id', workspaceId)
     .eq('id', pageId)
@@ -109,9 +115,12 @@ async function loadPage(
     metaPageId: row.meta_page_id,
     name: row.name,
     active: row.active,
+    lost: typeof row.lost_at === 'string',
     instagramAccountId: row.instagram_account_id,
     whatsappLinked: row.whatsapp_linked,
+    whatsappCheckedAt: row.whatsapp_checked_at ?? null,
     whatsappNumber: row.whatsapp_number,
+    canAdvertise: row.can_advertise ?? null,
     pixelIds: row.pixel_ids,
   };
 }

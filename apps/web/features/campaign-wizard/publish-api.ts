@@ -34,7 +34,17 @@ export const ReadinessSchema = z.object({
     choose_ad_account: z.boolean(),
     payment_method: z.enum(['present', 'missing', 'unknown']),
   }),
-  page: z.object({ id: z.string(), name: z.string().nullable(), active: z.boolean() }).nullable(),
+  page: z
+    .object({
+      id: z.string(),
+      name: z.string().nullable(),
+      active: z.boolean(),
+      // Perdue chez Meta (EC-META-03) : jamais « Prêt ».
+      lost: z.boolean(),
+      /** Faux : pas le droit de faire de la publicité avec la Page (publier est refusé). Null ou absent : inconnu, rien n'est bloqué. */
+      can_advertise: z.boolean().nullable().optional(),
+    })
+    .nullable(),
   cities: z.array(
     z.object({ name: z.string(), radius_km: z.number(), effective_radius_km: z.number() }),
   ),

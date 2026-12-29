@@ -14,6 +14,7 @@ import {
 } from '@pubeka/db';
 import type { MemberCtx } from '../context';
 import { assertRole } from '../workspaces/guards';
+import { pageLost } from '../meta/pages';
 import { assertChoiceGiven } from './plan-choice';
 import {
   checkoutAmount,
@@ -108,6 +109,8 @@ function refusal(reason: string | null): AppError {
           { field: 'keep_page_ids', code: 'invalid_pages', message: 'Pages gardées invalides' },
         ],
       });
+    case 'page_lost':
+      return pageLost();
     case 'invalid_members':
       return new AppError('validation_failed', {
         errors: [

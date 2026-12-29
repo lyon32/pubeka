@@ -388,6 +388,9 @@ async function runCases(
       // Un compte neuf par état : le registre de crédits ne garde que ce que cet état a produit.
       await page.context().clearCookies();
       const owner = await newOwner(page, { lang, theme });
+      // La page d'arrivée du compte neuf lit encore (tableau de bord) : si l'état change pendant ce temps, le serveur refuse sa lecture
+      // (403, verrouillé ou suspendu) et la console le dit. On la quitte avant de changer l'état ; le cas s'ouvre ensuite sur /abonnement.
+      await page.goto('about:blank');
       await c.setup({ workspaceId: owner.workspaceId, page, user: owner.user });
       await page.goto('/abonnement');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

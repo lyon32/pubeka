@@ -15,6 +15,7 @@ const PAGE = (over: Record<string, unknown> = {}) => ({
   whatsapp_linked: false,
   ad_language: 'fr',
   ad_address: 'vous',
+  lost_at: null,
   ...over,
 });
 const PRO_PLAN = [
@@ -59,16 +60,62 @@ describe('listPages', () => {
         whatsapp_linked: true,
         ad_language: 'en',
         ad_address: 'tu',
+        lost: false,
+        can_advertise: null,
+        whatsapp_known: false,
+        out_of_plan: false,
       },
       expect.objectContaining({
         id: 'p2',
         name: '200000000002',
         active: false,
+        lost: false,
+        out_of_plan: false, // Pro permet 3 Pages, 1 seule est active : il reste de la place
       }),
     ]);
     expect(db.calls[0]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
     expect(db.calls).toHaveLength(1);
     expect(result.data[0]).not.toHaveProperty('locked_for_period');
+  });
+
+  it('EC-META-03 : une Page perdue chez Meta est rendue perdue, jamais « hors formule » (une seule raison à afficher)', async () => {
+    const db = new FakeClient().reply(
+      ok([
+        PAGE({ id: 'p1', active: false, lost_at: '2026-12-20T00:00:00Z' }),
+        PAGE({ id: 'p2', active: false }),
+        PAGE({ id: 'p3', active: true }),
+      ]),
+    );
+    const svc = new FakeClient().reply(...PRO_PLAN);
+    const result = await listPages(memberCtx(db, svc, 'viewer'));
+    expect(result.data.map((p) => [p.id, p.lost, p.out_of_plan])).toEqual([
+      ['p1', true, false],
+      ['p2', false, false],
+      ['p3', false, false],
+    ]);
+    expect(result.quotas).toEqual({ pages_active: 1, pages_limit: 3 });
+  });
+
+  it('hors formule = non active, non perdue ET limite atteinte ; sinon simplement inactive', async () => {
+    const rows = [PAGE({ id: 'p1', active: true }), PAGE({ id: 'p2', active: false })];
+    const full = await listPages(
+      memberCtx(
+        new FakeClient().reply(ok(rows)),
+        new FakeClient().reply(...STARTER_PLAN),
+        'viewer',
+      ),
+    );
+    expect(full.data.map((p) => [p.id, p.out_of_plan])).toEqual([
+      ['p1', false],
+      ['p2', true],
+    ]);
+    const room = await listPages(
+      memberCtx(new FakeClient().reply(ok(rows)), new FakeClient().reply(...PRO_PLAN), 'viewer'),
+    );
+    expect(room.data.map((p) => [p.id, p.out_of_plan])).toEqual([
+      ['p1', false],
+      ['p2', false],
+    ]);
   });
 
   it('sans abonnement : limite de Starter', async () => {
@@ -107,6 +154,15 @@ describe('updatePage', () => {
     expect(db.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
   });
 
+  it('EC-META-03 : activer une Page perdue chez Meta → 409 conflict page_lost, rien d’autre n’est écrit', async () => {
+    const db = dbWith(ok([]));
+    const svc = new FakeClient().reply(...PRO_PLAN, ok('lost'));
+    await expect(
+      updatePage(memberCtx(db, svc), 'p1', { active: true, ad_language: 'en' }),
+    ).rejects.toMatchObject({ code: 'conflict', opts: { meta: { reason: 'page_lost' } } });
+    expect(db.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
+  });
+
   it('formule la plus haute : pas de formule à proposer', async () => {
     const business = [
       ok([
@@ -132,10 +188,13 @@ describe('updatePage', () => {
 
   it('EC-CAMP-03 : une Page peut être quittée tout de suite, même après une campagne de la période (plus de 409 page_locked)', async () => {
     const svc = new FakeClient().reply(...PRO_PLAN, ok('ok'));
-    const result = await updatePage(memberCtx(dbWith(ok(PAGE({ active: false }))), svc), 'p1', {
-      active: false,
-    });
+    const result = await updatePage(
+      memberCtx(dbWith(ok(PAGE({ active: false })), ok([{ id: 'p2' }])), svc),
+      'p1',
+      { active: false },
+    );
     expect(result.active).toBe(false);
+    expect(result.out_of_plan).toBe(false); // 1 Page active sur 3 : il reste de la place
     const rpc = svc.calls.find((c) => c.target === 'rpc:set_page_active');
     expect(rpc?.ops).toContainEqual(['args', { ws: WS, p_page: 'p1', want: false, max_pages: 3 }]);
   });
@@ -202,6 +261,7 @@ describe('EC-CAMP-03, TR-PLA-08 : remplacer les Pages actives d’un coup', () =
   it('remplace la liste avec la limite de la formule, rend les Pages désactivées, puis la liste et les quotas', async () => {
     const svc = new FakeClient().reply(
       ...PRO_PLAN,
+      ok([]), // droits de publicité des Pages demandées
       ok([{ deactivated_page_id: P1 }]),
       ok([{ id: P1 }]), // Pages inactives (pause)
       ok([]), // aucune publicité vivante dessus
@@ -227,15 +287,42 @@ describe('EC-CAMP-03, TR-PLA-08 : remplacer les Pages actives d’un coup', () =
     expect(svc.calls.some((c) => c.target === 'rpc:replace_active_pages')).toBe(false);
   });
 
+  it('EC-META-03 : une Page perdue chez Meta dans la liste → 409 conflict page_lost, rien ne change, aucune pause', async () => {
+    const svc = new FakeClient().reply(...PRO_PLAN, ok([]), {
+      data: null,
+      error: { code: 'PL001', message: 'Page perdue chez Meta' },
+    });
+    await expect(
+      replaceActivePages(memberCtx(new FakeClient(), svc), [P1], deps),
+    ).rejects.toMatchObject({ code: 'conflict', opts: { meta: { reason: 'page_lost' } } });
+    // Seule lecture permise : les droits de publicité des Pages demandées ; aucune écriture, aucune pause.
+    expect(
+      svc.calls.some(
+        (c) =>
+          c.target === 'campaigns' ||
+          (c.target === 'pages' &&
+            c.ops.some((op) => op[0] !== 'select' && op[0] !== 'eq' && op[0] !== 'in')),
+      ),
+    ).toBe(false);
+  });
+
   it('une Page d’un autre espace → not_found, rien ne change, aucune pause', async () => {
-    const svc = new FakeClient().reply(...PRO_PLAN, {
+    const svc = new FakeClient().reply(...PRO_PLAN, ok([]), {
       data: null,
       error: { code: 'P0002', message: 'Page introuvable' },
     });
     await expect(
       replaceActivePages(memberCtx(new FakeClient(), svc), [P1], deps),
     ).rejects.toMatchObject({ code: 'not_found' });
-    expect(svc.calls.some((c) => c.target === 'pages' || c.target === 'campaigns')).toBe(false);
+    // Seule lecture permise : les droits de publicité des Pages demandées ; aucune écriture, aucune pause.
+    expect(
+      svc.calls.some(
+        (c) =>
+          c.target === 'campaigns' ||
+          (c.target === 'pages' &&
+            c.ops.some((op) => op[0] !== 'select' && op[0] !== 'eq' && op[0] !== 'in')),
+      ),
+    ).toBe(false);
   });
 
   it.each(['editor', 'viewer'] as const)('%s : refusé avant tout appel', async (role) => {
@@ -257,6 +344,7 @@ describe('EC-CAMP-03, TR-PLA-08 : remplacer les Pages actives d’un coup', () =
   it('Meta ou la lecture des publicités en échec : le changement de Page reste fait, `pause.pending` le dit (la tâche rattrape)', async () => {
     const svc = new FakeClient().reply(
       ...PRO_PLAN,
+      ok([]), // droits de publicité des Pages demandées
       ok([{ deactivated_page_id: P1 }]),
       { data: null, error: { code: 'XX000', message: 'base indisponible' } }, // lecture des Pages inactives
       ...PRO_PLAN,
@@ -265,5 +353,88 @@ describe('EC-CAMP-03, TR-PLA-08 : remplacer les Pages actives d’un coup', () =
     const result = await replaceActivePages(memberCtx(db, svc), [P2], deps);
     expect(result.deactivated_page_ids).toEqual([P1]);
     expect(result.pause).toEqual({ paused: 0, pending: true });
+  });
+});
+
+describe('EC-META-13 : droit de publicité d’une Page (jamais une affaire de paiement : le compte publicitaire paie)', () => {
+  const deps: LockPauseDeps = {
+    connector: {
+      pause: () => Promise.reject(new Error('Meta ne doit pas être appelé')),
+      getStatus: () => Promise.reject(new Error('Meta ne doit pas être appelé')),
+    },
+    loadToken: () => Promise.reject(new Error('jeton inutile')),
+  };
+  const P2 = '00000000-0000-4000-8000-0000000000a2';
+  const noRight = { reason: 'page_no_ads_right' };
+
+  it('la liste dit le droit (vrai, faux, inconnu) et si WhatsApp a déjà été lu', async () => {
+    const db = new FakeClient().reply(
+      ok([
+        PAGE({ id: 'a', can_advertise: true, whatsapp_checked_at: '2026-12-29T09:00:00Z' }),
+        PAGE({ id: 'b', can_advertise: false }),
+        PAGE({ id: 'c', can_advertise: null }),
+      ]),
+    );
+    const result = await listPages(memberCtx(db, new FakeClient().reply(...PRO_PLAN), 'viewer'));
+    expect(result.data.map((p) => [p.id, p.can_advertise, p.whatsapp_known])).toEqual([
+      ['a', true, true],
+      ['b', false, false],
+      ['c', null, false],
+    ]);
+  });
+
+  it('activer une Page sans droit de publicité → 409 conflict page_no_ads_right, rien n’est écrit', async () => {
+    const db = new FakeClient().reply(ok(PAGE({ active: false, can_advertise: false })));
+    const svc = new FakeClient().reply(...PRO_PLAN);
+    await expect(updatePage(memberCtx(db, svc), 'p1', { active: true })).rejects.toMatchObject({
+      code: 'conflict',
+      opts: { meta: noRight },
+    });
+    expect(svc.calls.some((c) => c.target === 'rpc:set_page_active')).toBe(false);
+  });
+
+  it('activer une Page au droit inconnu (null) reste permis', async () => {
+    const db = new FakeClient().reply(
+      ok(PAGE({ active: false, can_advertise: null })),
+      ok(PAGE({ active: true, can_advertise: null })),
+    );
+    const svc = new FakeClient().reply(...PRO_PLAN, ok('ok'));
+    const view = await updatePage(memberCtx(db, svc), 'p1', { active: true }, undefined);
+    expect(view.active).toBe(true);
+  });
+
+  it('une Page déjà active qui perd le droit se désactive encore, et ses réglages restent modifiables (aucune pause automatique)', async () => {
+    const db = new FakeClient().reply(
+      ok(PAGE({ active: true, can_advertise: false })),
+      ok(PAGE({ active: false, can_advertise: false })),
+      ok([]), // Pages actives (calcul « hors formule »)
+    );
+    const svc = new FakeClient().reply(...PRO_PLAN, ok('ok'));
+    const view = await updatePage(memberCtx(db, svc), 'p1', { active: false });
+    expect(view.active).toBe(false);
+  });
+
+  it('remplacer les Pages actives par une liste qui contient une Page inactive sans droit → 409 page_no_ads_right, aucune écriture', async () => {
+    const svc = new FakeClient().reply(
+      ...PRO_PLAN,
+      ok([{ id: P2, active: false, lost_at: null, can_advertise: false }]),
+    );
+    await expect(
+      replaceActivePages(memberCtx(new FakeClient(), svc), [P2], deps),
+    ).rejects.toMatchObject({ code: 'conflict', opts: { meta: noRight } });
+    expect(svc.calls.some((c) => c.target === 'rpc:replace_active_pages')).toBe(false);
+  });
+
+  it('une Page déjà active qui a perdu le droit peut rester dans la liste des Pages gardées', async () => {
+    const svc = new FakeClient().reply(
+      ...PRO_PLAN,
+      ok([{ id: P2, active: true, lost_at: null, can_advertise: false }]),
+      ok([]), // aucune Page désactivée
+      ok([]), // Pages inactives (pause)
+      ...PRO_PLAN,
+    );
+    const db = new FakeClient().reply(ok([PAGE({ id: P2, can_advertise: false })]));
+    const result = await replaceActivePages(memberCtx(db, svc), [P2], deps);
+    expect(result.deactivated_page_ids).toEqual([]);
   });
 });

@@ -25,6 +25,10 @@ const HealthItemSchema = z.object({
   guide_slug: z.string().optional(),
   // Plusieurs comptes publicitaires et aucun choisi : cette ligne attend le choix, elle n'a pas été vérifiée.
   awaiting_choice: z.boolean().optional(),
+  // Meta n'a pas répondu à cette lecture : ni vert ni rouge, « impossible de vérifier ».
+  unknown: z.boolean().optional(),
+  // Compte personnel, sans portefeuille : utilisable, ce n'est pas une erreur.
+  note: z.enum(['personal_account']).optional(),
 });
 export const HealthSchema = z.object({
   checked_at: z.string(),
@@ -64,8 +68,16 @@ export const PageSchema = z.object({
   meta_page_id: z.string(),
   name: z.string(),
   active: z.boolean(),
+  /** Page perdue chez Meta : jamais vrai en même temps que `out_of_plan`. */
+  lost: z.boolean().default(false),
+  /** Page inactive parce que la limite de la formule est atteinte. Inactive simple : `lost` et `out_of_plan` faux. */
+  out_of_plan: z.boolean().default(false),
   instagram_linked: z.boolean().optional(),
   whatsapp_linked: z.boolean().optional(),
+  /** Faux : WhatsApp n'a jamais été lu chez Meta pour cette Page (« impossible de vérifier », jamais « pas de WhatsApp »). */
+  whatsapp_known: z.boolean().optional(),
+  /** Faux : pas le droit de faire de la publicité avec cette Page. Null ou absent : inconnu, rien n'est bloqué. */
+  can_advertise: z.boolean().nullable().optional(),
   ad_language: z.enum(['fr', 'en']).optional(),
   ad_address: z.enum(['vous', 'tu']).optional(),
 });

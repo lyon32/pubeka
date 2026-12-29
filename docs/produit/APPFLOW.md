@@ -67,7 +67,7 @@
 ### 2.1 Ordinateur (≥ 980 px)
 ```
 ┌──────────────┬─────────────────────────────────────────────────────┐
-│ [Page active ▾] │ Fil d'Ariane                🔍 Rechercher   🔔  ◯ │
+│ [Page ▾]     │ Fil d'Ariane                🔍 Rechercher   🔔  ◯ │
 │              │                                                     │
 │ MENU         │  Bandeau : Campagnes actives · Dépensé ce mois ·    │
 │ ▣ Accueil    │            Crédits restants  (3 infos max)          │
@@ -82,7 +82,15 @@
 │ [Awa N.  ⇥]  │                                                     │
 └──────────────┴─────────────────────────────────────────────────────┘
 ```
-- **Sélecteur de Page** en haut de la barre latérale : liste des Pages Facebook connectées ; celles qui ne sont pas actives dans la formule sont grisées avec le libellé « Hors de ta formule ». **État actuel : le sélecteur n'est encore qu'un espace réservé (il propose de connecter une Page) ; le vrai sélecteur est à faire, corrections suivantes avant S26 (ROADMAP, fiche S25).** Le choix des Pages se fait aujourd'hui dans les Réglages (§6.2).
+- **Menu « Page »** en haut de la barre latérale :
+  - **aucune Page** : « Connecter une Page » ; **une seule** : son nom, un clic ouvre ses réglages ; **plusieurs** : une Page affichée et une liste Pubeka (jamais celle du navigateur) pour permuter, avec « Gérer mes Pages » en bas (vrai lien, clavier et lecteur d'écran).
+  - Changer de Page change tout de suite les résultats de l'Accueil **et** les campagnes de la liste, sans recharger ; cela ne met rien en pause et n'active rien. Le bandeau du haut suit la même Page (même lecture que la liste : il ne contredit jamais ce qui est dessous). Les brouillons sans Page restent visibles quelle que soit la Page. Une campagne ouverte par son lien s'affiche normalement, quelle que soit sa Page.
+  - La dernière Page choisie est retenue sur l'appareil, par espace et par personne ; si elle n'est plus utilisable, une Page active s'affiche à la place, sans message. Si la mémoire de l'appareil est refusée, la première Page active s'affiche, rien n'est retenu.
+  - Pages grisées et non choisissables : **« Hors de ta formule »** (limite atteinte), **« Page perdue chez Meta »**, **« Pas activée »** (inactive alors qu'il reste une place). Une Page perdue puis retrouvée après une reconnexion redevient normale mais **reste inactive** : on l'active (et on relance ses publicités) soi-même, depuis « Gérer mes Pages » puis « Changer de Page active ».
+  - Pendant le chargement ou en cas d'erreur, jamais « Connecter une Page ». Accueil et liste vides pour la Page affichée : « Aucune campagne pour « {Page} » » (différent du « Crée ta première pub » d'un espace sans campagne). Création d'une campagne : la Page affichée est proposée d'office.
+  - Ailleurs, la Page perdue reste visible, grisée et « Page perdue chez Meta » : « Choisis ce que tu gardes » (non cochable, jamais comptée), « Changer de Page active » et Réglages > Pages (avec « Reconnecter Meta »). Une écriture refusée parce que la Page est perdue (409 `page_lost`) dit « Cette Page n'est plus accessible chez Meta. Reconnecte Meta pour la récupérer. » et relit les Pages.
+  - Une Page **sans droit de publicité** (EC-META-13) : inactive, elle est grisée « Tu n'as pas le droit de faire de la publicité avec cette Page » et ne s'active pas (409 `page_no_ads_right`) ; **active**, elle reste choisissable (ses chiffres restent visibles), la ligne le dit, rien n'est mis en pause, et seule sa prochaine publication est refusée (étape Publier : « Tu n'as pas le droit de faire de la publicité avec cette Page » + « Changer de Page active »). Droit inconnu : rien n'est dit ni bloqué. Ce n'est jamais la Page qui paie : le moyen de paiement est celui du **compte publicitaire**.
+  - Bilan de connexion (EC-META-14, EC-META-15) : une lecture que Meta n'a pas pu donner est « Impossible de vérifier » (ni vert ni rouge, sans guide, jamais « manquant ») ; WhatsApp et Instagram sont ceux de **la Page**, relus pour chaque Page active ; un compte publicitaire personnel est « Compte personnel, sans portefeuille » (utilisable, pas une erreur).
 - **Bandeau du haut** (PRD §10.1) : affiché **seulement si le compte a de l'activité** ; sinon remplacé par un appel à l'action.
 - **Carte « Passer à Pro »** : visible pour Starter uniquement.
 - **Carte utilisateur** en bas : nom, formule, menu (Réglages, Langue, Thème, **[Se déconnecter]**).
@@ -92,7 +100,7 @@
 - Barre du haut : logo, 🔔, avatar.
 - **Barre d'onglets en bas** : Accueil · Campagnes · Visuels · Compte.
 - Bouton d'action principal **pleine largeur** en haut de l'écran d'accueil : **[Nouvelle campagne]**.
-- Le sélecteur de Page passe dans l'onglet Compte et en tête de l'écran Campagnes.
+- Le menu « Page » passe dans l'onglet Compte, et se répète en tête de l'Accueil et de l'écran Campagnes (pour voir quelle Page l'écran montre).
 
 ### 2.3 Loader
 - **Ouverture de l'application** (première page d'une session) : animation d'ouverture (3 s : le « p » du logo se dessine, puis le soulignement file sous « pubeka »), puis fondu.
@@ -212,7 +220,7 @@ Texte : ce que Pubeka pourra faire (créer et suivre tes campagnes) et ne fera j
 - **Le client change de Page active quand il veut** : bouton **[Changer de Page active]**, fenêtre avec cases à cocher (jamais plus que la formule), puis **[Confirmer le changement]**. Aucun verrou par mois (l'ancien texte « Tu pourras changer de Page le mois prochain… » n'existe plus). Pour chaque Page quittée, la fenêtre dit « N publicités de « nom » seront mises en pause » (ou « aucune publicité en cours »). Après confirmation, ces publicités sont mises en pause chez Meta (Meta d'abord et confirmé) ; **le client les relance lui-même** si la Page redevient active ; un message dit combien sont en pause et s'il en reste (« Pubeka continue, regarde leur état dans tes campagnes »).
 - Espace au-dessus de la formule sans choix fait : bandeau « Tu as N Pages actives, ta formule en permet M. Choisis… » et **[Choisir mes Pages]** ; tant que ce n'est pas fait, aucune publication, modification ni reprise.
 - **Limite connue** : une Page perdue chez Meta peut encore être choisie.
-- Compte publicitaire : liste déroulante, changeable à tout moment (hors formule).
+- Compte publicitaire : liste déroulante, changeable à tout moment (hors formule). **Choisi d'office une seule fois (décision du 29/12/2026)** : au premier branchement, si l'espace ne connaissait aucun compte et qu'un seul est utilisable. Ensuite Pubeka n'en prend **jamais** un autre : si le compte choisi disparaît chez Meta, aucun compte n'est actif, l'écran dit « Choisis ton compte publicitaire » (bilan de santé : « à choisir », jamais « prêt », même avec un seul compte) et la publication est bloquée jusqu'au choix du client. Après une déconnexion volontaire puis une reconnexion, l'espace connaît déjà un compte : le client choisit lui-même (une sélection dans la liste).
 
 ### 6.3 Bilan de santé (F1)
 Liste verte / rouge, chaque ligne rouge a **[Comment faire]** qui ouvre le guide pas à pas (panneau latéral, ou plein écran sur téléphone) :

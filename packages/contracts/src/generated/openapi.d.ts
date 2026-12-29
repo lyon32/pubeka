@@ -348,7 +348,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Pages Facebook connectées */
+        /**
+         * Pages Facebook connectées
+         * @description Tout membre. Une ligne par Page, perdues et hors formule comprises (le menu les affiche grisées) : `lost` et `out_of_plan` sont calculés par
+         *     le serveur, jamais par l'écran. `instagram_linked` et `whatsapp_linked` ne sont vrais qu'après un bilan de connexion qui les a trouvés.
+         */
         get: operations["listPages"];
         put?: never;
         post?: never;
@@ -572,7 +576,7 @@ export interface paths {
         /**
          * Créer un brouillon de campagne à partir d'une analyse
          * @description L'analyse doit être au statut `ready` (questions répondues) et appartenir à l'espace ; la Page doit appartenir à l'espace.
-         *     Le brouillon reprend le compte publicitaire actif. Aucun appel IA, aucune dépense.
+         *     Le brouillon reprend le compte publicitaire actif. Aucun appel IA, aucune dépense. Une Page perdue chez Meta est refusée : `409 conflict`, `meta.reason: page_lost` (publier, reprendre ou modifier avec elle aussi).
          */
         post: operations["createCampaign"];
         delete?: never;
@@ -784,7 +788,7 @@ export interface paths {
          *     Erreurs : `400 validation_failed` (liste fermée d'API_SPEC §4 : aucun code 422 générique ; SECURITY_NOTES écrit 422) pour EC-CAMP-08
          *     (clause non acceptée, champ `accept_liability`, `meta.reason: liability_required`) et EC-CAMP-04 (la fin devient antérieure au début,
          *     `meta.suggested_start_date` et `meta.suggested_end_date`), `422 budget_too_low`, `402 campaign_quota_reached` (EC-CAMP-02 ; `meta` : `upgrade_to` = formule suivante `starter`, `pro`, `business` ou `null` si Business est pleine, `campaigns_used`, `campaigns_limit` ; sans essai ni formule `meta.reason` vaut `trial_not_started`, `campaigns_limit` vaut 0 et `upgrade_to` vaut `starter`), `402 page_limit_reached` (EC-CAMP-03,
-         *     `meta.available_from` ; EC-CAMP-09), `410 gone` (EC-CAMP-06 : visuel expiré), `409 conflict` (`meta.reason` : `fx_changed` avec
+         *     `meta.available_from` ; EC-CAMP-09), `410 gone` (EC-CAMP-06 : visuel expiré), `409 conflict` (`meta.reason` : `page_no_ads_right` — EC-META-13, Page sans droit de publicité, rien n'est dépensé ; `fx_changed` avec
          *     `meta.new_total` — EC-CAMP-05 ; `publication_in_progress` ; `invalid_transition`), `409 already_published`,
          *     `424 meta_not_connected`, `424 meta_token_expired`, `424 meta_payment_method_missing`. Une campagne refusée par Meta qui est republiée
          *     ne décompte aucun quota (EC-CAMP-07).
@@ -1527,6 +1531,7 @@ export interface paths {
          *     montée (`upgrade`) est possible. Les frais de paiement SasPay sont à la charge du client et dépendent de l'opérateur choisi sur la page
          *     SasPay : aucun montant de frais n'est annoncé ici (il est écrit sur le reçu, `Payment.fees_xaf`).
          *     Refus métier (`409 conflict`, `meta.reason`) : `period_in_progress`, `upgrade_period_too_long`, `no_subscription`, `not_higher_plan`,
+         *     `page_lost` (une Page de `keep_page_ids` est perdue chez Meta : aucun paiement n'est créé ; si elle est perdue APRÈS la demande, le paiement réussit quand même, la Page est écartée du choix et, sans autre Page gardée, `pages_status` vaut `choice_missing`),
          *     `payment_not_pending` (la demande rejouée est déjà réglée ou fermée), `checkout_expired` (session expirée : refaire une demande avec une
          *     nouvelle clé). Résultat incertain chez SasPay : `502 payment_provider_error`, **aucune relance automatique**, la personne peut réessayer.
          *
@@ -2261,6 +2266,13 @@ export interface components {
                 guide_slug?: string;
                 /** @description Plusieurs comptes publicitaires et aucun choisi : cette ligne dépend du compte et n'a pas été vérifiée (ni verte, ni à corriger). Aucun compte n'est vérifié au hasard. */
                 awaiting_choice?: boolean;
+                /** @description Meta n'a pas répondu à cette lecture (refusée ou en erreur) : ni vert ni rouge, l'écran dit « Impossible de vérifier ». Jamais « manquant » : rien ne dit que l'élément est absent. Concerne le moyen de paiement du compte, le portefeuille, Instagram et WhatsApp de la Page. Aucun guide à suivre. */
+                unknown?: boolean;
+                /**
+                 * @description Précision d'une ligne verte : `business_portfolio` avec `personal_account` = compte publicitaire personnel, sans portefeuille, utilisable ; son absence n'est pas une erreur et ne bloque rien. C'est le COMPTE publicitaire qui paie la publicité (jamais la Page).
+                 * @enum {string}
+                 */
+                note?: "personal_account";
             }[];
             /** @description Compte publicitaire vérifié ; null quand aucun n'est choisi parmi plusieurs. Absent d'un bilan enregistré avant ce champ. */
             ad_account?: null | {
@@ -2278,8 +2290,17 @@ export interface components {
             meta_page_id: string;
             name: string;
             active: boolean;
+            /** @description Page perdue chez Meta (droits perdus, retirée du portefeuille), constatée par une synchronisation complète et réussie. Elle reste listée, grisée « Page perdue chez Meta », et ne se choisit nulle part : `409 conflict` avec `meta.reason: page_lost` pour l'activer, la mettre dans `PUT /pages/active` ou dans `keep_page_ids`, créer un brouillon avec elle, publier, reprendre ou modifier. Elle est inactive (elle ne prend aucune place de la formule). Redevient normale après une reconnexion qui la retrouve (elle reste inactive : le client la réactive). */
+            lost: boolean;
+            /** @description Calculé par le serveur : Page non active, non perdue ET limite de la formule atteinte (`quotas.pages_active >= pages_limit`). Grisée « Hors de ta formule ». S'il reste une place, la Page est seulement inactive (`active: false`, `out_of_plan: false`). Jamais vrai en même temps que `lost`. */
+            out_of_plan: boolean;
             instagram_linked?: boolean;
+            /** @description Dernière valeur LUE chez Meta pour CETTE Page (numéro relié à la Page, pas un compte WhatsApp du portefeuille). Lecture refusée ou en erreur : la valeur précédente est gardée, jamais remplacée. Vaut `false` par défaut tant que `whatsapp_known` est faux. */
             whatsapp_linked?: boolean;
+            /** @description Faux : le lien WhatsApp de la Page n'a jamais été lu chez Meta ; `whatsapp_linked: false` n'est alors pas une réponse de Meta et l'écran dit « Impossible de vérifier ». */
+            whatsapp_known?: boolean;
+            /** @description Droit de faire de la publicité avec cette Page, d'après les `tasks` que Meta rend à la synchronisation (ADVERTISE, PROFILE_PLUS_ADVERTISE, PROFILE_PLUS_FULL_CONTROL, MANAGE). `false` : « Tu n'as pas le droit de faire de la publicité avec cette Page » ; grisée, `409 conflict` avec `meta.reason: page_no_ads_right` pour l'activer, la mettre dans `PUT /pages/active` ou publier. `null` : Meta ne l'a pas dit, inconnu : rien n'est bloqué. Une Page déjà active qui perd ce droit n'est ni désactivée ni mise en pause : seule sa prochaine publication est refusée. */
+            can_advertise?: boolean | null;
             /** @enum {string} */
             ad_language?: "fr" | "en";
             /** @enum {string} */
@@ -2520,6 +2541,10 @@ export interface components {
                 id: string;
                 name: string | null;
                 active: boolean;
+                /** @description Page perdue chez Meta (EC-META-03) : l'écran dit « Page perdue chez Meta » avec « Reconnecter Meta », jamais « Prêt » */
+                lost: boolean;
+                /** @description Droit de publicité de la Page (EC-META-13) : `false` = « Tu n'as pas le droit de faire de la publicité avec cette Page », jamais « Prêt » ; la publication répond `409 conflict`, `meta.reason: page_no_ads_right`. `null` : inconnu, rien n'est bloqué. */
+                can_advertise: boolean | null;
             } | null;
             cities: {
                 name: string;
@@ -3217,6 +3242,8 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 name: string;
+                /** @description Page perdue chez Meta : à afficher grisée « Page perdue chez Meta », jamais à choisir (`409 page_lost`). Elle est inactive : elle ne compte ni dans le nombre de Pages actives ni dans celui à garder, et ne rend aucun choix obligatoire. */
+                lost: boolean;
             }[];
             members: {
                 /** Format: uuid */
@@ -4319,6 +4346,15 @@ export interface operations {
             402: components["responses"]["PaymentRequired"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Page perdue chez Meta (`conflict`, `meta.reason: page_lost`) ou sans droit de publicité (`conflict`, `meta.reason: page_no_ads_right`) : on ne l'active pas ; la désactiver reste permis */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -4351,6 +4387,15 @@ export interface operations {
             402: components["responses"]["PaymentRequired"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Une des Pages est perdue chez Meta (`conflict`, `meta.reason: page_lost`) ou, inactive, sans droit de publicité (`conflict`, `meta.reason: page_no_ads_right`) : rien ne change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -4602,6 +4647,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["CampaignStatus"];
+                /** @description Filtre du menu des Pages : les campagnes de cette Page ET les brouillons sans Page (ils restent visibles quelle que soit la Page). Page inconnue ou d'un autre espace : `404`. Sans ce paramètre, rien ne change. Le curseur reste valable avec le filtre (même filtre à chaque page). */
                 page_id?: string;
                 /** @description Seulement les campagnes mises en pause par le verrouillage de l'espace (S19b) : sert au bouton « Reprendre mes pubs ». */
                 pause_reason?: "billing_lock";
@@ -4627,6 +4673,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     createCampaign: {
@@ -5260,6 +5307,8 @@ export interface operations {
         parameters: {
             query?: {
                 range?: "week" | "month";
+                /** @description Filtre du menu des Pages : compteurs, dépensé du mois, graphique et tableau ne portent que sur les campagnes de cette Page, plus les brouillons sans Page (comptés dans `other`, jamais de dépense). Page inconnue ou d'un autre espace : `404`. Sans ce paramètre, rien ne change. */
+                page_id?: string;
             };
             header?: never;
             path: {
@@ -5280,6 +5329,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listRejections: {

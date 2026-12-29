@@ -2,7 +2,7 @@
 // qui est arrivé au brouillon et au quota. Les codes sont ceux de la liste fermée d'API_SPEC §4. Le titre et le message d'une erreur
 // connue de Meta sont déjà traduits par le serveur ; une erreur inconnue donne le message général et propose un ticket.
 import { z } from 'zod';
-import { ApiError } from '../../lib/api';
+import { ApiError, ApiTimeoutError } from '../../lib/api';
 
 export type PublishFailureKind =
   | 'liability'
@@ -11,6 +11,8 @@ export type PublishFailureKind =
   | 'not_connected'
   | 'quota'
   | 'page_limit'
+  | 'page_lost'
+  | 'page_no_ads_right'
   /** Le choix des Pages (ou des membres) manque après une baisse de formule : publier reste refusé jusqu'au choix. */
   | 'choice_pages'
   | 'choice_members'
@@ -32,6 +34,8 @@ export type PublishFailureKind =
   | 'currency_unsupported'
   | 'unverified'
   | 'meta_known'
+  /** Aucune réponse dans le délai : on ne sait pas si la publication est partie ; la même clé sert au renvoi. */
+  | 'no_answer'
   | 'unknown';
 
 export interface PublishFailure {
@@ -174,6 +178,8 @@ function failureOf(
     case 'workspace_locked':
       return { kind: 'read_only' };
     case 'conflict': {
+      if (meta.reason === 'page_lost') return { kind: 'page_lost' };
+      if (meta.reason === 'page_no_ads_right') return { kind: 'page_no_ads_right' };
       if (meta.reason === 'fx_changed')
         return { kind: 'total_changed', newTotal: newTotalOf(meta.new_total) ?? null };
       if (meta.reason === 'ad_account_changed') {
@@ -213,6 +219,7 @@ function failureOf(
 
 /** Une erreur de la route `publish` en un cas d'écran. */
 export function failureFrom(error: unknown): PublishFailure {
+  if (error instanceof ApiTimeoutError) return { kind: 'no_answer' };
   if (!(error instanceof ApiError)) return { kind: 'unknown' };
   return failureOf(error.code, error.problem?.meta ?? {}, error.problem?.errors ?? []);
 }
@@ -230,7 +237,11 @@ export function failureFromRecord(record: {
   const base = failureOf(
     record.code,
     {
-      ...(record.reason?.startsWith('visual_') === true ? { reason: record.reason } : {}),
+      ...(record.reason?.startsWith('visual_') === true ||
+      record.reason === 'page_lost' ||
+      record.reason === 'page_no_ads_right'
+        ? { reason: record.reason }
+        : {}),
       ...(record.title === undefined ? {} : { title: record.title }),
       ...(record.message === undefined ? {} : { message: record.message }),
     },

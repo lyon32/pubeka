@@ -1,6 +1,6 @@
 // Modèle des paiements (S25) : quantité de crédits, messages d'erreur, référence, identifiant lu dans l'adresse.
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../../lib/api';
+import { ApiError, ApiTimeoutError } from '../../lib/api';
 import { UnsafeCheckoutUrlError, safeCheckoutUrl } from './api';
 import {
   CHECKOUT_REASONS,
@@ -37,6 +37,10 @@ describe('quantité de crédits (1 à 1 000)', () => {
 });
 
 describe('erreur de paiement → message', () => {
+  it('aucune réponse du serveur : message « pas de réponse », on peut réessayer avec la même demande', () => {
+    expect(checkoutErrorKind(new ApiTimeoutError(true))).toBe('no_answer');
+    expect(isRetryable('no_answer')).toBe(true);
+  });
   it.each(CHECKOUT_REASONS)('409 avec meta.reason %s a son message', (reason) => {
     expect(checkoutErrorKind(problem(409, 'conflict', reason))).toBe(reason);
   });

@@ -3,14 +3,16 @@
 // Historique), pause, reprise, relance, « Actualiser » (TR-PLA-06), limite de débit (EC-META-10), attribution des taux. Aucun appel
 // réseau réel : `fetch` est simulé ; chiffres et taux D'ESSAI.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
+import { usePageStore } from '../../stores/page-store';
 import { SessionProvider, type SessionValue } from '../shell/session-context';
 import { TopBanner } from '../shell/top-banner';
+import { API_TIMEOUT_MS } from '../../lib/api';
 import { CampaignPage } from './campaign-page';
 import { CampaignsPage } from './campaigns-page';
 import { Dashboard } from './dashboard';
@@ -30,6 +32,8 @@ const ID = '55555555-5555-4555-8555-555555555555';
 const ANALYSIS = '77777777-7777-4777-8777-777777777777';
 
 afterEach(() => {
+  // La Page choisie vit dans un magasin de module : sans remise à zéro, un test lirait le choix du précédent.
+  usePageStore.setState({ choices: {} });
   cleanup();
   vi.unstubAllGlobals();
   push.mockClear();
@@ -48,6 +52,11 @@ interface Call {
   body: unknown;
 }
 type Handler = () => Response;
+const NO_PAGES: Handler = () =>
+  new Response(JSON.stringify({ data: [], quotas: { pages_active: 0, pages_limit: 1 } }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
 function stubApi(routes: Record<string, Handler | Handler[]>): Call[] {
   const calls: Call[] = [];
   const counters = new Map<string, number>();
@@ -65,7 +74,8 @@ function stubApi(routes: Record<string, Handler | Handler[]>): Call[] {
         body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : init?.body,
       });
       const key = `${method} ${path}`;
-      const entry = routes[key];
+      // L'accueil et la liste attendent les Pages (menu « Page ») : sans réponse prévue par le test, l'espace n'a aucune Page.
+      const entry = key === 'GET /w/pages' && routes[key] === undefined ? NO_PAGES : routes[key];
       const n = counters.get(key) ?? 0;
       counters.set(key, n + 1);
       const respond = Array.isArray(entry) ? entry[Math.min(n, entry.length - 1)] : entry;
@@ -266,6 +276,115 @@ const ROUTES = (
   ...extra,
 });
 
+// ---- Menu « Page » : l'accueil et la liste suivent la Page choisie (APPFLOW §2.1) ----------------------------------------------
+
+const PAGE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const PAGE_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const twoPages = () =>
+  json({
+    data: [
+      {
+        id: PAGE_A,
+        meta_page_id: '1001',
+        name: 'Boutique Awa',
+        active: true,
+        lost: false,
+        out_of_plan: false,
+      },
+      {
+        id: PAGE_B,
+        meta_page_id: '1002',
+        name: 'Salon Bo',
+        active: true,
+        lost: false,
+        out_of_plan: false,
+      },
+    ],
+    quotas: { pages_active: 2, pages_limit: 2 },
+  });
+const emptyOverview = () =>
+  json(
+    overview({
+      campaigns: [],
+      counts: { active: 0, in_review: 0, paused: 0, stopped: 0, other: 0 },
+    }),
+  );
+
+describe('Accueil et campagnes suivent la Page choisie', () => {
+  it('la première Page active est demandée d’office : page_id part avec la lecture', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+    });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    await screen.findByText('2 campagnes en diffusion, 1 en vérification chez Meta');
+    expect(calls.some((c) => c.path === `/w/overview?range=week&page_id=${PAGE_A}`)).toBe(true);
+    expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(false);
+  });
+
+  it('aucun chiffre ni campagne n’est lu avant de connaître la Page', () => {
+    window.localStorage.clear();
+    const calls = stubApi({ 'GET /w/pages': () => new Response(null, { status: 404 }) });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    expect(calls.every((c) => !c.path.startsWith('/w/overview'))).toBe(true);
+  });
+
+  it('accueil vide pour CETTE Page : le message la nomme, ce n’est pas « Crée ta première pub »', async () => {
+    window.localStorage.clear();
+    stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+    });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    expect(await screen.findByText('Aucune campagne pour « Boutique Awa »')).toBeTruthy();
+    expect(screen.queryByText('Crée ta première pub')).toBeNull();
+  });
+
+  it('liste vide pour CETTE Page : même message', async () => {
+    window.localStorage.clear();
+    stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+    });
+    mount(<CampaignsPage workspaceId={WS} canCreate />);
+    expect(await screen.findByText('Aucune campagne pour « Boutique Awa »')).toBeTruthy();
+    expect(screen.queryByText('Aucune campagne pour l’instant')).toBeNull();
+  });
+
+  it('changer de Page relit tout de suite avec le nouveau page_id et ne montre jamais les chiffres de l’ancienne sous le nouveau nom', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+      // Réponse jamais arrivée : on regarde l'écran pendant l'attente.
+      [`GET /w/overview?range=week&page_id=${PAGE_B}`]: () => new Response(null, { status: 500 }),
+    });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    await screen.findByText('2 campagnes en diffusion, 1 en vérification chez Meta');
+    act(() => {
+      usePageStore.getState().choose(`u1:${WS}`, PAGE_B);
+    });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === `/w/overview?range=week&page_id=${PAGE_B}`)).toBe(true);
+    });
+    expect(screen.queryByText('Promo baskets')).toBeNull();
+    expect(screen.queryByText('2 campagnes en diffusion, 1 en vérification chez Meta')).toBeNull();
+  });
+
+  it('le bandeau du haut suit la Page (même lecture que la liste) : il ne contredit jamais ce qui est dessous', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+    });
+    mount(<TopBanner />);
+    await screen.findByText('Campagnes actives');
+    expect(calls.some((c) => c.path === `/w/overview?range=week&page_id=${PAGE_A}`)).toBe(true);
+    expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(false);
+  });
+});
+
 // ---- Tableau de bord -------------------------------------------------------------------------------------------------------
 
 describe('Tableau de bord (APPFLOW §7)', () => {
@@ -397,7 +516,7 @@ describe('Bandeau du haut (PRD §10.1)', () => {
     expect(screen.getByText(/≈\s?60,00\s?\$/)).toBeTruthy();
   });
 
-  it('sans activité (que des brouillons) ou tant que ça charge : l’appel à l’action, jamais un faux zéro', async () => {
+  it('sans activité nulle part (que des brouillons) : l’appel à l’action, une fois la lecture connue', async () => {
     stubApi(
       ROUTES({
         'GET /w/overview?range=week': json(
@@ -406,11 +525,79 @@ describe('Bandeau du haut (PRD §10.1)', () => {
       }),
     );
     mount(<TopBanner />);
-    expect(screen.getByText('Ta première campagne t’attend')).toBeTruthy();
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: 'Créer une campagne' })).toBeTruthy();
-    });
+    expect(await screen.findByRole('link', { name: 'Créer une campagne' })).toBeTruthy();
     expect(screen.queryByText('Campagnes actives')).toBeNull();
+  });
+
+  it('tant que ça charge : ni l’appel à l’action ni de chiffres (jamais une phrase qui apparaît puis disparaît)', () => {
+    stubApi({ 'GET /w/pages': () => new Response(null, { status: 404 }) });
+    const { container } = mount(<TopBanner />);
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
+    expect(screen.queryByText('Campagnes actives')).toBeNull();
+    // La place est réservée avec la structure de l'appel à l'action, invisible, hors de l'arbre d'accessibilité et du clavier (rien ne bouge à l'arrivée).
+    const reserve = container.querySelector('[aria-hidden="true"][inert]');
+    expect(reserve).not.toBeNull();
+    expect(reserve?.textContent).toBe('');
+    expect(reserve?.className).toContain('invisible');
+    expect(reserve?.className).toContain('sm:flex-row');
+  });
+
+  it('erreur de lecture : aucune phrase fausse', async () => {
+    const calls = stubApi(ROUTES({ 'GET /w/overview?range=week': json({}, 500) }));
+    mount(<TopBanner />);
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
+    expect(screen.queryByText('Campagnes actives')).toBeNull();
+  });
+
+  it('Page sans campagne alors qu’une autre Page en a : les chiffres de la Page, jamais « Ta première campagne t’attend »', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+      'GET /w/overview?range=week': json(overview()),
+    });
+    mount(<TopBanner />);
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
+    // Les chiffres de cette Page (0 et 0) remplacent la place réservée : les commandes ne remontent pas, et rien de faux n'est dit.
+    expect(await screen.findByText('Campagnes actives')).toBeTruthy();
+  });
+
+  it('Page sans campagne et espace vraiment vide : l’appel à l’action', async () => {
+    window.localStorage.clear();
+    stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+      'GET /w/overview?range=week': emptyOverview(),
+    });
+    mount(<TopBanner />);
+    expect(await screen.findByText('Ta première campagne t’attend')).toBeTruthy();
+  });
+
+  it('changer de Page : la phrase n’apparaît pas pendant la lecture de l’espace', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+      [`GET /w/overview?range=week&page_id=${PAGE_B}`]: emptyOverview(),
+      'GET /w/overview?range=week': json(overview()),
+    });
+    mount(<TopBanner />);
+    await screen.findByText('Campagnes actives');
+    act(() => {
+      usePageStore.getState().choose(`u1:${WS}`, PAGE_B);
+    });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(true);
+    });
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
   });
 
   it('en anglais', async () => {
@@ -464,6 +651,48 @@ describe('Page de campagne — en-tête et actions (APPFLOW §11.1-11.2)', () =>
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'POST' && c.path === '/c/resume')).toBe(true);
     });
+  });
+
+  it('reprendre sans aucune réponse du serveur : message « pas de réponse », jamais « rien n’a changé », bouton de nouveau utilisable, état relu, aucun renvoi (EC-META-05)', async () => {
+    const calls = stubApi(
+      ROUTES({
+        'GET /c': json(campaign({ status: 'paused', paused_at: '2026-10-24T10:00:00Z' })),
+        'POST /c/resume': json(campaign()),
+      }),
+    );
+    const answering = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method !== 'POST' || !url.endsWith('/resume')) return answering(url, init);
+        calls.push({ method: 'POST', path: '/c/resume', body: undefined });
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new DOMException('', 'AbortError'));
+          });
+        });
+      }),
+    );
+    mount(page());
+    fireEvent.click(await screen.findByRole('button', { name: 'Reprendre' }));
+    const dialog = await screen.findByRole('dialog');
+    const readsBefore = calls.filter((c) => c.method === 'GET' && c.path === '/c').length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reprendre' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1);
+    });
+    vi.useRealTimers();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Pubeka n’a pas eu de réponse');
+    expect(alert.textContent).not.toContain('Rien n’a changé');
+    expect(isDisabled(await screen.findByRole('button', { name: 'Reprendre' }))).toBe(false);
+    await waitFor(() => {
+      expect(calls.filter((c) => c.method === 'GET' && c.path === '/c').length).toBeGreaterThan(
+        readsBefore,
+      );
+    });
+    expect(calls.filter((c) => c.path === '/c/resume')).toHaveLength(1);
   });
 
   it('campagne arrêtée : explication du paiement et « Relancer » avec la version lue (EC-TEAM-08)', async () => {
@@ -885,6 +1114,37 @@ describe('Réglages modifiables : la publicité est modifiée sans être recré�
     expect(screen.getByText('40 caractères au maximum.')).toBeTruthy();
     expect(screen.getByText('Garde au moins un pays ou une ville.')).toBeTruthy();
     expect(sent(calls)).toHaveLength(0);
+  });
+
+  it('EC-META-05 : modification sans réponse du serveur (délai dépassé) → « pas de réponse », jamais « Rien n’a changé », rien n’est renvoyé', async () => {
+    const calls = stubApi(routes(json({})));
+    const answering = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method !== 'POST' || !url.endsWith('/update')) return answering(url, init);
+        calls.push({ method: 'POST', path: '/c/update', body: init.body });
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new DOMException('', 'AbortError'));
+          });
+        });
+      }),
+    );
+    mount(page(), 'fr', '?onglet=settings');
+    await open();
+    type('Nom de la campagne', 'N');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    save();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1);
+    });
+    vi.useRealTimers();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Pubeka n’a pas eu de réponse');
+    expect(alert.textContent).toContain('Nous ne savons pas si la dernière demande est passée');
+    expect(alert.textContent).not.toContain('Rien n’a changé');
+    expect(sent(calls)).toHaveLength(1);
   });
 
   it('EC-META-05 : résultat incertain → l’écran ne promet rien, revient aux valeurs enregistrées et ne renvoie rien', async () => {

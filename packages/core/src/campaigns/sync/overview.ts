@@ -8,6 +8,7 @@ import { calendarDateIn } from '@pubeka/shared';
 import type { MemberCtx } from '../../context';
 import type { CampaignStatus } from '../campaign-state';
 import { loadCostContext } from '../cost-context';
+import { assertPageOfWorkspace, pageFilterClause } from './page-filter';
 import { resultKindOf, type ResultKind } from './result-kind';
 import {
   statsFxView,
@@ -76,19 +77,23 @@ async function readWindowRows(
   ctx: MemberCtx,
   from: string,
   to: string,
+  pageId: string | undefined,
 ): Promise<WorkspaceStatsRow[]> {
   const all: WorkspaceStatsRow[] = [];
   for (let start = 0; ; start += PAGE) {
+    // La jointure sert au filtre par Page (les statistiques ne portent pas la Page) ; sans filtre elle ne retire aucune ligne.
+    let query = ctx.db
+      .from('stats_daily')
+      .select(
+        'campaign_id, date, spend_usd_cents, impressions, reach, clicks, results, result_type, campaigns!inner(page_id)',
+      )
+      .eq('workspace_id', ctx.workspace.id)
+      .is('ad_id', null)
+      .gte('date', from)
+      .lte('date', to);
+    if (pageId !== undefined) query = query.eq('campaigns.page_id', pageId);
     const page = unwrap<WorkspaceStatsRow[]>(
-      await ctx.db
-        .from('stats_daily')
-        .select(
-          'campaign_id, date, spend_usd_cents, impressions, reach, clicks, results, result_type',
-        )
-        .eq('workspace_id', ctx.workspace.id)
-        .is('ad_id', null)
-        .gte('date', from)
-        .lte('date', to)
+      await query
         .order('date', { ascending: true })
         .order('campaign_id', { ascending: true })
         .range(start, start + PAGE - 1),
@@ -99,13 +104,17 @@ async function readWindowRows(
 }
 
 /** Compte les campagnes par statut AVEC `COUNT` dans la base : exact quel que soit le nombre de campagnes (le tableau n'en montre que 100). */
-async function countByStatus(ctx: MemberCtx): Promise<OverviewView['counts']> {
+async function countByStatus(
+  ctx: MemberCtx,
+  pageId: string | undefined,
+): Promise<OverviewView['counts']> {
   const count = async (statuses?: readonly CampaignStatus[]): Promise<number> => {
     let query = ctx.db
       .from('campaigns')
       .select('id', { count: 'exact', head: true })
       .eq('workspace_id', ctx.workspace.id);
     if (statuses !== undefined) query = query.in('status', [...statuses]);
+    if (pageId !== undefined) query = query.or(pageFilterClause(pageId));
     const result = await query;
     if (result.error !== null) throw new AppError('internal_error', { cause: result.error });
     return result.count ?? 0;
@@ -126,23 +135,29 @@ async function countByStatus(ctx: MemberCtx): Promise<OverviewView['counts']> {
   };
 }
 
-export async function getOverview(ctx: MemberCtx, range: OverviewRange): Promise<OverviewView> {
+/** `pageId` : le menu des Pages (29/12/2026) ; les campagnes de cette Page et les brouillons sans Page, partout (compteurs, dépensé, graphique, tableau). */
+export async function getOverview(
+  ctx: MemberCtx,
+  range: OverviewRange,
+  pageId?: string,
+): Promise<OverviewView> {
+  if (pageId !== undefined) await assertPageOfWorkspace(ctx, pageId);
   const today = calendarDateIn(ctx.now(), ctx.user.timezone);
   const monthStart = `${today.slice(0, 8)}01`;
+  let campaignsQuery = ctx.db
+    .from('campaigns')
+    .select('id, name, status, destination, paused_at, stats_synced_at, stats_sync_error')
+    .eq('workspace_id', ctx.workspace.id);
+  if (pageId !== undefined) campaignsQuery = campaignsQuery.or(pageFilterClause(pageId));
   const campaigns = unwrap<CampaignLite[]>(
-    await ctx.db
-      .from('campaigns')
-      .select('id, name, status, destination, paused_at, stats_synced_at, stats_sync_error')
-      .eq('workspace_id', ctx.workspace.id)
-      .order('updated_at', { ascending: false })
-      .limit(MAX_CAMPAIGNS),
+    await campaignsQuery.order('updated_at', { ascending: false }).limit(MAX_CAMPAIGNS),
   );
   const chartFrom = range === 'week' ? addDays(today, -6) : monthStart;
   // On ne lit que la période affichée : le plus ancien du début du mois (dépensé du mois) et du début du graphique.
   const windowStart = chartFrom < monthStart ? chartFrom : monthStart;
-  const rows = await readWindowRows(ctx, windowStart, today);
+  const rows = await readWindowRows(ctx, windowStart, today, pageId);
   const { fx } = await loadCostContext(ctx);
-  const counts = await countByStatus(ctx);
+  const counts = await countByStatus(ctx, pageId);
 
   // Les totaux du tableau ne portent que sur les campagnes affichées ; le dépensé du mois et le graphique, sur TOUT l'espace.
   const shown = new Set(campaigns.map((c) => c.id));

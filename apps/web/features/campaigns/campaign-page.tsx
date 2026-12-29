@@ -223,7 +223,9 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
             {failure.metaMessage === undefined ? null : (
               <p className="text-sm">{failure.metaMessage}</p>
             )}
-            <p className="text-meta text-muted">{errors('nothing_changed')}</p>
+            {failure.kind === 'no_answer' ? null : (
+              <p className="text-meta text-muted">{errors('nothing_changed')}</p>
+            )}
             {choice === null ? null : (
               <Link
                 href={choice.href}

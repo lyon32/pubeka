@@ -1,11 +1,17 @@
 // Refus de publication liés au visuel (APPFLOW §8.4 et §8.6) : chaque code du serveur devient un cas d'écran précis.
 import { describe, expect, it } from 'vitest';
-import { ApiError, type ApiProblem } from '../../lib/api';
+import { ApiError, ApiTimeoutError, type ApiProblem } from '../../lib/api';
 import { failureFrom, failureFromRecord } from './publish-errors';
 
 type ProblemCode = ApiProblem['code'];
 const problem = (code: ProblemCode, status: number, meta: Record<string, unknown> = {}) =>
   new ApiError(status, { type: 'x', title: code, status, code, request_id: 'req_T', meta });
+
+describe('Publication : aucune réponse du serveur (EC-META-05)', () => {
+  it('le délai dépassé donne « pas de réponse » : résultat incertain, jamais « a échoué »', () => {
+    expect(failureFrom(new ApiTimeoutError(true))).toEqual({ kind: 'no_answer' });
+  });
+});
 
 describe('Publication : visuel inutilisable', () => {
   it.each(['render_missing', 'text_overflow'] as const)(
@@ -80,5 +86,19 @@ describe('Publication : quota de campagnes (S24)', () => {
       failureFrom(problem('campaign_quota_reached', 402, { upgrade_to: 'platinum' })).quota
         ?.upgradeTo,
     ).toBeNull();
+  });
+});
+
+describe('EC-META-13 : Page sans droit de publicité', () => {
+  it('409 conflict page_no_ads_right → un cas d’écran dédié, avec la route et l’enregistrement de la tâche', () => {
+    expect(failureFrom(problem('conflict', 409, { reason: 'page_no_ads_right' }))).toEqual({
+      kind: 'page_no_ads_right',
+    });
+    expect(failureFromRecord({ code: 'conflict', reason: 'page_no_ads_right' })).toEqual({
+      kind: 'page_no_ads_right',
+    });
+    expect(failureFromRecord({ code: 'conflict', reason: 'page_lost' })).toEqual({
+      kind: 'page_lost',
+    });
   });
 });

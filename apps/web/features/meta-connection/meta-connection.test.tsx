@@ -11,7 +11,7 @@ import { ApiError } from '../../lib/api';
 import type { Health, MetaConnection } from './api';
 import { BrandFormSchema, toBrandKit, toFormValues, BrandKitPanel } from './brand-kit-form';
 import { ConnectionPanel, errorKey, readiness } from './connection-panel';
-import { toneOf } from './health-list';
+import { HealthList, toneOf } from './health-list';
 import { parseNotice } from './notice';
 import { PagesPanel, pageErrorKey, pauseMessageKey } from './pages-panel';
 
@@ -162,7 +162,15 @@ describe('fonctions pures', () => {
   it('kit de marque : mêmes limites que PUT …/brand-kit, champs vides → null, logo conservé', () => {
     const base = toFormValues(
       { colors: { primary: '#112233' }, whatsapp: '+237677000000', tone: 'bold' },
-      { id: 'p', meta_page_id: '1', name: 'P', active: true, ad_address: 'tu' },
+      {
+        id: 'p',
+        meta_page_id: '1',
+        name: 'P',
+        active: true,
+        lost: false,
+        out_of_plan: false,
+        ad_address: 'tu',
+      },
     );
     expect(BrandFormSchema.safeParse(base).success).toBe(true);
     const bad = BrandFormSchema.safeParse({
@@ -634,7 +642,138 @@ const PAGES = {
   quotas: { pages_active: 1, pages_limit: 1 },
 };
 
+describe('EC-META-14, EC-META-15 : ce que Meta ne dit pas', () => {
+  it('une ligne « inconnue » dit « impossible de vérifier », sans guide ni bandeau WhatsApp', () => {
+    wrap(
+      <HealthList
+        items={[
+          { key: 'payment_method', ok: false, unknown: true },
+          { key: 'whatsapp', ok: false, recommended: true, unknown: true },
+          { key: 'instagram', ok: false, unknown: true },
+        ]}
+      />,
+    );
+    expect(
+      screen.getAllByText('Impossible de vérifier pour l’instant. Relance la vérification.'),
+    ).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Comment faire' })).toBeNull();
+    expect(screen.queryByText(/Lie un WhatsApp Business/)).toBeNull();
+    expect(screen.queryByText('Aucun moyen de paiement sur le compte')).toBeNull();
+    expect(toneOf({ key: 'whatsapp', ok: false, recommended: true, unknown: true })).toBe(
+      'neutral',
+    );
+  });
+
+  it('compte personnel : « Compte personnel, sans portefeuille », ligne verte, aucune erreur', () => {
+    wrap(
+      <HealthList items={[{ key: 'business_portfolio', ok: true, note: 'personal_account' }]} />,
+    );
+    expect(screen.getByText('Compte personnel, sans portefeuille')).toBeTruthy();
+    expect(screen.queryByText('Portefeuille trouvé')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Comment faire' })).toBeNull();
+  });
+
+  it('un portefeuille trouvé reste dit « Portefeuille trouvé »', () => {
+    wrap(<HealthList items={[{ key: 'business_portfolio', ok: true }]} />);
+    expect(screen.getByText('Portefeuille trouvé')).toBeTruthy();
+  });
+});
+
 describe('PagesPanel', () => {
+  it("EC-META-13 : une Page inactive sans droit de publicité est grisée avec sa raison ; une Page active qui l'a perdu le dit, sans être retirée", async () => {
+    const page = (id: string, name: string, over: Record<string, unknown>) => ({
+      id,
+      meta_page_id: `30000000000${id}`,
+      name,
+      active: false,
+      lost: false,
+      out_of_plan: false,
+      ...over,
+    });
+    stubApi({
+      'GET /pages': json({
+        data: [
+          page('1', 'Active sans droit', { active: true, can_advertise: false }),
+          page('2', 'Inactive sans droit', { can_advertise: false }),
+          page('3', 'Droit inconnu', { can_advertise: null }),
+        ],
+        quotas: { pages_active: 1, pages_limit: 3 },
+      }),
+    });
+    wrap(<PagesPanel workspaceId={WS} role="owner" />);
+    await screen.findByText('Inactive sans droit');
+    // Dite deux fois : la Page active qui a perdu le droit, et la Page inactive grisée.
+    expect(
+      screen.getAllByText('Tu n’as pas le droit de faire de la publicité avec cette Page'),
+    ).toHaveLength(2);
+    expect(screen.getByText('Pas activée')).toBeTruthy();
+    expect(screen.getByText('Active', { selector: 'span' })).toBeTruthy();
+  });
+
+  it('EC-META-14 : WhatsApp jamais lu chez Meta : « impossible de vérifier », jamais « Pas de WhatsApp »', async () => {
+    stubApi({
+      'GET /pages': json({
+        data: [
+          {
+            id: '1',
+            meta_page_id: '300000000001',
+            name: 'Jamais lue',
+            active: true,
+            lost: false,
+            out_of_plan: false,
+            whatsapp_linked: false,
+            whatsapp_known: false,
+          },
+          {
+            id: '2',
+            meta_page_id: '300000000002',
+            name: 'Lue',
+            active: true,
+            lost: false,
+            out_of_plan: false,
+            whatsapp_linked: false,
+            whatsapp_known: true,
+          },
+        ],
+        quotas: { pages_active: 2, pages_limit: 3 },
+      }),
+    });
+    wrap(<PagesPanel workspaceId={WS} role="owner" />);
+    await screen.findByText('Jamais lue');
+    expect(screen.getByText('WhatsApp : impossible de vérifier')).toBeTruthy();
+    expect(screen.getAllByText('Pas de WhatsApp')).toHaveLength(1);
+  });
+
+  it('APPFLOW §2.1 : l’état d’une Page a les mêmes mots que le menu « Page »', async () => {
+    const page = (id: string, name: string, over: Record<string, unknown>) => ({
+      id,
+      meta_page_id: `30000000000${id}`,
+      name,
+      active: false,
+      lost: false,
+      out_of_plan: false,
+      ...over,
+    });
+    stubApi({
+      'GET /pages': json({
+        data: [
+          page('1', 'Active', { active: true }),
+          page('2', 'Perdue', { lost: true }),
+          page('3', 'Trop', { out_of_plan: true }),
+          page('4', 'Libre', {}),
+        ],
+        quotas: { pages_active: 1, pages_limit: 1 },
+      }),
+    });
+    wrap(<PagesPanel workspaceId={WS} role="owner" />);
+    await screen.findByText('Perdue');
+    expect(screen.getAllByText('Page perdue chez Meta').length).toBeGreaterThan(0);
+    expect(screen.getByText('Hors de ta formule')).toBeTruthy();
+    expect(screen.getByText('Pas activée')).toBeTruthy();
+    expect(screen.queryByText('Inactive')).toBeNull();
+    expect(screen.getByText('Active', { selector: 'span' })).toBeTruthy();
+  });
+
   it('TR-PLA-08 : liste les Pages et la limite de la formule, sans verrou de période', async () => {
     stubApi({ 'GET /pages': json(PAGES) });
     wrap(<PagesPanel workspaceId={WS} role="owner" />);

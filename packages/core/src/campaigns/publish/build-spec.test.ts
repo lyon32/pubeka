@@ -37,7 +37,10 @@ function input(
       active: true,
       instagramAccountId: null,
       whatsappLinked: true,
+      whatsappCheckedAt: '2026-12-29T09:00:00.000Z',
       whatsappNumber: '+237650198196',
+      canAdvertise: true,
+      lost: false,
       pixelIds: ['123456789012'],
     },
     adAccount: {

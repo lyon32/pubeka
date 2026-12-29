@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // Assistant de campagne, étapes « Sources » et « Questions » (APPFLOW §8.0 à §8.2, TR-SEC-08 côté écran, EC-SRC-06).
+import { SessionProvider, type SessionValue } from '../shell/session-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -38,6 +39,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const SESSION: SessionValue = {
+  userId: 'u1',
+  email: 'awa@exemple.test',
+  firstName: 'Awa',
+  lastName: null,
+  locale: 'fr',
+  theme: 'light',
+  workspace: { id: WS, name: 'Awa', role: 'owner', plan: 'pro', status: 'active' },
+};
+
 function wrap(node: React.ReactNode, opts: { locale?: Locale; search?: string } = {}) {
   const locale = opts.locale ?? 'fr';
   return render(
@@ -49,7 +60,7 @@ function wrap(node: React.ReactNode, opts: { locale?: Locale; search?: string } 
         }
       >
         <NuqsTestingAdapter searchParams={opts.search ?? ''} hasMemory>
-          {node}
+          <SessionProvider value={SESSION}>{node}</SessionProvider>
         </NuqsTestingAdapter>
       </QueryClientProvider>
     </NextIntlClientProvider>,
@@ -432,6 +443,28 @@ describe('Étape Sources : lancement de l’analyse', () => {
       sources: [{ type: 'text', text: 'Baskets à Abidjan' }],
     });
     expect(post?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('APPFLOW §2.1 : la Page affichée dans le menu « Page » est proposée d’office ; une Page perdue ne l’est jamais', async () => {
+    const { usePageStore } = await import('../../stores/page-store');
+    usePageStore.setState({ choices: { [`u1:${WS}`]: 'p2' } });
+    stubApi({
+      'GET /meta/connections': CONNECTED,
+      'GET /pages': json({
+        data: [
+          { id: 'p1', meta_page_id: '200000000001', name: 'Boutique Awa', active: true },
+          { id: 'p2', meta_page_id: '200000000002', name: 'Salon Bo', active: true },
+          { id: 'p3', meta_page_id: '200000000003', name: 'Perdue', active: false, lost: true },
+        ],
+        quotas: { pages_active: 2, pages_limit: 2 },
+      }),
+    });
+    wrap(<CampaignWizard workspace={{ id: WS, role: 'owner', status: 'active' }} />);
+    const select = await screen.findByRole('combobox', { name: 'Page' });
+    await waitFor(() => {
+      expect(select.textContent).toContain('Salon Bo');
+    });
+    usePageStore.setState({ choices: {} });
   });
 
   it('une nouvelle tentative de la même demande réutilise la même clé ; une demande modifiée en reçoit une autre', async () => {

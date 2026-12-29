@@ -4,11 +4,49 @@
 // externes : chacune est lue par un schéma Zod, tolérant sur les champs inconnus.
 // Documentation : https://developers.facebook.com/docs/marketing-api/reference/ad-account
 import { z } from 'zod';
-import type { PlatformAdAccount, PlatformPage } from '../types';
+import type { LinkState, PageLinks, PlatformAdAccount, PlatformPage } from '../types';
 import { isTokenRevokedError, MetaGraphError, MetaOperationError } from './errors';
 import type { GraphClient } from './graph';
+import { normalizeWhatsAppNumber } from './messaging-destinations';
 
 const dataOf = <T extends z.ZodType>(item: T) => z.looseObject({ data: z.array(item).optional() });
+
+/** Lectures par requête, et nombre maximal de requêtes : au-delà, la liste est refusée plutôt que rendue partielle. */
+const LIST_PER_REQUEST = 100;
+const LIST_MAX_REQUESTS = 20;
+const pagingOf = z.looseObject({
+  paging: z.looseObject({ next: z.string().optional() }).optional(),
+});
+
+/**
+ * Une liste COMPLÈTE ou une erreur : `paging.next` est suivi jusqu'à sa disparition (https://developers.facebook.com/docs/graph-api/results).
+ * Une liste partielle ferait croire qu'une Page ou un compte a disparu (EC-META-03).
+ */
+async function readAll<T extends z.ZodType>(
+  graph: GraphClient,
+  path: string,
+  params: Record<string, string>,
+  item: T,
+  failure: string,
+): Promise<z.infer<T>[]> {
+  const all: z.infer<T>[] = [];
+  let next: string | undefined;
+  for (let request = 0; request < LIST_MAX_REQUESTS; request += 1) {
+    let raw: unknown;
+    try {
+      raw =
+        next === undefined
+          ? await graph.get(path, { ...params, limit: LIST_PER_REQUEST })
+          : await graph.get(next);
+      all.push(...(dataOf(item).parse(raw).data ?? []));
+      next = pagingOf.parse(raw).paging?.next;
+    } catch (error) {
+      throw new MetaOperationError(failure, error);
+    }
+    if (next === undefined) return all;
+  }
+  throw new MetaOperationError(`${failure} : liste incomplète (trop d'éléments)`);
+}
 
 export const actId = (adAccountId: string): string =>
   adAccountId.startsWith('act_') ? adAccountId : `act_${adAccountId}`;
@@ -45,33 +83,32 @@ const adAccountSchema = z.looseObject({
   timezone_name: z.string().optional(),
 });
 
-/** Comptes publicitaires du jeton, avec statut en clair (sans le nombre de pixels). */
+/** Comptes publicitaires du jeton, avec statut en clair (sans le nombre de pixels). Liste complète ou erreur. */
 export async function getAdAccounts(
   graph: GraphClient,
   accessToken: string,
 ): Promise<PlatformAdAccount[]> {
-  try {
-    const raw = await graph.get('me/adaccounts', {
-      fields: 'id,name,account_status,currency,timezone_name',
-      access_token: accessToken,
-    });
-    return (dataOf(adAccountSchema).parse(raw).data ?? []).map((c) => {
-      const statusCode = c.account_status ?? 0;
-      const status = describeAdAccountStatus(statusCode);
-      return {
-        id: c.id,
-        name: c.name ?? c.id,
-        statusCode,
-        statusLabel: status.label,
-        usable: status.usable,
-        currency: c.currency ?? null,
-        timezone: c.timezone_name ?? null,
-        pixelsCount: null,
-      };
-    });
-  } catch (error) {
-    throw new MetaOperationError('Impossible de récupérer les comptes publicitaires', error);
-  }
+  const raw = await readAll(
+    graph,
+    'me/adaccounts',
+    { fields: 'id,name,account_status,currency,timezone_name', access_token: accessToken },
+    adAccountSchema,
+    'Impossible de récupérer les comptes publicitaires',
+  );
+  return raw.map((c) => {
+    const statusCode = c.account_status ?? 0;
+    const status = describeAdAccountStatus(statusCode);
+    return {
+      id: c.id,
+      name: c.name ?? c.id,
+      statusCode,
+      statusLabel: status.label,
+      usable: status.usable,
+      currency: c.currency ?? null,
+      timezone: c.timezone_name ?? null,
+      pixelsCount: null,
+    };
+  });
 }
 
 // ═══ Pages ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -80,7 +117,21 @@ const pageSchema = z.looseObject({
   id: z.string(),
   name: z.string().optional(),
   category: z.string().optional(),
+  tasks: z.array(z.string()).optional(),
 });
+
+/** Tâches de la Page qui donnent le droit de faire de la publicité (https://developers.facebook.com/docs/graph-api/reference/user/accounts/). */
+const ADVERTISE_TASKS: readonly string[] = [
+  'ADVERTISE',
+  'PROFILE_PLUS_ADVERTISE',
+  'PROFILE_PLUS_FULL_CONTROL',
+  'MANAGE',
+];
+
+/** `tasks` absent : Meta n'a rien dit, on ne conclut pas (null). `tasks` présent : le droit y figure ou non. */
+function canAdvertiseOf(tasks: readonly string[] | undefined): boolean | null {
+  return tasks === undefined ? null : tasks.some((task) => ADVERTISE_TASKS.includes(task));
+}
 
 /** Page avec son jeton propre, lu comme AdFacile le lisait : il sert à chercher Instagram sur cette Page. */
 export interface MetaPage extends PlatformPage {
@@ -96,22 +147,22 @@ export function pageTokenOrUser(
   return page?.accessToken ?? userToken;
 }
 
-/** Pages du jeton, avec leur jeton propre quand Meta le fournit. */
+/** Pages du jeton, avec leur jeton propre quand Meta le fournit. Liste complète ou erreur. */
 export async function getUserPages(graph: GraphClient, accessToken: string): Promise<MetaPage[]> {
-  try {
-    const raw = await graph.get('me/accounts', {
-      fields: 'id,name,access_token,category,tasks',
-      access_token: accessToken,
-    });
-    return (dataOf(pageSchema).parse(raw).data ?? []).map((p) => ({
-      id: p.id,
-      name: p.name ?? p.id,
-      category: p.category ?? null,
-      accessToken: typeof p.access_token === 'string' ? p.access_token : null,
-    }));
-  } catch (error) {
-    throw new MetaOperationError('Impossible de récupérer les pages Facebook', error);
-  }
+  const raw = await readAll(
+    graph,
+    'me/accounts',
+    { fields: 'id,name,access_token,category,tasks', access_token: accessToken },
+    pageSchema,
+    'Impossible de récupérer les pages Facebook',
+  );
+  return raw.map((p) => ({
+    id: p.id,
+    name: p.name ?? p.id,
+    category: p.category ?? null,
+    accessToken: typeof p.access_token === 'string' ? p.access_token : null,
+    canAdvertise: canAdvertiseOf(p.tasks),
+  }));
 }
 
 // ═══ Ensembles de données (pixels) ══════════════════════════════════════════════════════════════════════════
@@ -368,4 +419,98 @@ export async function getGrantedPermissions(
   } catch (error) {
     throw new MetaOperationError('Impossible de récupérer les permissions Facebook', error);
   }
+}
+
+// ═══ Une Page : Instagram et WhatsApp reliés À ELLE ═════════════════════════════════════════════════════════
+
+const PAGE_LINK_FIELDS =
+  'instagram_business_account{id,username},whatsapp_number,has_whatsapp_number,has_whatsapp_business_number';
+
+const pageLinksSchema = z.looseObject({
+  instagram_business_account: z.looseObject({ id: z.string() }).optional(),
+  whatsapp_number: z.string().optional(),
+  has_whatsapp_number: z.boolean().optional(),
+  has_whatsapp_business_number: z.boolean().optional(),
+});
+
+/**
+ * Ce que Meta dit des liens de CETTE Page, lu avec le jeton de la Page (champs `whatsapp_number`, `has_whatsapp_number`,
+ * `has_whatsapp_business_number` : https://developers.facebook.com/docs/graph-api/reference/page/ ; lisibles avec Page Public Content
+ * Access ou Page Public Metadata Access). Un compte WhatsApp du portefeuille n'est PAS un lien de la Page.
+ * Lecture refusée, en erreur ou sans aucun champ WhatsApp : `unknown` (jamais « lié », jamais « non lié »). Seul un jeton révoqué lève.
+ */
+export async function readPageLinks(
+  graph: GraphClient,
+  pageId: string,
+  accessToken: string,
+): Promise<PageLinks> {
+  let page: z.infer<typeof pageLinksSchema>;
+  try {
+    page = pageLinksSchema.parse(
+      await graph.get(pageId, { fields: PAGE_LINK_FIELDS, access_token: accessToken }),
+    );
+  } catch (error) {
+    if (error instanceof MetaGraphError && isTokenRevokedError(error.fbError)) throw error;
+    return { pageId, instagram: { state: 'unknown' }, whatsapp: { state: 'unknown' } };
+  }
+  const instagram: LinkState<string> =
+    page.instagram_business_account === undefined
+      ? { state: 'none' }
+      : { state: 'linked', value: page.instagram_business_account.id };
+  const flags = [page.has_whatsapp_number, page.has_whatsapp_business_number];
+  const number = normalizeWhatsAppNumber(page.whatsapp_number);
+  let whatsapp: LinkState<string | null>;
+  if (flags.includes(true) || number !== null) whatsapp = { state: 'linked', value: number };
+  else if (flags.includes(false)) whatsapp = { state: 'none' };
+  else whatsapp = { state: 'unknown' };
+  return { pageId, instagram, whatsapp };
+}
+
+// ═══ Compte publicitaire : moyen de paiement et portefeuille ════════════════════════════════════════════════
+
+export interface AdAccountFacts {
+  /** `funding_source` : « ID of the payment method […] Not available if the account is disabled ». */
+  payment: 'present' | 'missing' | 'unknown';
+  /** `business` : « The Business Manager, if this ad account is owned by one ». Sans lui : compte personnel, utilisable. */
+  portfolio: 'portfolio' | 'personal' | 'unknown';
+}
+
+const accountFactsSchema = z.looseObject({
+  funding_source: z.string().optional(),
+  business: z.looseObject({ id: z.string() }).optional(),
+});
+
+/**
+ * Moyen de paiement et portefeuille du compte (https://developers.facebook.com/docs/marketing-api/reference/ad-account/). C'est le
+ * COMPTE publicitaire qui paie la publicité, jamais la Page. Erreur de lecture : `unknown` (jamais « absent ») ; champ absent d'une réponse
+ * réussie : aucun moyen de paiement, sauf pour un compte inutilisable (désactivé : Meta ne donne pas le champ) qui reste `unknown`.
+ * Seul un jeton révoqué lève.
+ */
+export async function readAdAccountFacts(
+  graph: GraphClient,
+  adAccountId: string,
+  accessToken: string,
+  accountUsable: boolean,
+): Promise<AdAccountFacts> {
+  let account: z.infer<typeof accountFactsSchema>;
+  try {
+    account = accountFactsSchema.parse(
+      await graph.get(actId(adAccountId), {
+        fields: 'funding_source,business',
+        access_token: accessToken,
+      }),
+    );
+  } catch (error) {
+    if (error instanceof MetaGraphError && isTokenRevokedError(error.fbError)) throw error;
+    return { payment: 'unknown', portfolio: 'unknown' };
+  }
+  return {
+    payment:
+      typeof account.funding_source === 'string' && account.funding_source !== ''
+        ? 'present'
+        : accountUsable
+          ? 'missing'
+          : 'unknown',
+    portfolio: account.business === undefined ? 'personal' : 'portfolio',
+  };
 }

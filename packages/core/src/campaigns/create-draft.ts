@@ -2,6 +2,7 @@
 // dépense : la campagne naît en `draft` et la base refuse tout autre statut à la création (garde, migration 0010).
 import { AppError } from '@pubeka/contracts';
 import type { MemberCtx } from '../context';
+import { pageLost } from '../meta/pages';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { activeAdAccountId } from './publish/load-inputs';
 import {
@@ -53,12 +54,13 @@ export async function createDraft(ctx: MemberCtx, input: CreateDraftInput): Prom
   if (input.page_id !== undefined) {
     const page = await ctx.db
       .from('pages')
-      .select('id')
+      .select('id, lost_at')
       .eq('workspace_id', workspaceId)
       .eq('id', input.page_id)
       .maybeSingle();
     if (page.error !== null) throw new AppError('internal_error', { cause: page.error });
     if (page.data === null) throw new AppError('not_found');
+    if (typeof page.data.lost_at === 'string') throw pageLost();
   }
 
   // Les questions doivent avoir reçu leurs réponses : le Stratège travaille sur la fiche ET les réponses.

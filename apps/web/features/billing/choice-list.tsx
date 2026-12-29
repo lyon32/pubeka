@@ -10,6 +10,8 @@ export interface ChoiceItem {
   label: string;
   /** Ligne secondaire (e-mail, état actuel). */
   hint?: string | undefined;
+  /** Visible, grisé, non cochable, jamais compté (Page perdue chez Meta). */
+  unavailable?: boolean | undefined;
 }
 
 export function ChoiceList({
@@ -48,7 +50,7 @@ export function ChoiceList({
       <ul className="flex flex-col gap-2">
         {items.map((item) => {
           const checked = selected.includes(item.id);
-          const blocked = !single && full && !checked;
+          const blocked = (!single && full && !checked) || item.unavailable === true;
           return (
             <li key={item.id}>
               <label

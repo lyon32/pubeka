@@ -6,7 +6,7 @@
 // propriétaire n'a pas choisi ses Pages et ses membres, rien ne publie : Pubeka ne choisit jamais à sa place.
 import { AppError } from '@pubeka/contracts';
 import { unwrap, type ServiceClient } from '@pubeka/db';
-import { upgradeTarget } from '../../meta/pages';
+import { pageLost, pageNoAdsRight, upgradeTarget } from '../../meta/pages';
 import { pagePlanOf } from '../../meta/plan';
 import { countMembers, memberLimitOf } from '../../workspaces/plan-limits';
 
@@ -55,10 +55,13 @@ async function assertChoiceDone(scope: { svc: ServiceClient; workspaceId: string
   }
 }
 
-/** EC-CAMP-03 et EC-CAMP-09 : la Page doit être dans la formule (active), et le choix des Pages et des membres doit être fait. */
+/**
+ * EC-CAMP-03 et EC-CAMP-09 : la Page doit être dans la formule (active), et le choix des Pages et des membres doit être fait.
+ * EC-META-03 : une Page perdue chez Meta est refusée d'abord (409 `page_lost`) : elle est aussi inactive, mais ce n'est pas une affaire de formule.
+ */
 export async function assertPageInPlan(
   scope: { svc: ServiceClient; workspaceId: string },
-  page: { active: boolean } | null,
+  page: { active: boolean; lost: boolean } | null,
   pageId: string | null,
 ): Promise<void> {
   if (pageId === null || page === null) {
@@ -68,6 +71,7 @@ export async function assertPageInPlan(
       ],
     });
   }
+  if (page.lost) throw pageLost();
   if (!page.active) {
     const plan = await pagePlanOf(scope.svc, scope.workspaceId);
     const upgradeTo = upgradeTarget(plan.plan);
@@ -79,4 +83,13 @@ export async function assertPageInPlan(
     });
   }
   await assertChoiceDone(scope);
+}
+
+/**
+ * EC-META-13 : l'utilisateur doit avoir le droit de faire de la publicité avec la Page (`tasks` de Meta). Seul `false` bloque ; inconnu
+ * (`null`) ne bloque jamais. Appelé à la publication seulement : une Page active qui perd ce droit n'est ni mise en pause ni désactivée,
+ * sa prochaine publication est refusée. Ce n'est pas la Page qui paie la publicité, c'est le compte publicitaire.
+ */
+export function assertPageCanAdvertise(page: { canAdvertise: boolean | null } | null): void {
+  if (page?.canAdvertise === false) throw pageNoAdsRight();
 }

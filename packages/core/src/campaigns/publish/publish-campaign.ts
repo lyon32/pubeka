@@ -38,7 +38,7 @@ import {
   type PublishRow,
 } from './publish-types';
 import { addDays } from './dates';
-import { assertPageInPlan } from './page-guard';
+import { assertPageCanAdvertise, assertPageInPlan } from './page-guard';
 import { applyTransition, recordStatusEvent } from './transitions';
 
 export interface ConfirmedTotal {
@@ -152,10 +152,15 @@ function missingFields(row: PublishRow, inputs: PublishInputs, fields: Fields): 
           'Cette destination n’est pas encore disponible à la publication. Choisis WhatsApp, Messenger, Instagram ou un site.',
       });
     } else if (row.destination === 'WHATSAPP' && inputs.page?.whatsappLinked !== true) {
+      // Jamais lu chez Meta : on ne peut pas affirmer que WhatsApp n'est pas relié, seulement qu'on n'a pas pu le vérifier. Relié à la
+      // dernière lecture, mais relecture impossible depuis : on ne bloque pas (cette branche n'est atteinte que si la valeur lue est « non »).
+      const neverRead = inputs.page?.whatsappCheckedAt === null || inputs.page === null;
       errors.push({
         field: 'destination',
-        code: 'whatsapp_not_linked',
-        message: 'WhatsApp n’est pas relié à cette Page.',
+        code: neverRead ? 'whatsapp_unverified' : 'whatsapp_not_linked',
+        message: neverRead
+          ? 'Impossible de vérifier WhatsApp pour cette Page. Relance la vérification dans Meta, puis réessaie.'
+          : 'WhatsApp n’est pas relié à cette Page.',
       });
     } else if (
       row.destination === 'INSTAGRAM_DIRECT' &&
@@ -319,6 +324,7 @@ export async function publishCampaign(
 
   const inputs = await loadPublishInputs(ctx.db, workspaceId, row, ctx.now());
   await assertPageInPlan({ svc: ctx.svc, workspaceId }, inputs.page, row.page_id);
+  assertPageCanAdvertise(inputs.page);
   assertMetaReady(inputs);
   assertAdAccountSeen(inputs, input.expectedAdAccountId);
 

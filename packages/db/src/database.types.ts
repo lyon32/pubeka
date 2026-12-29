@@ -1519,11 +1519,14 @@ export type Database = {
           active: boolean;
           ad_address: string;
           ad_language: string;
+          can_advertise: boolean | null;
           id: string;
           instagram_account_id: string | null;
+          lost_at: string | null;
           meta_page_id: string;
           name: string | null;
           pixel_ids: string[];
+          whatsapp_checked_at: string | null;
           whatsapp_linked: boolean;
           whatsapp_number: string | null;
           workspace_id: string;
@@ -1532,11 +1535,14 @@ export type Database = {
           active?: boolean;
           ad_address?: string;
           ad_language?: string;
+          can_advertise?: boolean | null;
           id?: string;
           instagram_account_id?: string | null;
+          lost_at?: string | null;
           meta_page_id: string;
           name?: string | null;
           pixel_ids?: string[];
+          whatsapp_checked_at?: string | null;
           whatsapp_linked?: boolean;
           whatsapp_number?: string | null;
           workspace_id: string;
@@ -1545,11 +1551,14 @@ export type Database = {
           active?: boolean;
           ad_address?: string;
           ad_language?: string;
+          can_advertise?: boolean | null;
           id?: string;
           instagram_account_id?: string | null;
+          lost_at?: string | null;
           meta_page_id?: string;
           name?: string | null;
           pixel_ids?: string[];
+          whatsapp_checked_at?: string | null;
           whatsapp_linked?: boolean;
           whatsapp_number?: string | null;
           workspace_id?: string;
@@ -2686,6 +2695,7 @@ export type Database = {
       };
       workspaces: {
         Row: {
+          ad_account_known_at: string | null;
           created_at: string;
           id: string;
           name: string;
@@ -2696,6 +2706,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          ad_account_known_at?: string | null;
           created_at?: string;
           id?: string;
           name: string;
@@ -2706,6 +2717,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          ad_account_known_at?: string | null;
           created_at?: string;
           id?: string;
           name?: string;

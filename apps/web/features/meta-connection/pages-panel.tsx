@@ -17,9 +17,10 @@ import {
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../../lib/api';
+import { ApiError, isPageLost, isPageNoAdsRight } from '../../lib/api';
 import { ChoiceList } from '../billing/choice-list';
 import { toggleId } from '../billing/keep-model';
+import { lacksAdsRight, pageAvailability } from '../shell/page-choice';
 import { useRenewalMessage, useWorkspaceWritable } from '../shell/use-writable';
 import {
   useLiveAdsOf,
@@ -36,8 +37,10 @@ type Role = 'owner' | 'editor' | 'viewer';
 /** Clé du message d'une erreur de l'API sur une Page. */
 export function pageErrorKey(
   error: unknown,
-): 'limit' | 'stale' | 'forbidden' | 'read_only' | 'generic' {
+): 'limit' | 'lost' | 'no_ads_right' | 'stale' | 'forbidden' | 'read_only' | 'generic' {
   if (!(error instanceof ApiError)) return 'generic';
+  if (isPageLost(error)) return 'lost';
+  if (isPageNoAdsRight(error)) return 'no_ads_right';
   if (error.code === 'page_limit_reached') return 'limit';
   if (error.code === 'not_found') return 'stale';
   if (error.code === 'workspace_read_only' || error.code === 'workspace_locked') return 'read_only';
@@ -125,7 +128,15 @@ function ChangeDialog({
               .map((page) => ({
                 id: page.id,
                 label: page.name,
-                hint: page.active ? t('now_active') : undefined,
+                hint: page.lost
+                  ? t('lost_hint')
+                  : !page.active && lacksAdsRight(page)
+                    ? t('no_ads_right_hint')
+                    : page.active
+                      ? t('now_active')
+                      : undefined,
+                // Perdue, ou inactive sans droit de publicité : elle ne se choisit pas. Une Page active qui a perdu ce droit peut y rester.
+                unavailable: page.lost || (!page.active && lacksAdsRight(page)),
               }))}
             selected={selected}
             max={limit}
@@ -205,18 +216,25 @@ function PageRow({
   const t = useTranslations('meta.pages');
   const writable = useWorkspaceWritable();
   const canEdit = (role === 'owner' || role === 'editor') && writable;
+  // Mêmes états, mêmes mots que le menu « Page » (APPFLOW §2.1).
+  const reason = useTranslations('shell.page_selector.reason');
+  const state = pageAvailability(page);
   return (
     <li className="flex flex-col gap-4 px-4 py-4 sm:px-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="truncate text-base font-semibold">{page.name}</p>
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
+        <div className="max-w-full min-w-0">
+          <p className="text-base font-semibold break-words">{page.name}</p>
           <p className="text-meta text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="tabular-nums">{page.meta_page_id}</span>
             <span>
               {page.instagram_linked === true ? t('instagram_linked') : t('instagram_missing')}
             </span>
             <span>
-              {page.whatsapp_linked === true ? t('whatsapp_linked') : t('whatsapp_missing')}
+              {page.whatsapp_known === false
+                ? t('whatsapp_unknown')
+                : page.whatsapp_linked === true
+                  ? t('whatsapp_linked')
+                  : t('whatsapp_missing')}
             </span>
           </p>
         </div>
@@ -226,14 +244,30 @@ function PageRow({
             page.active ? 'border-focus border-2' : 'border-line text-muted',
           )}
         >
-          {page.active ? t('active') : t('inactive')}
+          {state === 'available' ? t('active') : reason(state)}
         </span>
       </div>
+      {page.active && !page.lost && lacksAdsRight(page) ? (
+        <p role="note" className="text-meta text-muted">
+          {reason('no_ads_right')}
+        </p>
+      ) : null}
+      {page.lost ? (
+        <p className="text-meta flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-muted">{t('errors.lost')}</span>
+          <Link
+            href="/reglages/comptes-meta"
+            className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+          >
+            {t('reconnect')}
+          </Link>
+        </p>
+      ) : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <Select
           label={t('ad_language')}
           value={page.ad_language ?? 'fr'}
-          disabled={!canEdit || pending}
+          disabled={!canEdit || pending || page.lost}
           options={[
             { value: 'fr', label: 'Français' },
             { value: 'en', label: 'English' },
@@ -245,7 +279,7 @@ function PageRow({
         <Select
           label={t('ad_address')}
           value={page.ad_address ?? 'vous'}
-          disabled={!canEdit || pending}
+          disabled={!canEdit || pending || page.lost}
           options={[
             { value: 'vous', label: t('address_vous') },
             { value: 'tu', label: t('address_tu') },

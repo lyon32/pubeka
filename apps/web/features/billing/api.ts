@@ -5,7 +5,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { z } from 'zod';
-import { ApiError, apiFetch } from '../../lib/api';
+import { ApiError, ApiTimeoutError, apiFetch, isPageLost } from '../../lib/api';
 import { balanceKey } from '../generation/api';
 import { pagesKey } from '../meta-connection/api';
 import { MemberSchema, membersKey } from '../settings/members-api';
@@ -111,7 +111,7 @@ const LedgerPageSchema = z.object({
 
 /** Ce que l'étape « Choisis ce que tu gardes » affiche : permis même quand l'espace est verrouillé (c'est là qu'on paie), contrairement aux listes de Pages et d'équipe. */
 const PlanChoiceSchema = z.object({
-  pages: z.array(z.object({ id: z.string(), name: z.string() })),
+  pages: z.array(z.object({ id: z.string(), name: z.string(), lost: z.boolean().default(false) })),
   members: z.array(MemberSchema),
 });
 export const planChoiceKey = (ws: string) => ['ws', ws, 'plan-choice'] as const;
@@ -396,13 +396,22 @@ export function useCheckout(workspaceId: string) {
       redirect.to(checkout.checkout_url);
     },
     onError: (error) => {
+      // Pas de réponse : le paiement est peut-être créé, la liste est relue (la même clé sert au réessai).
+      if (error instanceof ApiTimeoutError) {
+        void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
+        void client.invalidateQueries({ queryKey: paymentsKey(workspaceId) });
+      }
       // Un refus du serveur (409 : période payée, session expirée…) change ce que l'écran doit montrer.
       if (error instanceof ApiError && error.status === 409) {
         void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
         void client.invalidateQueries({ queryKey: paymentsKey(workspaceId) });
       }
       // Le choix ne tient plus (402 : il en faut un ; 400 : il n'est plus valable) : les Pages, l'équipe et les limites ont changé.
-      if (error instanceof ApiError && (error.status === 402 || error.status === 400)) {
+      // Une Page gardée a été perdue chez Meta (409 `page_lost`) : même relecture, la liste montre alors la Page perdue.
+      if (
+        isPageLost(error) ||
+        (error instanceof ApiError && (error.status === 402 || error.status === 400))
+      ) {
         void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
         void client.invalidateQueries({ queryKey: planChoiceKey(workspaceId) });
         void client.invalidateQueries({ queryKey: pagesKey(workspaceId) });

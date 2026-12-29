@@ -47,11 +47,33 @@ describe('comptes publicitaires', () => {
 
   it('active un compte : vérifié dans l’espace, puis choisi par la base, puis relu', async () => {
     const db = new FakeClient().reply(ok(ACCOUNT({ is_active: false })), ok(ACCOUNT()));
-    const svc = new FakeClient().reply(ok(null));
+    const svc = new FakeClient().reply(ok(null), ok(null));
     const result = await activateAdAccount(memberCtx(db, svc), 'a1');
     expect(result.is_active).toBe(true);
     expect(svc.calls[0]?.target).toBe('rpc:set_active_ad_account');
     expect(svc.calls[0]?.ops).toContainEqual(['args', { ws: WS, p_id: 'a1' }]);
+  });
+
+  it('EC-META-15 : choisir un autre compte efface la valeur « moyen de paiement » d’un ancien passage (inconnu jusqu’au prochain bilan)', async () => {
+    const db = new FakeClient().reply(
+      ok(ACCOUNT({ is_active: false, has_payment_method: false })),
+      ok(ACCOUNT({ has_payment_method: null })),
+    );
+    const svc = new FakeClient().reply(ok(null), ok(null));
+    const result = await activateAdAccount(memberCtx(db, svc), 'a1');
+    const reset = svc.calls.find((c) => c.target === 'ad_accounts');
+    expect(reset?.ops).toContainEqual(['update', { has_payment_method: null }]);
+    expect(reset?.ops).toContainEqual(['eq', 'workspace_id', WS]);
+    expect(reset?.ops).toContainEqual(['eq', 'id', 'a1']);
+    expect(result.has_payment_method).toBeNull();
+  });
+
+  it('EC-META-15 : le compte déjà actif qu’on choisit de nouveau garde ce que le bilan a lu', async () => {
+    const db = new FakeClient().reply(ok(ACCOUNT()), ok(ACCOUNT()));
+    const svc = new FakeClient().reply(ok(null));
+    const result = await activateAdAccount(memberCtx(db, svc), 'a1');
+    expect(svc.calls.some((c) => c.target === 'ad_accounts')).toBe(false);
+    expect(result.has_payment_method).toBe(true);
   });
 
   it('un compte d’un autre espace → not_found, rien n’est écrit', async () => {

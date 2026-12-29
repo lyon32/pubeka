@@ -12,6 +12,7 @@ import {
 } from '../campaign-view';
 import { loadCostContext } from '../cost-context';
 import { loadPhotos, loadPublishInputs } from '../publish/load-inputs';
+import { assertPageOfWorkspace, pageFilterClause } from './page-filter';
 
 // ---- Liste ------------------------------------------------------------------------------------------------------------
 
@@ -81,13 +82,14 @@ export async function listCampaigns(
   const pauseReason = input.pauseReason;
   const pageId = input.pageId;
   const key = input.cursor === undefined ? null : decodeCursor(input.cursor, codec);
+  if (pageId !== undefined) await assertPageOfWorkspace(ctx, pageId);
   const base = () => {
     let query = ctx.db
       .from('campaigns')
       .select(`${CAMPAIGN_COLUMNS}, created_at`)
       .eq('workspace_id', ctx.workspace.id);
     if (status !== undefined) query = query.eq('status', status);
-    if (pageId !== undefined) query = query.eq('page_id', pageId);
+    if (pageId !== undefined) query = query.or(pageFilterClause(pageId));
     if (pauseReason !== undefined) query = query.eq('pause_reason', pauseReason);
     return query;
   };

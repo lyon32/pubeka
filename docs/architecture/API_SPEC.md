@@ -150,7 +150,7 @@ Liste fermée : tout nouveau code doit être ajouté à l'énumération `ErrorCo
 | `mfa_required` | 403 | Réauthentification récente nécessaire | Demande de se reconnecter |
 | `trial_already_used` | 403 | Essai déjà utilisé sur ce compte | Propose une formule |
 | `not_found` | 404 | Introuvable, autre espace, ou `/admin` sans droits | Page « introuvable » |
-| `conflict` | 409 | État incompatible (déjà en pause, déjà annulée…) | Recharge la ressource |
+| `conflict` | 409 | État incompatible (déjà en pause, déjà annulée…) ; `meta.reason: page_lost` = la Page est perdue chez Meta (EC-META-03) ; `meta.reason: page_no_ads_right` = pas le droit de faire de la publicité avec cette Page (EC-META-13) | Recharge la ressource ; choisir une autre Page |
 | `already_published` | 409 | Campagne déjà publiée | Recharge la campagne |
 | `idempotency_key_reused` | 409 | Même `Idempotency-Key` avec un corps différent | Bug client : nouvelle clé |
 | `gone` | 410 | Fichier expiré (7 jours), invitation expirée | Explique et propose de recommencer |
@@ -414,7 +414,7 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | GET | `{ws}/meta/connections` | Connexions |
 | DELETE | `{ws}/meta/connections/{id}` | Déconnecter (propriétaire). **Refusé tant que des publicités tournent** : `409 conflict`, `meta.reason: live_campaigns`, `meta.live_campaigns` ; le client les met d'abord en pause (`pause-all`). Connexion expirée ou retirée : non bloquée, réponse `200 {live_campaigns_left}` (EC-META-12) |
 | POST | `{ws}/meta/connections/{id}/health-check` | Bilan de santé |
-| GET | `{ws}/pages` | Pages |
+| GET | `{ws}/pages` | Pages, perdues et hors formule comprises : `lost` (perdue chez Meta) et `out_of_plan` (non active, non perdue, limite de la formule atteinte ; sinon la Page est seulement inactive) sont calculés par le serveur, `instagram_linked` et `whatsapp_linked` si déjà connus |
 | PATCH | `{ws}/pages/{pageId}` | Activer, langue et ton des pubs (aucun verrou de période ; désactiver met en pause les publicités de la Page) |
 | PUT | `{ws}/pages/active` | Remplacer d'un coup la liste des Pages actives (propriétaire, atomique, jamais plus que la formule : `402 page_limit_reached`) ; réponse `{ data, quotas, deactivated_page_ids, pause: { paused, pending } }` ; les publicités des Pages quittées sont mises en pause chez Meta, `pending` = il en reste, la tâche `campaign.lock-pause` les reprend (EC-CAMP-03, EC-CAMP-09) |
 | GET · PUT | `{ws}/pages/{pageId}/brand-kit` | Kit de marque |
@@ -434,7 +434,7 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 
 | Méthode | Chemin | Rôle |
 |---|---|---|
-| GET · POST | `{ws}/campaigns` | Lister, créer un brouillon |
+| GET · POST | `{ws}/campaigns` | Lister, créer un brouillon. `GET ?page_id=` (menu des Pages) : les campagnes de la Page ET les brouillons sans Page, `404` pour une Page d'un autre espace ; `409 page_lost` à la création avec une Page perdue |
 | GET · PATCH | `{ws}/campaigns/{id}` | Détail, modifier |
 | GET · POST | `{ws}/campaigns/{id}/proposals` | Propositions, en générer une (SSE) |
 | POST | `{ws}/campaigns/{id}/proposals/{version}/choose` | Retenir une proposition (corps `{ version }` : version du brouillon lue ; périmée → 409 `conflict`) |
@@ -448,7 +448,7 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | POST | `{ws}/campaigns/{id}/stats/refresh` | Actualiser maintenant (202 ; 429 `rate_limited` avec `Retry-After` si moins de 5 minutes) |
 | GET | `{ws}/campaigns/{id}/events` | Historique (onglet Historique) |
 | GET | `{ws}/campaigns/{id}/ads` | Publicités, visuel et photos disponibles (onglets Pubs et Réglages) |
-| GET | `{ws}/overview` | Tableau de bord et bandeau du haut |
+| GET | `{ws}/overview` | Tableau de bord et bandeau du haut ; `?page_id=` : tout (compteurs, dépensé, graphique, tableau) pour cette Page et les brouillons sans Page, `404` pour une Page d'un autre espace |
 | GET | `{ws}/campaigns/{id}/rejections` | Refus de la campagne et leur rapport (le plus récent d'abord) |
 | GET | `{ws}/campaigns/{id}/rejections/{rid}` | Rapport du Modérateur |
 | POST 🔑 | `{ws}/campaigns/{id}/rejections/{rid}/apply-fix` | Corriger la même publicité sans quota, republiée seulement si elle n'existe plus chez Meta (202 ; 409 `rejection_not_explained`, `fix_not_applicable`, `partial_rejection`, `already_fixed`) |

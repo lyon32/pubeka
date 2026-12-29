@@ -55,7 +55,7 @@ export async function activateAdAccount(
   assertRole(ctx, ['owner']);
   assertWritable(ctx);
   // Un compte d'un autre espace est introuvable (404), avant toute écriture.
-  one<AdAccountRow>(
+  const before = one<AdAccountRow>(
     await ctx.db
       .from('ad_accounts')
       .select(COLUMNS)
@@ -64,6 +64,17 @@ export async function activateAdAccount(
       .maybeSingle(),
   );
   check(await ctx.svc.rpc('set_active_ad_account', { ws: ctx.workspace.id, p_id: adAccountId }));
+  // C'est le COMPTE publicitaire qui paie : la valeur gardée d'un ancien passage sur ce compte peut être fausse aujourd'hui. Elle redevient
+  // « inconnue » (null, qui ne bloque jamais) jusqu'au prochain bilan ; ce qui n'a pas changé de compte garde ce qui a été lu.
+  if (!before.is_active) {
+    check(
+      await ctx.svc
+        .from('ad_accounts')
+        .update({ has_payment_method: null })
+        .eq('workspace_id', ctx.workspace.id)
+        .eq('id', adAccountId),
+    );
+  }
   return toView(
     one<AdAccountRow>(
       await ctx.db

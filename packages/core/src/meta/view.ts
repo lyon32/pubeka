@@ -22,6 +22,10 @@ export interface HealthItem {
   guide_slug?: string;
   /** Plusieurs comptes publicitaires et aucun choisi : cette ligne dépend du compte, elle n'a pas été vérifiée. */
   awaiting_choice?: boolean;
+  /** Meta n'a pas répondu (lecture refusée ou en erreur) : ni vert ni rouge, « impossible de vérifier ». Jamais « manquant ». */
+  unknown?: boolean;
+  /** Précision sur une ligne verte : un compte personnel est utilisable sans portefeuille. */
+  note?: 'personal_account';
 }
 
 export interface HealthCheckView {
@@ -97,6 +101,8 @@ export function parseHealthCheck(value: Json | null): HealthCheckView | null {
       ...(raw.recommended === true ? { recommended: true } : {}),
       ...(typeof raw.guide_slug === 'string' ? { guide_slug: raw.guide_slug } : {}),
       ...(raw.awaiting_choice === true ? { awaiting_choice: true } : {}),
+      ...(raw.unknown === true ? { unknown: true } : {}),
+      ...(raw.note === 'personal_account' ? { note: 'personal_account' as const } : {}),
     });
   }
   const adAccount = value.ad_account;
@@ -133,6 +139,8 @@ export function healthToJson(health: HealthCheckView): Json {
       ...(i.recommended === true ? { recommended: true } : {}),
       ...(i.guide_slug === undefined ? {} : { guide_slug: i.guide_slug }),
       ...(i.awaiting_choice === true ? { awaiting_choice: true } : {}),
+      ...(i.unknown === true ? { unknown: true } : {}),
+      ...(i.note === undefined ? {} : { note: i.note }),
     })),
     ...(health.ad_account === undefined ? {} : { ad_account: health.ad_account }),
     ...(health.page === undefined ? {} : { page: health.page }),

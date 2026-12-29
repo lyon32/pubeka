@@ -29,6 +29,44 @@ function isProblem(value: unknown): value is ApiProblem {
   );
 }
 
+/** 409 `conflict` dont la raison est `page_lost` : la Page a été perdue chez Meta (APPFLOW §2.1). */
+export function isPageLost(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.code === 'conflict' &&
+    error.problem?.meta?.reason === 'page_lost'
+  );
+}
+
+/** 409 `conflict` dont la raison est `page_no_ads_right` : pas le droit de faire de la publicité avec cette Page (EC-META-13). */
+export function isPageNoAdsRight(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.code === 'conflict' &&
+    error.problem?.meta?.reason === 'page_no_ads_right'
+  );
+}
+
+/**
+ * Délai d'attente d'une demande : 130 s. Les routes les plus longues déclarent `maxDuration = 120` (pause et reprise en lot,
+ * changement de Page) ; aucune réponse légitime n'arrive après. Les envois de fichiers ne passent pas par `apiFetch`.
+ */
+export const API_TIMEOUT_MS = 130_000;
+
+/**
+ * Le serveur n'a pas répondu dans le délai. Ce n'est pas une `ApiError` : comme une coupure de réseau, les écrans la traitent
+ * en « pas de réponse ». `write` : une écriture, dont le résultat est INCERTAIN (jamais « a échoué », jamais renvoyée seule).
+ */
+export class ApiTimeoutError extends Error {
+  readonly write: boolean;
+
+  constructor(write: boolean) {
+    super('api_timeout');
+    this.name = 'ApiTimeoutError';
+    this.write = write;
+  }
+}
+
 export interface ApiRequest {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -53,10 +91,32 @@ export async function apiFetch<S extends z.ZodType>(
   } else if (init.headers !== undefined) {
     request.headers = init.headers;
   }
-  if (init.signal !== undefined) request.signal = init.signal;
-  const response = await fetch(`/api/v1${path}`, request);
-  const payload: unknown =
-    response.status === 204 ? undefined : await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, isProblem(payload) ? payload : null);
-  return schema.parse(payload);
+  // Un seul contrôleur : le délai ET l'annulation de l'appelant l'abattent (pas d'`AbortSignal.any`, absent avant Chrome 116 / Safari 17.4).
+  const controller = new AbortController();
+  const state = { timedOut: false };
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    controller.abort();
+  }, API_TIMEOUT_MS);
+  const onCallerAbort = (): void => {
+    controller.abort();
+  };
+  if (init.signal?.aborted === true) controller.abort();
+  else init.signal?.addEventListener('abort', onCallerAbort);
+  request.signal = controller.signal;
+  try {
+    const response = await fetch(`/api/v1${path}`, request);
+    const payload: unknown =
+      response.status === 204 ? undefined : await response.json().catch(() => null);
+    if (!response.ok) throw new ApiError(response.status, isProblem(payload) ? payload : null);
+    return schema.parse(payload);
+  } catch (error) {
+    if (state.timedOut && init.signal?.aborted !== true) {
+      throw new ApiTimeoutError((init.method ?? 'GET') !== 'GET');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    init.signal?.removeEventListener('abort', onCallerAbort);
+  }
 }

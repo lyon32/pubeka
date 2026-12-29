@@ -119,6 +119,45 @@ describeRoute('publishCampaign', {
     expect(recorder.jobs).toEqual([]);
   },
   extra: {
+    'EC-META-03 : Page perdue chez Meta → 409 conflict page_lost, la campagne reste un brouillon, aucun quota ni tâche':
+      async () => {
+        const { campaign, pageId } = await publishableCampaign(s);
+        await testServiceClient()
+          .from('pages')
+          .update({ lost_at: new Date().toISOString(), active: false })
+          .eq('id', pageId);
+        const res = await publish(s, s.owner, campaign.id, accept, randomUUID());
+        expect(res.status).toBe(409);
+        const body = await problemOf(res);
+        expect(body.code).toBe('conflict');
+        expect(body.meta).toMatchObject({ reason: 'page_lost' });
+        expect(await campaignRow(campaign.id)).toMatchObject({
+          status: 'draft',
+          quota_state: 'none',
+          publish_ref: null,
+        });
+        expect(recorder.events).toEqual([]);
+        expect(recorder.jobs).toEqual([]);
+      },
+    'EC-META-13 : Page sans droit de publicité → 409 conflict page_no_ads_right, la campagne reste un brouillon, aucun quota ni tâche ; droit inconnu (null) : la publication part':
+      async () => {
+        const { campaign, pageId } = await publishableCampaign(s);
+        await testServiceClient().from('pages').update({ can_advertise: false }).eq('id', pageId);
+        const res = await publish(s, s.owner, campaign.id, accept, randomUUID());
+        expect(res.status).toBe(409);
+        const body = await problemOf(res);
+        expect(body.code).toBe('conflict');
+        expect(body.meta).toMatchObject({ reason: 'page_no_ads_right' });
+        expect(await campaignRow(campaign.id)).toMatchObject({
+          status: 'draft',
+          quota_state: 'none',
+          publish_ref: null,
+        });
+        expect(recorder.events).toEqual([]);
+        expect(recorder.jobs).toEqual([]);
+        await testServiceClient().from('pages').update({ can_advertise: null }).eq('id', pageId);
+        expect((await publish(s, s.owner, campaign.id, accept, randomUUID())).status).toBe(202);
+      },
     'interrupteur DÉSACTIVÉ : 503 provider_unavailable / publish_disabled, la campagne reste un brouillon, AUCUN quota, AUCUNE tâche, aucune clause enregistrée':
       async () => {
         const { campaign } = await publishableCampaign(s);

@@ -1,11 +1,22 @@
 // TanStack Query v5 (LLD §7.2) : un client par navigateur, un par requête côté serveur.
-import { QueryClient, environmentManager } from '@tanstack/react-query';
-import { ApiError } from './api';
+import { MutationCache, QueryClient, environmentManager } from '@tanstack/react-query';
+import { ApiError, isPageLost } from './api';
 
 export const STALE_MS = 30_000;
 
 function makeQueryClient(): QueryClient {
-  return new QueryClient({
+  const client: QueryClient = new QueryClient({
+    // Une écriture refusée parce que la Page est perdue chez Meta : on relit les Pages (et le choix avant paiement) pour que l'écran
+    // montre l'état réel, partout, sans que chaque écran y pense.
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        if (!isPageLost(error)) return;
+        void client.invalidateQueries({ queryKey: ['meta', 'pages'] });
+        void client.invalidateQueries({
+          predicate: (query) => query.queryKey[0] === 'ws' && query.queryKey[2] === 'plan-choice',
+        });
+      },
+    }),
     defaultOptions: {
       queries: {
         staleTime: STALE_MS,
@@ -15,6 +26,7 @@ function makeQueryClient(): QueryClient {
       },
     },
   });
+  return client;
 }
 
 let browserClient: QueryClient | undefined;

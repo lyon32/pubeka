@@ -34,6 +34,7 @@ function PagesChoice({
   onChange: (ids: readonly string[]) => void;
 }): ReactNode {
   const t = useTranslations('billing.keep');
+  const lostText = useTranslations('shell.page_selector.reason')('lost');
   const pages = usePlanChoice(workspaceId, true);
   if (pages.isPending) return <p className="text-muted">{t('pages_loading')}</p>;
   if (pages.isError) {
@@ -52,7 +53,12 @@ function PagesChoice({
       <p>{t('pages_need', { active: needs.pagesActive, limit: needs.pagesLimit })}</p>
       <ChoiceList
         legend={t('pages_legend')}
-        items={active.map((page) => ({ id: page.id, label: page.name }))}
+        items={active.map((page) => ({
+          id: page.id,
+          label: page.name,
+          unavailable: page.lost,
+          hint: page.lost ? lostText : undefined,
+        }))}
         selected={selected}
         max={needs.pagesLimit}
         exclusive={needs.pagesLimit === 1}

@@ -18,6 +18,7 @@ export * from './meta/connections';
 export * from './meta/connector-factory';
 export * from './meta/deps';
 export * from './meta/health';
+export { syncMetaAssets } from './meta/sync';
 export * from './meta/oauth-state';
 export * from './meta/redirect-uri';
 export * from './meta/view';

@@ -591,6 +591,24 @@ describe('EC-CAMP-09, EC-TEAM-07, TR-PLA-08 : le client choisit ce qu’il garde
     });
   });
 
+  it('EC-META-03 : une Page perdue chez Meta dans le choix → 409 conflict page_lost, aucun paiement', async () => {
+    const svc = new FakeClient().reply(
+      PLANS,
+      PLANS,
+      PAGES(2),
+      MEMBERS(1),
+      reservation({
+        outcome: 'refused',
+        reason: 'page_lost',
+        payment_id: null,
+        payment_status: null,
+      }),
+    );
+    const error = await errorOf(run({ ...starterPlan, keep_page_ids: [PAGE_A] }, svc).result);
+    expect(error.code).toBe('conflict');
+    expect(error.opts.meta).toEqual({ reason: 'page_lost' });
+  });
+
   it.each([
     ['invalid_pages', 'keep_page_ids'],
     ['invalid_members', 'keep_member_ids'],

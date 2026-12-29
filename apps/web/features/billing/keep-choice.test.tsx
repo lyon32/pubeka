@@ -75,9 +75,18 @@ interface Call {
   url: string;
   method: string;
   body: unknown;
+  key: string | null;
 }
 
-function setup(opts: { billing?: Billing; checkout?: () => Response } = {}) {
+function setup(
+  opts: {
+    billing?: Billing;
+    checkout?: () => Response;
+    lost?: string;
+    /** Cette Page est perdue chez Meta à partir du premier paiement tenté. */
+    lostAfterCheckout?: string;
+  } = {},
+) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -85,7 +94,8 @@ function setup(opts: { billing?: Billing; checkout?: () => Response } = {}) {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       const method = init?.method ?? 'GET';
       const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
-      calls.push({ url, method, body });
+      const headers = new Headers(init?.headers);
+      calls.push({ url, method, body, key: headers.get('idempotency-key') });
       if (url.endsWith('/checkout') && method === 'POST') {
         return Promise.resolve(
           opts.checkout?.() ??
@@ -103,7 +113,16 @@ function setup(opts: { billing?: Billing; checkout?: () => Response } = {}) {
       if (url.endsWith('/plan-choice')) {
         return Promise.resolve(
           Response.json({
-            pages: PAGES.data.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name })),
+            pages: PAGES.data
+              .filter((p) => p.active)
+              .map((p) => ({
+                id: p.id,
+                name: p.name,
+                lost:
+                  p.id === opts.lost ||
+                  (p.id === opts.lostAfterCheckout &&
+                    calls.some((c) => c.url.endsWith('/checkout'))),
+              })),
             members: MEMBERS.data,
           }),
         );
@@ -222,6 +241,76 @@ describe('fenêtre « Avant de payer » : choix des Pages et de l’équipe', ()
       keep_page_ids: [P3],
       keep_member_ids: [],
     });
+  });
+
+  it('APPFLOW §2.1 : une Page perdue chez Meta est grisée, non cochable, avec sa raison, et ne se choisit jamais', async () => {
+    setup({ lost: P3 });
+    renderPage();
+    const dialog = await openDialog('Payer Starter');
+    await within(dialog).findByText('Choisis ce que tu gardes');
+    const lost = within(dialog).getByRole('radio', { name: /Page 3/ });
+    expect((lost as HTMLInputElement).disabled).toBe(true);
+    expect(within(dialog).getByText('Page perdue chez Meta')).toBeTruthy();
+    fireEvent.click(lost);
+    expect((lost as HTMLInputElement).checked).toBe(false);
+    expect(within(dialog).getByText('0 sur 1 choisie')).toBeTruthy();
+    expect(payButton(dialog).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('409 page_lost : la liste est relue dans la fenêtre, la Page perdue grisée et décochée, [Payer] reste, un nouveau clic est une NOUVELLE demande', async () => {
+    let first = true;
+    const { posts } = setup({
+      lostAfterCheckout: P3,
+      checkout: () => {
+        if (!first) return undefined as never;
+        first = false;
+        return Response.json(
+          {
+            status: 409,
+            code: 'conflict',
+            title: 't',
+            request_id: 'r',
+            meta: { reason: 'page_lost' },
+          },
+          { status: 409 },
+        );
+      },
+    });
+    renderPage();
+    const dialog = await openDialog('Payer Starter');
+    await within(dialog).findByText('Choisis ce que tu gardes');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Page 3' }));
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: /ces personnes perdent l’accès/ }),
+    );
+    fireEvent.click(payButton(dialog));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('n’est plus accessible chez Meta');
+    // La fenêtre reste ouverte, [Payer] est là mais inactif tant que le choix est incomplet.
+    await waitFor(() => {
+      expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /Page 3/ }).disabled).toBe(
+        true,
+      );
+    });
+    expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /Page 3/ }).checked).toBe(
+      false,
+    );
+    expect(within(dialog).getByText('Page perdue chez Meta')).toBeTruthy();
+    expect(within(dialog).getByText('0 sur 1 choisie')).toBeTruthy();
+    expect(payButton(dialog).hasAttribute('disabled')).toBe(true);
+    // Le message est annoncé et le focus reste dans la fenêtre.
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    // Choisir de nouveau puis payer : une seconde demande, avec une autre clé, jamais relancée toute seule.
+    expect(posts()).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Page 2' }));
+    expect(payButton(dialog).hasAttribute('disabled')).toBe(false);
+    expect(posts()).toHaveLength(1);
+    fireEvent.click(payButton(dialog));
+    await waitFor(() => {
+      expect(posts()).toHaveLength(2);
+    });
+    expect(posts()[1]?.body).toMatchObject({ keep_page_ids: [P2] });
+    expect(posts()[1]?.key).not.toBe(posts()[0]?.key);
   });
 
   it('EC-TEAM-07 : le propriétaire est montré non retirable, les autres se cochent, jamais plus que la formule', async () => {

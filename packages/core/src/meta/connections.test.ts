@@ -230,10 +230,12 @@ describe('completeMetaConnect : connexion', () => {
       ok(CONN), // upsert_meta_connection
       ...STARTER_PLAN,
       ok(null), // upsert ad_accounts
+      ok([{ id: WS }]), // premier compte rendu à l'espace : marqueur posé
       ok([{ id: 'a1', meta_ad_account_id: 'act_100000000001' }]), // comptes connus
       ok([]), // aucun compte actif
       ok({ id: 'a1' }), // le compte à activer
       ok(null), // set_active_ad_account
+      ok([]), // aucune Page connue : premier branchement
       ok(null), // upsert pages
       ok([{ id: 'p1', meta_page_id: '200000000001', active: false }]),
       ok('ok'), // set_page_active
@@ -278,8 +280,10 @@ describe('completeMetaConnect : connexion', () => {
       ok(CONN),
       ...STARTER_PLAN,
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([]),
       ok([{ id: 'a0' }, { id: 'a1' }]), // un compte est déjà actif : rien à choisir d'office
+      ok([]), // aucune Page connue
       ok(null),
       ok([]),
     );

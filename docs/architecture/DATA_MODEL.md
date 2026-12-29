@@ -121,6 +121,10 @@ Légende : `||--||` exactement un · `||--o|` zéro ou un · `||--|{` un ou plus
 | Espace → Pages | 1 – N | 1 / 3 / 10 Pages actives selon la formule | `pages`, unique (espace, id Meta) |
 | Page → kit de marque | 1 – 0..1 | Logo, couleurs, ton des pubs | `brand_kits.page_id` (PK) |
 | Page → activations | 1 – N | Journal des Pages utilisées par période (la table existe encore ; **plus aucun verrou** depuis la migration 0035 : le client change de Page quand il veut) | `page_activations` (espace, Page, période) |
+| Page → perte chez Meta | 0 – 1 | `pages.lost_at` : date où une synchronisation complète et réussie ne l'a plus rendue (migration 0036) ; vide = pas perdue. Lecture seule pour le client | `pages.lost_at` |
+| Page → droit de publicité | 0 – 1 | `pages.can_advertise` : vrai ou faux tel que Meta l'a dit (`tasks` de me/accounts : ADVERTISE, PROFILE_PLUS_ADVERTISE, PROFILE_PLUS_FULL_CONTROL ou MANAGE) ; **vide = inconnu, jamais bloquant** (migration 0038). Une Page ne paie jamais : le COMPTE publicitaire paie. Lecture seule pour le client | `pages.can_advertise` |
+| Page → lecture de WhatsApp | 0 – 1 | `pages.whatsapp_checked_at` : date de la dernière lecture RÉUSSIE du numéro relié à la Page ; vide = jamais lu (`whatsapp_linked` vaut alors son défaut, pas une réponse de Meta) (migration 0038) | `pages.whatsapp_checked_at` |
+| Espace → premier compte publicitaire connu | 0 – 1 | `workspaces.ad_account_known_at` : date où une synchronisation a rendu un compte pour la première fois (migration 0037). Pubeka ne choisit un compte d'office que si elle est vide ; un compte choisi qui disparaît ne se remplace jamais tout seul (décision du 29/12/2026) | `workspaces.ad_account_known_at` |
 | Paiement → choix | 1 – 1 | Pages et membres gardés choisis avant de payer, et résultat appliqué (migration 0035) | `payments.keep_page_ids`, `keep_member_ids`, `pages_outcome`, `members_outcome`, `deactivated_page_ids`, `removed_member_ids` |
 | Espace → campagnes | 1 – N | Quota décompté au clic sur Publier | `campaigns.workspace_id` |
 | Campagne → propositions | 1 – N | Toutes les versions IA gardées (« similaire à ») | unique (campagne, version) |
@@ -1098,8 +1102,10 @@ RLS : activée · 1 politique(s)
 | Index | Définition |
 |---|---|
 | campaigns_analysis_id_idx | `public.campaigns USING btree (analysis_id)` |
+| campaigns_draft_nopage_idx | `public.campaigns USING btree (workspace_id, created_at DESC, id DESC) WHERE ((page_id IS NULL) AND (status = 'draft'::campaign_status))` |
 | campaigns_live_idx | `public.campaigns USING btree (workspace_id) WHERE ((status = ANY (ARRAY['in_review'::campaign_status, 'active'::campaign_status, 'error'::campaign_status])) AND (meta_campaign_id IS NOT NULL))` |
 | campaigns_meta_campaign_id_idx | `public.campaigns USING btree (meta_campaign_id)` |
+| campaigns_page_created_idx | `public.campaigns USING btree (workspace_id, page_id, created_at DESC, id DESC)` |
 | campaigns_pause_reason_idx | `public.campaigns USING btree (workspace_id) WHERE (pause_reason IS NOT NULL)` |
 | campaigns_publish_key_idx | `public.campaigns USING btree (workspace_id, publish_idempotency_key) WHERE (publish_idempotency_key IS NOT NULL)` |
 | campaigns_publish_ref_uniq | `UNIQUE public.campaigns USING btree (workspace_id, publish_ref) WHERE (publish_ref IS NOT NULL)` |
@@ -1593,6 +1599,9 @@ RLS : activée · 1 politique(s)
 | ad_language | text | non | 'fr'::text |
 | ad_address | text | non | 'vous'::text |
 | active | boolean | non | false |
+| lost_at | timestamp with time zone | oui |  |
+| can_advertise | boolean | oui |  |
+| whatsapp_checked_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -2348,6 +2357,7 @@ RLS : activée · 1 politique(s)
 | referred_by_workspace_id | uuid | oui |  |
 | created_at | timestamp with time zone | non | now() |
 | updated_at | timestamp with time zone | non | now() |
+| ad_account_known_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|

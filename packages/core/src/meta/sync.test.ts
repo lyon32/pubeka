@@ -3,7 +3,7 @@
 import type { PlatformAdAccount, PlatformPage } from '@pubeka/platforms';
 import { describe, expect, it } from 'vitest';
 import { FakeClient } from '../fake-client.test-helper';
-import { syncMetaAssets } from './sync';
+import { canConcludeAccountsGone, canConcludePagesLost, syncMetaAssets } from './sync';
 import { CONN, WS, ok } from './meta.test-helper';
 
 const account = (n: number, over: Partial<PlatformAdAccount> = {}): PlatformAdAccount => ({
@@ -22,19 +22,49 @@ const page = (n: number): PlatformPage => ({
   name: `Page ${String(n)}`,
   category: null,
 });
-const input = (accounts: PlatformAdAccount[], pages: PlatformPage[], maxPages = 1) => ({
+const NOW = new Date('2026-12-29T10:00:00.000Z');
+const input = (
+  accounts: PlatformAdAccount[],
+  pages: PlatformPage[],
+  maxPages = 1,
+  pagesComplete = true,
+  accountsComplete = true,
+) => ({
   workspaceId: WS,
   connectionId: CONN,
   accounts,
   pages,
   maxPages,
+  pagesComplete,
+  accountsComplete,
+  now: NOW,
 });
 const targets = (svc: FakeClient): string[] => svc.calls.map((c) => c.target);
+
+describe('EC-META-03 : quand peut-on conclure qu’une Page ou un compte a disparu ?', () => {
+  it('Pages : jamais sans la liste des autorisations ni sans pages_show_list (me/accounts peut alors être vide SANS erreur)', () => {
+    expect(canConcludePagesLost(null)).toBe(false);
+    expect(canConcludePagesLost([])).toBe(false);
+    expect(canConcludePagesLost(['ads_management', 'ads_read', 'pages_read_engagement'])).toBe(
+      false,
+    );
+    expect(canConcludePagesLost(['pages_show_list'])).toBe(true);
+  });
+
+  it('comptes publicitaires : jamais sans la liste des autorisations ni sans ads_read ou ads_management', () => {
+    expect(canConcludeAccountsGone(null)).toBe(false);
+    expect(canConcludeAccountsGone([])).toBe(false);
+    expect(canConcludeAccountsGone(['pages_show_list'])).toBe(false);
+    expect(canConcludeAccountsGone(['ads_read'])).toBe(true);
+    expect(canConcludeAccountsGone(['ads_management'])).toBe(true);
+  });
+});
 
 describe('syncMetaAssets : comptes publicitaires', () => {
   it('enregistre par identifiant Meta, sans fournir is_active (le choix du client est gardé)', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([]),
       ok([{ id: 'x' }]), // déjà un compte actif
       ok([]), // Pages connues
@@ -59,7 +89,7 @@ describe('syncMetaAssets : comptes publicitaires', () => {
   });
 
   it('écarte un identifiant invalide et une monnaie qui n’a pas 3 lettres majuscules', async () => {
-    const svc = new FakeClient().reply(ok(null), ok([]), ok([{ id: 'x' }]), ok([]));
+    const svc = new FakeClient().reply(ok(null), ok([]), ok([]), ok([{ id: 'x' }]), ok([]));
     await syncMetaAssets(
       svc.asService(),
       input(
@@ -73,9 +103,10 @@ describe('syncMetaAssets : comptes publicitaires', () => {
     ]);
   });
 
-  it('choisit d’office le seul compte utilisable quand aucun n’est actif', async () => {
+  it('choisit d’office le seul compte utilisable quand aucun n’est actif, la première fois', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([{ id: WS }]), // premier compte rendu à l'espace : le marqueur vient d'être posé
       ok([]),
       ok([]), // aucun actif
       ok({ id: 'a2' }),
@@ -90,8 +121,17 @@ describe('syncMetaAssets : comptes publicitaires', () => {
     expect(rpc?.ops).toContainEqual(['args', { ws: WS, p_id: 'a2' }]);
   });
 
+  it('EC-META-03 : plus la première fois (le marqueur était déjà posé) : aucun compte n’est choisi d’office, même seul et utilisable', async () => {
+    const svc = new FakeClient().reply(ok(null), ok([]), ok([]), ok([]), ok([]));
+    await syncMetaAssets(svc.asService(), input([account(2)], []));
+    expect(targets(svc)).not.toContain('rpc:set_active_ad_account');
+    const claim = svc.calls.find((c) => c.target === 'workspaces');
+    expect(claim?.ops).toContainEqual(['update', { ad_account_known_at: NOW.toISOString() }]);
+    expect(claim?.ops).toContainEqual(['is', 'ad_account_known_at', null]);
+  });
+
   it('ne choisit rien d’office quand plusieurs comptes sont utilisables', async () => {
-    const svc = new FakeClient().reply(ok(null), ok([]), ok([]), ok([]));
+    const svc = new FakeClient().reply(ok(null), ok([{ id: WS }]), ok([]), ok([]), ok([]));
     await syncMetaAssets(svc.asService(), input([account(1), account(2)], []));
     expect(targets(svc)).not.toContain('rpc:set_active_ad_account');
   });
@@ -99,6 +139,7 @@ describe('syncMetaAssets : comptes publicitaires', () => {
   it('supprime un compte disparu qui ne sert à aucune campagne, désactive celui qui en a', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([
         { id: 'keep', meta_ad_account_id: 'act_100000000001' },
         { id: 'gone', meta_ad_account_id: 'act_100000000002' },
@@ -114,14 +155,32 @@ describe('syncMetaAssets : comptes publicitaires', () => {
     const del = svc.calls.find((c) => c.ops.some((op) => op[0] === 'delete'));
     expect(del?.ops).toContainEqual(['in', 'id', ['gone']]);
     expect(del?.ops).toContainEqual(['eq', 'workspace_id', WS]);
-    const deactivate = svc.calls.find((c) => c.ops.some((op) => op[0] === 'update'));
+    const deactivate = svc.calls.find(
+      (c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update'),
+    );
     expect(deactivate?.ops).toContainEqual(['update', { is_active: false }]);
     expect(deactivate?.ops).toContainEqual(['in', 'id', ['used']]);
+  });
+
+  it('EC-META-03 : liste de comptes non concluante : on enregistre ce qui est rendu, on ne supprime ni ne désactive aucun compte connu', async () => {
+    const svc = new FakeClient().reply(
+      ok(null),
+      ok([]), // marqueur déjà posé
+      ok([{ id: 'known' }]), // un compte actif existe déjà
+      ok([]), // Pages
+    );
+    await syncMetaAssets(svc.asService(), input([account(1)], [], 1, true, false));
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'delete'))).toBe(false);
+    expect(
+      svc.calls.some((c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update')),
+    ).toBe(false);
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'upsert'))).toBe(true);
   });
 
   it('désactive sans supprimer un compte disparu qui sert encore à une campagne', async () => {
     const svc = new FakeClient().reply(
       ok(null),
+      ok([]), // marqueur déjà posé
       ok([{ id: 'used', meta_ad_account_id: 'act_100000000009' }]),
       ok([{ ad_account_id: 'used' }]),
       ok(null),
@@ -161,31 +220,114 @@ describe('syncMetaAssets : Pages', () => {
     const [, rows, options] = pages[0]?.ops.find((op) => op[0] === 'upsert') ?? [];
     expect(options).toEqual({ onConflict: 'workspace_id,meta_page_id' });
     expect(rows).toEqual([
-      { workspace_id: WS, meta_page_id: '200000000001', name: 'Page 1' },
-      { workspace_id: WS, meta_page_id: '200000000002', name: 'Page 2' },
+      { workspace_id: WS, meta_page_id: '200000000001', name: 'Page 1', can_advertise: null },
+      { workspace_id: WS, meta_page_id: '200000000002', name: 'Page 2', can_advertise: null },
     ]);
     expect(targets(svc)).not.toContain('rpc:set_page_active');
   });
 
-  it('EC-META-03 : une Page active qui n’est plus renvoyée par Meta est désactivée, jamais supprimée', async () => {
+  it('EC-META-13 : le droit de publicité que Meta dit est enregistré (vrai, faux) ; absent = inconnu (null)', async () => {
+    const svc = noAccounts().reply(ok(null), ok([]));
+    await syncMetaAssets(
+      svc.asService(),
+      input(
+        [],
+        [
+          { ...page(1), canAdvertise: true },
+          { ...page(2), canAdvertise: false },
+          { ...page(3), canAdvertise: null },
+          page(4),
+        ],
+        3,
+      ),
+    );
+    const upsert = svc.calls
+      .find((c) => c.target === 'pages')
+      ?.ops.find((op) => op[0] === 'upsert');
+    expect(
+      (upsert?.[1] as { can_advertise: boolean | null }[]).map((r) => r.can_advertise),
+    ).toEqual([true, false, null, null]);
+  });
+
+  it('EC-META-03 : une Page active qui n’est plus renvoyée par Meta est désactivée ET marquée perdue, jamais supprimée', async () => {
     const svc = noAccounts().reply(
       ok(null),
       ok([
-        { id: 'p1', meta_page_id: '200000000001', active: true },
-        { id: 'lost', meta_page_id: '200000000099', active: true },
-        { id: 'idle', meta_page_id: '200000000098', active: false },
+        { id: 'p1', meta_page_id: '200000000001', active: true, lost_at: null },
+        { id: 'lost', meta_page_id: '200000000099', active: true, lost_at: null },
+        { id: 'idle', meta_page_id: '200000000098', active: false, lost_at: null },
       ]),
       ok(null),
     );
     await syncMetaAssets(svc.asService(), input([], [page(1), page(2)], 3));
     const update = svc.calls.find((c) => c.ops.some((op) => op[0] === 'update'));
-    expect(update?.ops).toContainEqual(['update', { active: false }]);
-    expect(update?.ops).toContainEqual(['in', 'id', ['lost']]);
+    expect(update?.ops).toContainEqual([
+      'update',
+      { active: false, lost_at: '2026-12-29T10:00:00.000Z' },
+    ]);
+    expect(update?.ops).toContainEqual(['in', 'id', ['lost', 'idle']]);
     expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'delete'))).toBe(false);
   });
 
-  it('active d’office l’unique Page quand aucune n’est active et que la formule le permet', async () => {
+  it('EC-META-03 : une Page déjà marquée perdue n’est pas remarquée (la date de la perte reste celle de la première fois)', async () => {
     const svc = noAccounts().reply(
+      ok([{ id: 'p1' }, { id: 'gone' }]), // Pages déjà connues
+      ok(null),
+      ok([
+        { id: 'p1', meta_page_id: '200000000001', active: true, lost_at: null },
+        {
+          id: 'gone',
+          meta_page_id: '200000000099',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+      ]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 3));
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
+  });
+
+  it('EC-META-03 : une Page perdue que Meta renvoie de nouveau redevient normale (lost_at vidé), son état actif ne change pas', async () => {
+    const svc = noAccounts().reply(
+      ok(null),
+      ok([
+        {
+          id: 'back',
+          meta_page_id: '200000000001',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+        { id: 'p2', meta_page_id: '200000000002', active: true, lost_at: null },
+      ]),
+      ok(null),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1), page(2)], 3));
+    const update = svc.calls.find((c) => c.ops.some((op) => op[0] === 'update'));
+    expect(update?.ops).toContainEqual(['update', { lost_at: null }]);
+    expect(update?.ops).toContainEqual(['in', 'id', ['back']]);
+  });
+
+  it('EC-META-03 : une liste de Pages non garantie complète ne marque, ne désactive et ne rétablit aucune Page', async () => {
+    const svc = noAccounts().reply(
+      ok(null),
+      ok([
+        { id: 'p1', meta_page_id: '200000000001', active: true, lost_at: null },
+        { id: 'p9', meta_page_id: '200000000009', active: true, lost_at: null },
+        {
+          id: 'back',
+          meta_page_id: '200000000002',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+      ]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1), page(2)], 3, false));
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
+  });
+
+  it('active d’office l’unique Page au tout premier choix : l’espace ne connaissait aucune Page et la formule le permet', async () => {
+    const svc = noAccounts().reply(
+      ok([]), // Pages connues avant l'enregistrement : aucune
       ok(null),
       ok([{ id: 'p1', meta_page_id: '200000000001', active: false }]),
       ok('ok'),
@@ -213,10 +355,57 @@ describe('syncMetaAssets : Pages', () => {
 
   it('n’active pas d’office si une Page est déjà active', async () => {
     const svc = noAccounts().reply(
+      ok([{ id: 'p1' }, { id: 'p2' }]),
       ok(null),
       ok([
         { id: 'p1', meta_page_id: '200000000001', active: true },
         { id: 'p2', meta_page_id: '200000000002', active: false },
+      ]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 1));
+    expect(targets(svc)).not.toContain('rpc:set_page_active');
+  });
+
+  it('EC-META-03 : une Page perdue puis retrouvée seule reste inactive (le client la réactive lui-même)', async () => {
+    const svc = noAccounts().reply(
+      ok([{ id: 'back' }]),
+      ok(null),
+      ok([
+        {
+          id: 'back',
+          meta_page_id: '200000000001',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+      ]),
+      ok(null),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 1));
+    expect(targets(svc)).not.toContain('rpc:set_page_active');
+  });
+
+  it('une Page connue et inactive (choix du client ou de sa formule) n’est pas réactivée par une synchronisation', async () => {
+    const svc = noAccounts().reply(
+      ok([{ id: 'p1' }]),
+      ok(null),
+      ok([{ id: 'p1', meta_page_id: '200000000001', active: false, lost_at: null }]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 1));
+    expect(targets(svc)).not.toContain('rpc:set_page_active');
+  });
+
+  it('une Page nouvelle n’est pas activée d’office si l’espace connaît déjà une Page (perdue)', async () => {
+    const svc = noAccounts().reply(
+      ok([{ id: 'old' }]),
+      ok(null),
+      ok([
+        { id: 'new', meta_page_id: '200000000001', active: false, lost_at: null },
+        {
+          id: 'old',
+          meta_page_id: '200000000099',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
       ]),
     );
     await syncMetaAssets(svc.asService(), input([], [page(1)], 1));

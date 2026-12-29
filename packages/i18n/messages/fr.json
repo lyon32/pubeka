@@ -37,10 +37,18 @@
       "account": "Compte"
     },
     "page_selector": {
-      "label": "Page active",
-      "empty_title": "Aucune Page connectée",
-      "empty_hint": "Connecte ta Page pour publier tes pubs.",
-      "connect": "Connecter une Page"
+      "label": "Page affichée",
+      "connect": "Connecter une Page",
+      "manage": "Gérer mes Pages",
+      "menu_label": "Changer de Page",
+      "none_active": "Aucune Page active",
+      "load_failed": "Tes Pages n’ont pas pu être chargées. Vérifie ta connexion, puis appuie sur Réessayer.",
+      "reason": {
+        "out_of_plan": "Hors de ta formule",
+        "lost": "Page perdue chez Meta",
+        "inactive": "Pas activée",
+        "no_ads_right": "Tu n’as pas le droit de faire de la publicité avec cette Page"
+      }
     },
     "upgrade": {
       "title": "Passer à Pro",
@@ -298,13 +306,15 @@
         "conflict": "Ta situation a changé. Ferme cette fenêtre et regarde ton abonnement.",
         "provider": "La page de paiement ne s’est pas ouverte. Tu n’as encore rien payé : appuie sur Réessayer.",
         "network": "La connexion a été coupée. Vérifie ton téléphone, puis appuie sur Réessayer.",
+        "no_answer": "Pubeka n’a pas eu de réponse. Ton paiement a peut-être été créé : regarde tes paiements, ou appuie sur Réessayer (la même demande est renvoyée, tu ne paies pas deux fois).",
         "link": "Le lien de paiement n’a pas pu être vérifié, donc on ne l’ouvre pas. Appuie sur Réessayer.",
         "forbidden": "Seul le propriétaire de l’espace peut payer.",
         "suspended": "Ton espace est suspendu : tu ne peux pas payer. Écris au support.",
         "too_many": "Trop de demandes. Attends une minute, puis appuie sur Réessayer.",
         "unknown": "Le paiement n’a pas pu démarrer. Réessaie dans quelques instants.",
         "choice_required": "Ton espace a changé : choisis ce que tu gardes ci-dessus, puis appuie sur Payer.",
-        "choice_invalid": "Ton choix n’est plus valable : une Page ou une personne a changé. Choisis de nouveau, puis appuie sur Payer."
+        "choice_invalid": "Ton choix n’est plus valable : une Page ou une personne a changé. Choisis de nouveau, puis appuie sur Payer.",
+        "page_lost": "Une des Pages n’est plus accessible chez Meta. La liste est à jour : choisis de nouveau, puis paie."
       }
     },
     "pending": {
@@ -735,7 +745,8 @@
         "business_portfolio": {
           "label": "Portefeuille business",
           "ok": "Portefeuille trouvé",
-          "ko": "Aucun portefeuille business détecté"
+          "ko": "Aucun portefeuille business détecté",
+          "personal": "Compte personnel, sans portefeuille"
         },
         "ad_account": {
           "label": "Compte publicitaire",
@@ -773,7 +784,8 @@
           "ok": "Toutes les autorisations sont accordées",
           "ko": "Des autorisations manquent : reconnecte ton compte"
         }
-      }
+      },
+      "unknown": "Impossible de vérifier pour l’instant. Relance la vérification."
     },
     "guides": {
       "business-portfolio": {
@@ -872,7 +884,6 @@
       "count": "{active} sur {limit, plural, one {# Page active} other {# Pages actives}}",
       "limit_reached": "Tu es au maximum de ta formule. Change de Page active, ou passe à la formule supérieure.",
       "active": "Active",
-      "inactive": "Inactive",
       "instagram_linked": "Instagram lié",
       "instagram_missing": "Pas d’Instagram",
       "whatsapp_linked": "WhatsApp lié",
@@ -887,7 +898,9 @@
         "forbidden": "Tu n’as pas le droit de faire cela. Demande au propriétaire de l’espace.",
         "read_only": "Ton abonnement est expiré : renouvelle-le pour modifier tes Pages.",
         "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants.",
-        "stale": "Une Page a changé. Recharge la page, puis recommence."
+        "stale": "Une Page a changé. Recharge la page, puis recommence.",
+        "lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer.",
+        "no_ads_right": "Tu n’as pas le droit de faire de la publicité avec cette Page. Demande l’accès à la publicité à son administrateur, ou choisis une autre Page."
       },
       "admin_read_only": "Cet espace est en lecture seule : l’équipe Pubeka l’a décidé.",
       "over_limit": "Tu as {active} Pages actives, ta formule en permet {limit}. {limit, plural, one {Choisis celle que tu gardes} other {Choisis celles que tu gardes}} : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
@@ -912,8 +925,12 @@
           "stale": "Une Page a changé. Ferme cette fenêtre, regarde tes Pages, puis recommence.",
           "forbidden": "Tu n’as pas le droit de faire cela. Demande au propriétaire de l’espace.",
           "read_only": "Ton abonnement est expiré : renouvelle-le pour modifier tes Pages.",
-          "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants."
-        }
+          "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants.",
+          "lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer.",
+          "no_ads_right": "Tu n’as pas le droit de faire de la publicité avec une de ces Pages. Enlève-la de ton choix, ou demande l’accès à la publicité à son administrateur."
+        },
+        "lost_hint": "Page perdue chez Meta",
+        "no_ads_right_hint": "Pas le droit de faire de la publicité"
       },
       "changed": "Tes Pages actives sont à jour.",
       "pause": {
@@ -921,7 +938,9 @@
         "paused_more": "{count, plural, one {# publicité est en pause} other {# publicités sont en pause}}. Il en reste à mettre en pause : Pubeka continue, regarde leur état dans tes campagnes.",
         "pending": "Pubeka n’a pas encore pu mettre en pause les publicités des Pages que tu as quittées. Il continue d’essayer : regarde leur état dans tes campagnes."
       },
-      "change_open": "Changer de Page active"
+      "change_open": "Changer de Page active",
+      "reconnect": "Reconnecter Meta",
+      "whatsapp_unknown": "WhatsApp : impossible de vérifier"
     },
     "brand": {
       "loading": "Chargement du kit de marque…",
@@ -1048,7 +1067,8 @@
           "rate_limited": "Tu as lancé beaucoup d’analyses. Réessaie dans quelques minutes.",
           "forbidden": "Tu n’as pas le droit de lancer une analyse dans cet espace.",
           "unavailable": "Le service est indisponible pour le moment. Réessaie dans quelques instants.",
-          "generic": "L’analyse n’a pas pu démarrer. Réessaie."
+          "generic": "L’analyse n’a pas pu démarrer. Réessaie.",
+          "page_lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer."
         }
       },
       "waiting": {
@@ -1318,7 +1338,7 @@
           "photo": "Photo",
           "ok": "Prêt",
           "ko": "À régler",
-          "unknown": "Meta le vérifiera",
+          "unknown": "Impossible de vérifier",
           "page_ok": "{name}",
           "page_ko": "Cette Page n’est pas dans ta formule.",
           "page_none": "Aucune Page choisie.",
@@ -1333,7 +1353,9 @@
           "account_currency_ko": "La monnaie {currency} n’est pas acceptée par Meta pour un compte publicitaire.",
           "visual": "Visuel",
           "visual_ok": "Prêt",
-          "visual_ko": "Indisponible"
+          "visual_ko": "Indisponible",
+          "page_no_ads_right": "Tu n’as pas le droit de faire de la publicité avec cette Page.",
+          "payment_unknown": "Impossible de vérifier le moyen de paiement chez Meta pour l’instant. Ta pub part quand même ; Meta ne la diffuse que si le compte publicitaire a un moyen de paiement."
         },
         "pay_note": "Les pubs se paient chez Meta, avec le moyen de paiement de ton compte publicitaire. Si ton compte utilise des fonds disponibles (paiement d’avance), alimente-les : la diffusion peut s’arrêter quand ils sont épuisés.",
         "guide": "Voir le guide",
@@ -1454,6 +1476,11 @@
             "body_fallback": "Lis le message de Meta ci-dessous. Ton quota n’est pas décompté.",
             "action": "Réessayer"
           },
+          "no_answer": {
+            "title": "Pubeka n’a pas eu de réponse.",
+            "body": "On ne sait pas si ta publication est partie. Regarde dans tes campagnes avant de recommencer : si elle y est, n’appuie pas de nouveau. Sinon, tu peux réessayer, ta publicité ne partira pas deux fois.",
+            "action": "Réessayer"
+          },
           "unknown": {
             "title": "La publication a échoué.",
             "body": "Réessaie dans quelques minutes. Si le problème continue, écris au support.",
@@ -1509,6 +1536,16 @@
             "title": "Choisis ton équipe avant de publier.",
             "body": "Ta formule permet moins de membres que ton équipe n’en compte. Retire des personnes, puis reviens publier. Ta campagne reste en brouillon.",
             "action": "Choisir mon équipe"
+          },
+          "page_lost": {
+            "title": "Cette Page n’est plus accessible chez Meta.",
+            "body": "Reconnecte Meta pour la récupérer, puis réactive-la dans tes Pages. Ta campagne reste en brouillon.",
+            "action": "Reconnecter Meta"
+          },
+          "page_no_ads_right": {
+            "title": "Tu n’as pas le droit de faire de la publicité avec cette Page.",
+            "body": "Choisis une autre Page, ou demande l’accès à la publicité pour celle-ci. Ta campagne reste en brouillon.",
+            "action": "Changer de Page active"
           }
         },
         "reserve": {
@@ -1705,7 +1742,10 @@
       "col_results": "Résultat",
       "col_spent": "Dépensé",
       "col_cost": "Coût par résultat",
-      "none": "—"
+      "none": "—",
+      "page_empty_title": "Aucune campagne pour « {page} »",
+      "page_empty_body": "Crée une campagne pour cette Page, ou choisis une autre Page dans le menu.",
+      "page_empty_body_single": "Crée une campagne pour cette Page."
     },
     "list": {
       "title": "Campagnes",
@@ -1714,7 +1754,10 @@
       "retry": "Réessayer",
       "loading": "Chargement de tes campagnes…",
       "empty_title": "Aucune campagne pour l’instant",
-      "empty_body": "Colle le lien de ton site pour créer ta première pub."
+      "empty_body": "Colle le lien de ton site pour créer ta première pub.",
+      "page_empty_title": "Aucune campagne pour « {page} »",
+      "page_empty_body": "Crée une campagne pour cette Page, ou choisis une autre Page dans le menu.",
+      "page_empty_body_single": "Crée une campagne pour cette Page."
     },
     "page": {
       "not_found": "Cette campagne n’existe pas dans cet espace.",
@@ -1749,6 +1792,7 @@
       "invalid_state": "Cette action n’est pas possible dans l’état actuel de la campagne.",
       "read_only": "Ton espace est en lecture seule.",
       "page_limit": "Cette Page n’est pas active dans ta formule.",
+      "no_answer": "Pubeka n’a pas eu de réponse. Ta demande est peut-être passée : regarde l’état de ta campagne avant de recommencer.",
       "rate_limited": "Trop de demandes. Réessaie dans quelques minutes.",
       "unknown": "Une erreur est survenue.",
       "nothing_changed": "Rien n’a changé sur ta campagne.",
@@ -1756,7 +1800,9 @@
       "choice_pages": "Choisis tes Pages avant de continuer : ta formule en permet moins que tu n’en as d’actives.",
       "choice_pages_action": "Choisir mes Pages",
       "choice_members": "Choisis ton équipe avant de continuer : ta formule permet moins de membres que ton équipe n’en compte.",
-      "choice_members_action": "Choisir mon équipe"
+      "choice_members_action": "Choisir mon équipe",
+      "page_lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer.",
+      "page_lost_action": "Reconnecter Meta"
     },
     "confirm": {
       "resume_title": "Reprendre la diffusion ?",

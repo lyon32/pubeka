@@ -3,7 +3,7 @@
 import { AppError } from '@pubeka/contracts';
 import { describe, expect, it } from 'vitest';
 import type { MemberCtx } from '../../context';
-import { OTHER_W } from '../campaigns.test-helper';
+import { OTHER_W, PAGE } from '../campaigns.test-helper';
 import { RecordingJobs } from '../publish/publish.test-helper';
 import { getCampaignStats, resolveRange } from './campaign-stats';
 import {
@@ -378,6 +378,25 @@ describe('Liste, historique et publicités', () => {
     });
     const other: MemberCtx = { ...s.w.ctx, workspace: { ...s.w.ctx.workspace, id: OTHER_W } };
     expect((await listCampaigns(other, {}, codec)).data).toEqual([]);
+  });
+
+  it('menu des Pages : un page_id d’un autre espace ou inconnu → 404 (liste ET accueil), un identifiant mal formé → 400, avant toute lecture', async () => {
+    const s = await syncWorld();
+    const foreign = '00000000-0000-4000-8000-0000000000ee';
+    await expect(listCampaigns(s.w.ctx, { pageId: foreign }, codec)).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    await expect(getOverview(s.w.ctx, 'week', foreign)).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    const other: MemberCtx = { ...s.w.ctx, workspace: { ...s.w.ctx.workspace, id: OTHER_W } };
+    await expect(listCampaigns(other, { pageId: PAGE }, codec)).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    await expect(getOverview(other, 'week', PAGE)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(
+      listCampaigns(s.w.ctx, { pageId: 'a),status.eq.draft' }, codec),
+    ).rejects.toMatchObject({ code: 'validation_failed' });
   });
 
   it('historique : du plus récent au plus ancien, champs en liste blanche seulement, 404 pour un autre espace', async () => {

@@ -103,7 +103,12 @@ const readiness = (over: Record<string, unknown> = {}) => ({
     choose_ad_account: false,
     payment_method: 'present',
   },
-  page: { id: '66666666-6666-4666-8666-666666666666', name: 'Ma Boutique', active: true },
+  page: {
+    id: '66666666-6666-4666-8666-666666666666',
+    name: 'Ma Boutique',
+    active: true,
+    lost: false,
+  },
   cities: [{ name: 'Douala', radius_km: 10, effective_radius_km: 17 }],
   ...over,
 });
@@ -571,8 +576,26 @@ describe('Étape Publier — vérification finale', () => {
     expect(links).toContain('https://www.facebook.com/business/help/291404291014138');
   });
 
+  it('EC-META-03 : une Page perdue chez Meta n’est jamais « Prêt » : « Page perdue chez Meta », lien « Reconnecter Meta », publication bloquée', async () => {
+    stubApi(
+      ROUTES({
+        'GET /c/readiness': json(
+          readiness({ page: { id: 'p', name: 'Ma Boutique', active: false, lost: true } }),
+        ),
+      }),
+    );
+    mount(<PublishStep {...publishProps()} />);
+    dom(await screen.findByText('Page perdue chez Meta')).toBeVisible();
+    dom(screen.getByRole('link', { name: 'Reconnecter Meta' })).toHaveAttribute(
+      'href',
+      '/reglages/comptes-meta',
+    );
+    expect(screen.queryByText('Cette Page n’est pas dans ta formule.')).toBeNull();
+    dom(screen.getByRole('button', { name: 'Publier la campagne' })).toBeDisabled();
+  });
+
   it.each([
-    ['Page hors formule', { page: { id: 'p', name: 'Ma Boutique', active: false } }],
+    ['Page hors formule', { page: { id: 'p', name: 'Ma Boutique', active: false, lost: false } }],
     ['aucune Page', { page: null }],
     [
       'jeton expiré',
