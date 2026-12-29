@@ -230,6 +230,7 @@ describe('syncMetaAssets : Pages', () => {
 
   it('EC-META-03 : une Page déjà marquée perdue n’est pas remarquée (la date de la perte reste celle de la première fois)', async () => {
     const svc = noAccounts().reply(
+      ok([{ id: 'p1' }, { id: 'gone' }]), // Pages déjà connues
       ok(null),
       ok([
         { id: 'p1', meta_page_id: '200000000001', active: true, lost_at: null },
@@ -283,8 +284,9 @@ describe('syncMetaAssets : Pages', () => {
     expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
   });
 
-  it('active d’office l’unique Page quand aucune n’est active et que la formule le permet', async () => {
+  it('active d’office l’unique Page au tout premier choix : l’espace ne connaissait aucune Page et la formule le permet', async () => {
     const svc = noAccounts().reply(
+      ok([]), // Pages connues avant l'enregistrement : aucune
       ok(null),
       ok([{ id: 'p1', meta_page_id: '200000000001', active: false }]),
       ok('ok'),
@@ -312,10 +314,57 @@ describe('syncMetaAssets : Pages', () => {
 
   it('n’active pas d’office si une Page est déjà active', async () => {
     const svc = noAccounts().reply(
+      ok([{ id: 'p1' }, { id: 'p2' }]),
       ok(null),
       ok([
         { id: 'p1', meta_page_id: '200000000001', active: true },
         { id: 'p2', meta_page_id: '200000000002', active: false },
+      ]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 1));
+    expect(targets(svc)).not.toContain('rpc:set_page_active');
+  });
+
+  it('EC-META-03 : une Page perdue puis retrouvée seule reste inactive (le client la réactive lui-même)', async () => {
+    const svc = noAccounts().reply(
+      ok([{ id: 'back' }]),
+      ok(null),
+      ok([
+        {
+          id: 'back',
+          meta_page_id: '200000000001',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+      ]),
+      ok(null),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 1));
+    expect(targets(svc)).not.toContain('rpc:set_page_active');
+  });
+
+  it('une Page connue et inactive (choix du client ou de sa formule) n’est pas réactivée par une synchronisation', async () => {
+    const svc = noAccounts().reply(
+      ok([{ id: 'p1' }]),
+      ok(null),
+      ok([{ id: 'p1', meta_page_id: '200000000001', active: false, lost_at: null }]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 1));
+    expect(targets(svc)).not.toContain('rpc:set_page_active');
+  });
+
+  it('une Page nouvelle n’est pas activée d’office si l’espace connaît déjà une Page (perdue)', async () => {
+    const svc = noAccounts().reply(
+      ok([{ id: 'old' }]),
+      ok(null),
+      ok([
+        { id: 'new', meta_page_id: '200000000001', active: false, lost_at: null },
+        {
+          id: 'old',
+          meta_page_id: '200000000099',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
       ]),
     );
     await syncMetaAssets(svc.asService(), input([], [page(1)], 1));

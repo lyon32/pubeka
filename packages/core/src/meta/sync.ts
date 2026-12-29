@@ -17,7 +17,7 @@ export interface SyncInput {
   connectionId: string;
   accounts: readonly PlatformAdAccount[];
   pages: readonly PlatformPage[];
-  /** Limite de Pages de la formule : sert à activer d'office l'unique Page d'un compte. */
+  /** Limite de Pages de la formule : sert à activer d'office l'unique Page d'un espace qui n'en connaissait aucune. */
   maxPages: number;
   /**
    * La liste des Pages est COMPLÈTE (le connecteur suit toute la pagination ou échoue). Seule une liste complète permet de dire qu'une
@@ -158,6 +158,12 @@ async function syncAdAccounts(svc: ServiceClient, input: SyncInput): Promise<voi
 async function syncPages(svc: ServiceClient, input: SyncInput): Promise<void> {
   const { workspaceId } = input;
   const listed = input.pages.filter((p) => PAGE_ID.test(p.id));
+  // Activation d'office : seulement au tout premier choix, quand l'espace ne connaissait AUCUNE Page (même perdue) avant cette
+  // synchronisation. Une Page déjà connue (retrouvée, désactivée par le client ou par sa formule) n'est jamais activée par une synchronisation.
+  const canAutoActivate = onlyOne(listed) !== undefined && input.maxPages >= 1;
+  const firstEver = canAutoActivate
+    ? unwrap(await svc.from('pages').select('id').eq('workspace_id', workspaceId)).length === 0
+    : false;
   if (listed.length > 0) {
     check(
       await svc.from('pages').upsert(
@@ -208,7 +214,7 @@ async function syncPages(svc: ServiceClient, input: SyncInput): Promise<void> {
 
   const stillActive = rows.some((p) => p.active && !newlyLost.includes(p.id));
   const only = onlyOne(listed);
-  if (!stillActive && only !== undefined && input.maxPages >= 1) {
+  if (firstEver && !stillActive && only !== undefined) {
     const row = rows.find((p) => p.meta_page_id === only.id);
     if (row !== undefined) {
       check(

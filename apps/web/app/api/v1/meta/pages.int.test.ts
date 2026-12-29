@@ -455,6 +455,37 @@ describeRoute('updatePage', {
         expect((await run()).status).toBe(200);
         expect((await lostAt(first.id))?.lost_at).toBeNull();
       },
+    'EC-META-03 (29/12/2026) : une Page perdue puis retrouvée seule redevient normale mais reste inactive, à deux synchronisations de suite':
+      async () => {
+        const { s, first } = await connectedWith(0);
+        const [connection] = await connectionRows(s.workspace.id);
+        const run = () =>
+          healthCheck(
+            call(
+              'POST',
+              `/workspaces/${s.workspace.id}/meta/connections/${idOf(connection)}/health-check`,
+              s.owner.headers,
+            ),
+            conn(s.workspace.id, idOf(connection)),
+          );
+        const state = async () =>
+          (
+            await testServiceClient()
+              .from('pages')
+              .select('lost_at, active')
+              .eq('id', first.id)
+              .single()
+          ).data;
+        // La fausse Meta ne rend que cette Page : elle est perdue et inactive, puis Meta la rend de nouveau.
+        await testServiceClient()
+          .from('pages')
+          .update({ active: false, lost_at: new Date().toISOString() })
+          .eq('id', first.id);
+        expect((await run()).status).toBe(200);
+        expect(await state()).toEqual({ lost_at: null, active: false });
+        expect((await run()).status).toBe(200);
+        expect(await state()).toEqual({ lost_at: null, active: false });
+      },
     'un espace en lecture seule refuse la modification (403 workspace_read_only)': async () => {
       const { s, first } = await connectedWith(0);
       await testServiceClient()

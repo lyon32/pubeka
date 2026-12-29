@@ -234,6 +234,7 @@ describe('completeMetaConnect : connexion', () => {
       ok([]), // aucun compte actif
       ok({ id: 'a1' }), // le compte à activer
       ok(null), // set_active_ad_account
+      ok([]), // aucune Page connue : premier branchement
       ok(null), // upsert pages
       ok([{ id: 'p1', meta_page_id: '200000000001', active: false }]),
       ok('ok'), // set_page_active
@@ -280,6 +281,7 @@ describe('completeMetaConnect : connexion', () => {
       ok(null),
       ok([]),
       ok([{ id: 'a0' }, { id: 'a1' }]), // un compte est déjà actif : rien à choisir d'office
+      ok([]), // aucune Page connue
       ok(null),
       ok([]),
     );

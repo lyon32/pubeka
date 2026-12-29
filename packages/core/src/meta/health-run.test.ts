@@ -32,6 +32,7 @@ function happySvc(): FakeClient {
     ok(null), // upsert comptes
     ok([{ id: 'a1', meta_ad_account_id: 'act_100000000001' }]),
     ok([{ id: 'a1' }]), // un compte est déjà actif
+    ok([{ id: 'p1' }]), // Pages déjà connues
     ok(null), // upsert Pages
     ok([{ id: 'p1', meta_page_id: '200000000001', active: true }]),
     ACCOUNT_ROWS,
@@ -165,6 +166,7 @@ describe('runMetaHealthCheck', () => {
         { id: 'a3', meta_ad_account_id: 'act_100000000003' },
       ]),
       ok([]), // aucun compte actif, et trois utilisables : Pubeka n'en choisit pas
+      ok([{ id: 'p1' }]), // Pages déjà connues
       ok(null), // upsert Pages
       ok([{ id: 'p1', meta_page_id: '200000000001', active: true }]),
       ok([
@@ -210,6 +212,7 @@ describe('runMetaHealthCheck', () => {
       ok(null),
       ok([{ id: 'a1', meta_ad_account_id: 'act_100000000001' }]),
       ok([{ id: 'a1' }]),
+      ok([{ id: 'p1' }]), // Pages déjà connues
       ok(null),
       ok([{ id: 'p1', meta_page_id: '200000000001', active: true }]),
       ok([{ id: 'a1', meta_ad_account_id: 'act_100000000001', is_active: false, name: 'Unique' }]),
