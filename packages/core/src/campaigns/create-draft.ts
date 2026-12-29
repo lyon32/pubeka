@@ -3,6 +3,7 @@
 import { AppError } from '@pubeka/contracts';
 import type { MemberCtx } from '../context';
 import { assertRole, assertWritable } from '../workspaces/guards';
+import { activeAdAccountId } from './publish/load-inputs';
 import {
   CAMPAIGN_COLUMNS,
   getCampaign,
@@ -74,20 +75,14 @@ export async function createDraft(ctx: MemberCtx, input: CreateDraftInput): Prom
   if (profile.error !== null) throw new AppError('internal_error', { cause: profile.error });
 
   // Compte publicitaire actif (facultatif : on peut préparer sans Meta, APPFLOW §8.0).
-  const account = await ctx.db
-    .from('ad_accounts')
-    .select('id')
-    .eq('workspace_id', workspaceId)
-    .eq('is_active', true)
-    .maybeSingle();
-  if (account.error !== null) throw new AppError('internal_error', { cause: account.error });
+  const adAccountId = await activeAdAccountId(ctx.db, workspaceId);
 
   const inserted = await ctx.svc
     .from('campaigns')
     .insert({
       workspace_id: workspaceId,
       page_id: input.page_id ?? null,
-      ad_account_id: account.data?.id ?? null,
+      ad_account_id: adAccountId,
       analysis_id: input.analysis_id,
       created_by: ctx.user.id,
       platform: input.platform,

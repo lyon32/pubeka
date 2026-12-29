@@ -726,6 +726,10 @@
       "how": "How to fix",
       "ignore": "Ignore",
       "ignored": "Ignored for now",
+      "awaiting": "Checked once you choose your ad account",
+      "verified_account": "Account checked: {name} ({id})",
+      "verified_page": "Page checked: {name}",
+      "choose_hint": "You have several ad accounts. Choose the one to use, then Pubeka checks it.",
       "whatsapp_banner": "Link a WhatsApp Business account: it is strongly recommended, because many customers reply to you on WhatsApp.",
       "items": {
         "business_portfolio": {
@@ -736,7 +740,8 @@
         "ad_account": {
           "label": "Ad account",
           "ok": "Account active and usable",
-          "ko": "No usable ad account: required"
+          "ko": "No usable ad account: required",
+          "choose": "Choose your ad account"
         },
         "payment_method": {
           "label": "Meta payment method",
@@ -1319,6 +1324,7 @@
           "page_none": "No Page chosen.",
           "account_ok": "{name}",
           "account_ko": "No ad account linked.",
+          "account_choose": "Choose your ad account in Settings > Meta accounts.",
           "account_expired": "Your connection to Meta has expired.",
           "payment_ok": "Present",
           "payment_ko": "Missing: Meta will not run your ad.",
@@ -1402,6 +1408,10 @@
             "title": "Your photo is no longer available.",
             "body": "Send it again in the Sources step. Your campaign stays a draft.",
             "action": "Edit my sources"
+          },
+          "ad_account_changed": {
+            "title": "Your ad account has changed.",
+            "body": "The account that pays is now “{name}”. Check it below, then click Publish again."
           },
           "total_changed": {
             "title": "The exchange rate has moved.",

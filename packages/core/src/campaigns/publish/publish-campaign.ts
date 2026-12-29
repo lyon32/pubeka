@@ -52,6 +52,8 @@ export interface PublishCampaignInput {
   acceptLiability: boolean;
   /** Total affiché à l'écran (EC-CAMP-05). */
   confirmedTotal?: ConfirmedTotal | undefined;
+  /** Compte publicitaire affiché à l'écran : si le compte qui paierait est un autre, `conflict` (`ad_account_changed`), rien n'est écrit. */
+  expectedAdAccountId?: string | undefined;
   /**
    * Textes qui REMPLACENT ceux de la campagne dans la même opération (correction d'un refus, S18) : validés comme les autres
    * champs, puis écrits avec le passage en `publishing`. Si la publication est refusée, rien n'est modifié.
@@ -84,6 +86,19 @@ async function liabilityAccepted(ctx: MemberCtx): Promise<boolean> {
     .maybeSingle();
   if (found.error !== null) throw db(found.error);
   return found.data !== null;
+}
+
+/** Le compte vu à l'écran est le compte qui paie : sinon la personne reconfirme (même mécanisme que `fx_changed`). */
+function assertAdAccountSeen(inputs: PublishInputs, expected: string | undefined): void {
+  if (expected === undefined || inputs.adAccount === null || inputs.adAccount.id === expected)
+    return;
+  throw conflict('ad_account_changed', {
+    new_ad_account: {
+      id: inputs.adAccount.id,
+      name: inputs.adAccount.name,
+      meta_ad_account_id: inputs.adAccount.metaAdAccountId,
+    },
+  });
 }
 
 export function assertMetaReady(inputs: PublishInputs): void {
@@ -305,6 +320,7 @@ export async function publishCampaign(
   const inputs = await loadPublishInputs(ctx.db, workspaceId, row, ctx.now());
   await assertPageInPlan({ svc: ctx.svc, workspaceId }, inputs.page, row.page_id);
   assertMetaReady(inputs);
+  assertAdAccountSeen(inputs, input.expectedAdAccountId);
 
   const fields: Fields = { copy: readCopy(row), geo: readGeo(row), targeting: readTargeting(row) };
   const missing = missingFields(row, inputs, fields);
@@ -360,6 +376,11 @@ export async function publishCampaign(
         publish_phase: 'none',
         publish_started_at: ctx.now().toISOString(),
         publish_error: null,
+        // Le compte vu à l'écran est écrit sur la campagne, dans la MÊME écriture gardée (statut + version) : la tâche, les
+        // statistiques et la pause utilisent ce compte. Aucun autre compte n'est jamais remplacé.
+        ...(inputs.adAccount !== null && row.ad_account_id !== inputs.adAccount.id
+          ? { ad_account_id: inputs.adAccount.id }
+          : {}),
         quota_state: holding ? 'held' : row.quota_state,
         ...(input.copy === undefined ? {} : { copy: input.copy }),
       },

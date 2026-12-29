@@ -94,7 +94,13 @@ const readiness = (over: Record<string, unknown> = {}) => ({
   campaign_photo_url: 'https://files.test/photo.png',
   meta: {
     connection: 'ok',
-    ad_account: { name: 'Compte de test', currency: 'USD' },
+    ad_account: {
+      id: 'ad-1',
+      meta_ad_account_id: 'act_111',
+      name: 'Compte de test',
+      currency: 'USD',
+    },
+    choose_ad_account: false,
     payment_method: 'present',
   },
   page: { id: '66666666-6666-4666-8666-666666666666', name: 'Ma Boutique', active: true },
@@ -397,7 +403,7 @@ describe('Étape Publier — vérification finale', () => {
       await screen.findByRole('heading', { level: 1, name: 'Publier ta campagne' }),
     ).toBeVisible();
     dom(screen.getByText('Ma Boutique')).toBeVisible();
-    dom(screen.getByText('Compte de test')).toBeVisible();
+    dom(screen.getByText('Compte de test (act_111)')).toBeVisible();
     dom(screen.getByText('Présent')).toBeVisible();
     // Aucune affirmation non vérifiée : plus de « sans prélever ta carte », les fonds disponibles sont une CONDITION.
     dom(screen.getByText(/Si ton compte utilise des fonds disponibles/)).toBeVisible();
@@ -487,7 +493,8 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { name: 'C', currency: 'USD' },
+              ad_account: { id: 'ad-1', meta_ad_account_id: 'act_111', name: 'C', currency: 'USD' },
+              choose_ad_account: false,
               payment_method: 'missing',
             },
           }),
@@ -531,7 +538,14 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { name: 'Compte CFA', currency: 'XAF', currency_supported: false },
+              ad_account: {
+                id: 'ad-1',
+                meta_ad_account_id: 'act_333',
+                name: 'Compte CFA',
+                currency: 'XAF',
+                currency_supported: false,
+              },
+              choose_ad_account: false,
               payment_method: 'present',
             },
           }),
@@ -565,14 +579,44 @@ describe('Étape Publier — vérification finale', () => {
       {
         meta: {
           connection: 'expired',
-          ad_account: { name: 'C', currency: 'USD' },
+          ad_account: { id: 'ad-1', meta_ad_account_id: 'act_111', name: 'C', currency: 'USD' },
+          choose_ad_account: false,
           payment_method: 'present',
         },
       },
     ],
     [
       'Meta non relié',
-      { meta: { connection: 'none', ad_account: null, payment_method: 'unknown' } },
+      {
+        meta: {
+          connection: 'none',
+          ad_account: null,
+          choose_ad_account: false,
+          payment_method: 'unknown',
+        },
+      },
+    ],
+    [
+      'aucun compte relié (même avec une connexion lue « ok »)',
+      {
+        meta: {
+          connection: 'ok',
+          ad_account: null,
+          choose_ad_account: false,
+          payment_method: 'unknown',
+        },
+      },
+    ],
+    [
+      'des comptes existent, aucun choisi',
+      {
+        meta: {
+          connection: 'ok',
+          ad_account: null,
+          choose_ad_account: true,
+          payment_method: 'unknown',
+        },
+      },
     ],
     ['photo indisponible', { visual: { status: 'expired', url: null, expires_at: null } }],
   ])('%s : la publication est bloquée', async (_name, over) => {
@@ -582,6 +626,55 @@ describe('Étape Publier — vérification finale', () => {
     dom(screen.getByRole('button', { name: 'Publier la campagne' })).toBeDisabled();
   });
 
+  it('des comptes existent mais aucun n’est choisi : « Choisis ton compte publicitaire », jamais « Aucun compte relié »', async () => {
+    stubApi(
+      ROUTES({
+        'GET /c/readiness': json(
+          readiness({
+            meta: {
+              connection: 'ok',
+              ad_account: null,
+              choose_ad_account: true,
+              payment_method: 'unknown',
+            },
+          }),
+        ),
+      }),
+    );
+    mount(<PublishStep {...publishProps()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Publier ta campagne' });
+    expect(
+      screen.getByText('Choisis ton compte publicitaire dans Réglages > Comptes Meta.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Aucun compte publicitaire relié.')).toBeNull();
+  });
+
+  it('compte sans nom : l’identifiant Meta seul, jamais de guillemets ni de parenthèses vides', async () => {
+    stubApi(
+      ROUTES({
+        'GET /c/readiness': json(
+          readiness({
+            meta: {
+              connection: 'ok',
+              ad_account: {
+                id: 'ad-1',
+                meta_ad_account_id: 'act_444',
+                name: null,
+                currency: 'USD',
+                currency_supported: true,
+              },
+              choose_ad_account: false,
+              payment_method: 'present',
+            },
+          }),
+        ),
+      }),
+    );
+    mount(<PublishStep {...publishProps()} />);
+    await screen.findByRole('heading', { level: 1, name: 'Publier ta campagne' });
+    dom(screen.getByText('act_444')).toBeVisible();
+  });
+
   it('moyen de paiement inconnu : on peut publier, Meta tranchera', async () => {
     stubApi(
       ROUTES({
@@ -589,7 +682,8 @@ describe('Étape Publier — vérification finale', () => {
           readiness({
             meta: {
               connection: 'ok',
-              ad_account: { name: 'C', currency: 'USD' },
+              ad_account: { id: 'ad-1', meta_ad_account_id: 'act_111', name: 'C', currency: 'USD' },
+              choose_ad_account: false,
               payment_method: 'unknown',
             },
           }),
@@ -626,6 +720,7 @@ describe('Étape Publier — clause de responsabilité et publication', () => {
     const post = calls.find((c) => c.method === 'POST');
     expect(post?.body).toEqual({
       accept_liability: true,
+      expected_ad_account_id: 'ad-1',
       confirmed_total: { amount_minor: 16800, currency: 'XAF' },
     });
     expect(post?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
@@ -910,6 +1005,27 @@ describe('Étape Publier — chaque erreur (APPFLOW §8.6)', () => {
       confirmed_total: { amount_minor: 17400, currency: 'XAF' },
     });
     expect(second?.headers['idempotency-key']).not.toBe(firstKey);
+  });
+
+  it('le compte affiché est envoyé avec la publication ; s’il a changé entre-temps (409 ad_account_changed) : message avec le nouveau compte, nouvelle clé au clic suivant', async () => {
+    const { calls } = await failWith(
+      problem('conflict', 409, {
+        reason: 'ad_account_changed',
+        new_ad_account: { id: 'ad-2', name: 'Boutique Awa', meta_ad_account_id: 'act_222' },
+      }),
+    );
+    const alert = await screen.findByRole('alert');
+    dom(within(alert).getByText('Ton compte publicitaire a changé.')).toBeVisible();
+    dom(within(alert).getByText(/Boutique Awa \(act_222\)/)).toBeVisible();
+    const first = calls.find((c) => c.method === 'POST');
+    expect(first?.body).toMatchObject({ expected_ad_account_id: 'ad-1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Publier la campagne' }));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+    });
+    expect(calls.filter((c) => c.method === 'POST')[1]?.headers['idempotency-key']).not.toBe(
+      first?.headers['idempotency-key'],
+    );
   });
 
   it('total changé sans taux disponible : aucun montant n’est inventé', async () => {

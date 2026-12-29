@@ -408,35 +408,38 @@ export class MetaConnector implements PlatformConnector {
   /** Bilan de santé (F1) : Pubeka détecte et guide, ne crée rien à la place du client. */
   healthCheck(
     token: PlatformToken,
-    adAccountId: string,
+    adAccountId: string | null,
     pageId: string,
   ): Promise<HealthCheckItem[]> {
     return this.run(async () => {
       const t = token.accessToken;
-      const account = actId(adAccountId);
+      // Aucun compte choisi : on ne lit aucun compte, on ne devine pas lequel vérifier.
+      const account = adAccountId === null ? null : actId(adAccountId);
       const [accounts, pages] = await Promise.all([
-        listAdAccountsWithPixels(this.graph, t),
+        account === null ? Promise.resolve([]) : listAdAccountsWithPixels(this.graph, t),
         getUserPages(this.graph, t),
       ]);
       const items: HealthCheckItem[] = [];
 
-      const found = accounts.find((a) => a.id === account);
-      items.push(
-        !found
-          ? { key: 'ad_account', status: 'missing' }
-          : {
-              key: 'ad_account',
-              status: found.usable ? 'ok' : 'warning',
-              detail: { label: found.statusLabel },
-            },
-      );
+      if (account !== null) {
+        const found = accounts.find((a) => a.id === account);
+        items.push(
+          !found
+            ? { key: 'ad_account', status: 'missing' }
+            : {
+                key: 'ad_account',
+                status: found.usable ? 'ok' : 'warning',
+                detail: { label: found.statusLabel },
+              },
+        );
 
-      // Moyen de paiement : sans `funding_source`, des publicités peuvent être créées mais ne sont pas diffusées.
-      const funding = await this.graph
-        .get(account, { fields: 'funding_source', access_token: t })
-        .then((raw) => fundingSchema.parse(raw).funding_source)
-        .catch(() => undefined);
-      items.push({ key: 'payment_method', status: funding ? 'ok' : 'missing' });
+        // Moyen de paiement : sans `funding_source`, des publicités peuvent être créées mais ne sont pas diffusées.
+        const funding = await this.graph
+          .get(account, { fields: 'funding_source', access_token: t })
+          .then((raw) => fundingSchema.parse(raw).funding_source)
+          .catch(() => undefined);
+        items.push({ key: 'payment_method', status: funding ? 'ok' : 'missing' });
+      }
 
       items.push({ key: 'page', status: pages.some((p) => p.id === pageId) ? 'ok' : 'missing' });
 
@@ -461,18 +464,21 @@ export class MetaConnector implements PlatformConnector {
           : { key: 'whatsapp', status: 'missing' },
       );
 
-      const pixels = await getPixelsOverview(this.graph, account, t).catch(() => null);
-      items.push(
-        pixels === null || (pixels.attached.length === 0 && pixels.business_unattached.length === 0)
-          ? { key: 'pixel', status: 'missing' }
-          : pixels.attached.length > 0
-            ? { key: 'pixel', status: 'ok', detail: { count: pixels.attached.length } }
-            : {
-                key: 'pixel',
-                status: 'warning',
-                detail: { unattached: pixels.business_unattached.length },
-              },
-      );
+      if (account !== null) {
+        const pixels = await getPixelsOverview(this.graph, account, t).catch(() => null);
+        items.push(
+          pixels === null ||
+            (pixels.attached.length === 0 && pixels.business_unattached.length === 0)
+            ? { key: 'pixel', status: 'missing' }
+            : pixels.attached.length > 0
+              ? { key: 'pixel', status: 'ok', detail: { count: pixels.attached.length } }
+              : {
+                  key: 'pixel',
+                  status: 'warning',
+                  detail: { unattached: pixels.business_unattached.length },
+                },
+        );
+      }
 
       const granted = await getGrantedPermissions(this.graph, t).catch(() => null);
       const manquantes =

@@ -2,7 +2,13 @@
 // cinq étapes, puis arrive au tableau de bord ; pays, ville, monnaie, fuseau et langue sont
 // enregistrés (TR-PLT-04).
 import { expect, test } from '@playwright/test';
-import { createConfirmedUser, overflowsHorizontally, openSession, axeAnalyze } from './support';
+import {
+  chooseOption,
+  createConfirmedUser,
+  overflowsHorizontally,
+  openSession,
+  axeAnalyze,
+} from './support';
 
 test('de la première configuration au tableau de bord', async ({ page }, info) => {
   const user = await createConfirmedUser('Mariam', { onboarded: false });
@@ -21,8 +27,8 @@ test('de la première configuration au tableau de bord', async ({ page }, info) 
   await page.getByRole('button', { name: 'Continuer' }).click();
   await expect(page.getByText('Choisis ton pays pour continuer.')).toBeVisible();
 
-  await page.getByLabel('Pays').selectOption('SN');
-  await expect(page.getByLabel('Monnaie d’affichage')).toHaveValue('XOF');
+  await chooseOption(page, 'Pays', 'Sénégal');
+  await expect(page.getByRole('combobox', { name: 'Monnaie d’affichage' })).toContainText('(XOF)');
   await page.getByLabel('Ville').fill('Dakar');
   await page.getByRole('button', { name: 'Continuer' }).click();
 

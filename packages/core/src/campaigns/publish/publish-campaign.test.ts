@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { NOW, PAGE, W } from '../campaigns.test-helper';
 import { publishCampaign } from './publish-campaign';
 import { publishRef, PUBLISH_TASK } from './publish-types';
-import { KEY_A, KEY_B, PHOTO_PATH, publishWorld, rowOf, SOURCE } from './publish.test-helper';
+import { CONN, KEY_A, KEY_B, PHOTO_PATH, publishWorld, rowOf, SOURCE } from './publish.test-helper';
 
 async function outcome(promise: Promise<unknown>): Promise<string> {
   try {
@@ -677,8 +677,98 @@ describe('TR-PLA-10 et validation des champs', () => {
 });
 
 describe('Meta : connexion, moyen de paiement, monnaie', () => {
-  it('aucun compte publicitaire : 424 meta_not_connected, rien ne change', async () => {
+  it('brouillon sans compte, un compte actif depuis : la publication l’écrit sur la campagne (même écriture gardée)', async () => {
     const w = publishWorld({ draft: { ad_account_id: null } });
+    const view = await publishCampaign(
+      w.ctx,
+      w.campaignId,
+      { idempotencyKey: KEY_A, ...accept },
+      w.deps,
+    );
+    expect(view.status).toBe('publishing');
+    expect(rowOf(w.db, w.campaignId).ad_account_id).toBe('ad1');
+    // Rejeu de la même clé : rien ne bouge, une seule tâche.
+    await publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps);
+    expect(w.jobs.jobs).toHaveLength(1);
+    expect(rowOf(w.db, w.campaignId).ad_account_id).toBe('ad1');
+  });
+
+  it('brouillon portant A, B actif : la publication écrit B dans la même écriture gardée', async () => {
+    const w = publishWorld({ draft: { ad_account_id: 'ad2' } });
+    w.db.rows('ad_accounts').push({
+      id: 'ad2',
+      workspace_id: W,
+      is_active: false,
+      name: 'Autre compte',
+      meta_ad_account_id: 'act_2',
+      currency: 'EUR',
+      has_payment_method: true,
+      meta_connection_id: CONN,
+    });
+    await publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps);
+    expect(rowOf(w.db, w.campaignId).ad_account_id).toBe('ad1');
+  });
+
+  it('compte attendu différent du compte qui paierait : conflict ad_account_changed, rien écrit, aucun quota, aucune tâche', async () => {
+    const w = publishWorld();
+    const error = await failure(
+      publishCampaign(
+        w.ctx,
+        w.campaignId,
+        { idempotencyKey: KEY_A, ...accept, expectedAdAccountId: 'ad2' },
+        w.deps,
+      ),
+    );
+    expect(error.code).toBe('conflict');
+    expect(error.opts.meta).toMatchObject({
+      reason: 'ad_account_changed',
+      new_ad_account: { id: 'ad1', name: 'Compte de test', meta_ad_account_id: 'act_100000000001' },
+    });
+    expect(rowOf(w.db, w.campaignId)).toMatchObject({ status: 'draft', publish_attempt: 0 });
+    expect(w.hooks.events).toEqual([]);
+    expect(w.jobs.jobs).toEqual([]);
+    // Le compte attendu juste passe.
+    const ok = await publishCampaign(
+      w.ctx,
+      w.campaignId,
+      { idempotencyKey: KEY_B, ...accept, expectedAdAccountId: 'ad1' },
+      w.deps,
+    );
+    expect(ok.status).toBe('publishing');
+  });
+
+  it('campagne en erreur sans identifiant Meta, après une tentative : republier écrit le compte actif', async () => {
+    const w = publishWorld({
+      draft: { ad_account_id: null, status: 'error', publish_attempt: 1 },
+    });
+    await publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps);
+    expect(rowOf(w.db, w.campaignId)).toMatchObject({
+      ad_account_id: 'ad1',
+      status: 'publishing',
+      publish_attempt: 2,
+    });
+  });
+
+  it('EC-META-05 : campagne en erreur AVEC identifiant Meta, sans compte : jamais le compte actif', async () => {
+    const w = publishWorld({
+      draft: {
+        ad_account_id: null,
+        status: 'error',
+        publish_attempt: 1,
+        meta_campaign_id: '12345678901',
+      },
+    });
+    expect(
+      await outcome(
+        publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps),
+      ),
+    ).toBe('meta_not_connected');
+    expect(rowOf(w.db, w.campaignId).ad_account_id).toBeNull();
+  });
+
+  it('aucun compte publicitaire dans l’espace : 424 meta_not_connected, rien ne change', async () => {
+    const w = publishWorld({ draft: { ad_account_id: null } });
+    w.db.rows('ad_accounts').length = 0;
     expect(
       await outcome(
         publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, ...accept }, w.deps),

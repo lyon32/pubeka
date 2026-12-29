@@ -23,10 +23,18 @@ const HealthItemSchema = z.object({
   required: z.boolean().optional(),
   recommended: z.boolean().optional(),
   guide_slug: z.string().optional(),
+  // Plusieurs comptes publicitaires et aucun choisi : cette ligne attend le choix, elle n'a pas été vérifiée.
+  awaiting_choice: z.boolean().optional(),
 });
 export const HealthSchema = z.object({
   checked_at: z.string(),
   items: z.array(HealthItemSchema),
+  // Compte et Page vérifiés ; absents d'un bilan enregistré avant ces champs.
+  ad_account: z
+    .object({ name: z.string().nullable(), meta_ad_account_id: z.string() })
+    .nullable()
+    .optional(),
+  page: z.object({ name: z.string().nullable() }).nullable().optional(),
 });
 export type Health = z.infer<typeof HealthSchema>;
 export type HealthItem = z.infer<typeof HealthItemSchema>;
@@ -147,6 +155,8 @@ function useInvalidateMeta(workspaceId: string) {
       client.invalidateQueries({ queryKey: keys.connections(workspaceId) }),
       client.invalidateQueries({ queryKey: keys.adAccounts(workspaceId) }),
       client.invalidateQueries({ queryKey: keys.pages(workspaceId) }),
+      // L'étape Publier d'un brouillon dépend du compte choisi : sa lecture « prêt » est relue au retour.
+      client.invalidateQueries({ queryKey: ['readiness', workspaceId] }),
     ]);
 }
 

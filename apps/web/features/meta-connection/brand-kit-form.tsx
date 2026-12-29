@@ -4,13 +4,12 @@
 // que `PUT …/brand-kit` (react-hook-form + Zod). Le logo se téléverse avec la route d'envoi de
 // fichiers (S14) : d'ici là, un logo déjà enregistré est conservé tel quel.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button, Card, Field, Switch } from '@pubeka/ui';
+import { Button, Card, Field, Switch, Select } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { SelectField } from '../settings/select-field';
 import { useRenewalMessage, useWorkspaceWritable } from '../shell/use-writable';
 import {
   BRAND_TONES,
@@ -241,24 +240,44 @@ function Form({
             {t('voice')}
           </h3>
           <div className="grid gap-5 sm:grid-cols-2">
-            <SelectField
-              label={t('ad_address')}
-              options={[
-                { value: 'vous', label: t('address_vous') },
-                { value: 'tu', label: t('address_tu') },
-              ]}
-              disabled={busy}
-              defaultValue={initial.ad_address}
-              {...form.register('ad_address')}
+            <Controller
+              control={form.control}
+              name="ad_address"
+              render={({ field }) => (
+                <Select
+                  label={t('ad_address')}
+                  options={[
+                    { value: 'vous', label: t('address_vous') },
+                    { value: 'tu', label: t('address_tu') },
+                  ]}
+                  disabled={busy}
+                  name={field.name}
+                  value={field.value}
+                  onBlur={field.onBlur}
+                  onValueChange={field.onChange}
+                />
+              )}
             />
             {compact ? null : (
-              <SelectField
-                label={t('tone')}
-                placeholder={t('tone_none')}
-                options={BRAND_TONES.map((tone) => ({ value: tone, label: t(`tones.${tone}`) }))}
-                disabled={busy}
-                defaultValue={initial.tone}
-                {...form.register('tone')}
+              <Controller
+                control={form.control}
+                name="tone"
+                render={({ field }) => (
+                  <Select
+                    label={t('tone')}
+                    placeholder={t('tone_none')}
+                    clearable
+                    options={BRAND_TONES.map((tone) => ({
+                      value: tone,
+                      label: t(`tones.${tone}`),
+                    }))}
+                    disabled={busy}
+                    name={field.name}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    onValueChange={field.onChange}
+                  />
+                )}
               />
             )}
           </div>
@@ -363,12 +382,12 @@ export function BrandKitPanel({
   return (
     <div className="flex flex-col gap-6">
       {active.length > 1 ? (
-        <SelectField
+        <Select
           label={t('page')}
           value={page.id}
           options={active.map((p) => ({ value: p.id, label: p.name }))}
-          onChange={(event) => {
-            setPicked(event.target.value);
+          onValueChange={(next) => {
+            setPicked(next);
           }}
         />
       ) : (

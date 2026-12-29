@@ -65,7 +65,7 @@ export class FakeMetaConnector implements PlatformConnector {
   readonly campaigns = new Map<string, FakeCampaign>();
   /** Dernières valeurs reçues, pour que les tests vérifient ce que `core` a transmis. */
   lastRedirectUri: string | null = null;
-  lastHealthTarget: { adAccountId: string; pageId: string } | null = null;
+  lastHealthTarget: { adAccountId: string | null; pageId: string } | null = null;
   private sequence = 120_000_000_000;
   private transientFailures = 0;
   private createTimeout: { created: boolean } | undefined;
@@ -273,19 +273,24 @@ export class FakeMetaConnector implements PlatformConnector {
 
   healthCheck(
     token: PlatformToken,
-    adAccountId: string,
+    adAccountId: string | null,
     pageId: string,
   ): Promise<HealthCheckItem[]> {
     this.lastHealthTarget = { adAccountId, pageId };
-    return this.respond(token, () => [
-      { key: 'ad_account', status: 'ok' },
-      { key: 'payment_method', status: this.paymentMissing ? 'missing' : 'ok' },
-      { key: 'page', status: 'ok' },
-      { key: 'instagram', status: 'ok' },
-      { key: 'whatsapp', status: 'ok' },
-      { key: 'pixel', status: 'ok' },
-      { key: 'permissions', status: 'ok' },
-    ]);
+    return this.respond(token, () => {
+      const ok = (key: HealthCheckItem['key']): HealthCheckItem => ({ key, status: 'ok' });
+      const items: HealthCheckItem[] = [];
+      if (adAccountId !== null) {
+        items.push(ok('ad_account'), {
+          key: 'payment_method',
+          status: this.paymentMissing ? 'missing' : 'ok',
+        });
+      }
+      items.push(ok('page'), ok('instagram'), ok('whatsapp'));
+      if (adAccountId !== null) items.push(ok('pixel'));
+      items.push(ok('permissions'));
+      return items;
+    });
   }
 
   createCampaign(token: PlatformToken, spec: PublishSpec): Promise<PlatformCampaignRefs> {

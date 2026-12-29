@@ -25,6 +25,7 @@ export const POST = api(
       {
         idempotencyKey: idempotencyKeyOf(headers),
         acceptLiability: body.accept_liability,
+        expectedAdAccountId: body.expected_ad_account_id,
         confirmedTotal:
           body.confirmed_total === undefined
             ? undefined

@@ -21,6 +21,7 @@ export type PublishFailureKind =
   | 'visual_unusable'
   | 'visual_required'
   | 'total_changed'
+  | 'ad_account_changed'
   | 'in_progress'
   | 'already_published'
   | 'account_currency'
@@ -38,6 +39,8 @@ export interface PublishFailure {
   /** Titre et message de Meta, traduits côté serveur (erreurs connues seulement). */
   metaTitle?: string;
   metaMessage?: string;
+  /** Nom du compte publicitaire qui paierait maintenant (kind `ad_account_changed`). */
+  accountName?: string;
   /** Nouveau total en monnaie locale (kind `total_changed`). */
   newTotal?: { amount_minor: number; currency: string; usd_cents: number } | null;
   /** Champs à corriger (kind `fields`). */
@@ -81,6 +84,12 @@ function quotaOf(meta: Record<string, unknown>): QuotaFailure {
     limit: count(meta.campaigns_limit),
     upgradeTo: quotaPlan(meta.upgrade_to),
   };
+}
+
+/** « nom (act_…) » ; nom absent : l'identifiant seul (jamais de guillemets vides). */
+export function accountLabel(name: string | null, metaId: string): string {
+  const trimmed = name?.trim() ?? '';
+  return trimmed === '' ? metaId : `${trimmed} (${metaId})`;
 }
 
 function text(value: unknown): string | undefined {
@@ -167,6 +176,17 @@ function failureOf(
     case 'conflict': {
       if (meta.reason === 'fx_changed')
         return { kind: 'total_changed', newTotal: newTotalOf(meta.new_total) ?? null };
+      if (meta.reason === 'ad_account_changed') {
+        const account = meta.new_ad_account;
+        const read = (key: string): string | undefined =>
+          typeof account === 'object' && account !== null && key in account
+            ? text((account as Record<string, unknown>)[key])
+            : undefined;
+        return {
+          kind: 'ad_account_changed',
+          accountName: accountLabel(read('name') ?? null, read('meta_ad_account_id') ?? ''),
+        };
+      }
       if (meta.reason === 'publication_in_progress') return { kind: 'in_progress' };
       if (meta.reason === 'fx_not_available') return { kind: 'fx_not_available' };
       if (meta.reason === 'account_currency_unknown') return { kind: 'account_currency' };

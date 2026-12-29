@@ -54,10 +54,13 @@ export function startMetaConnect(
 export type CallbackFailure = 'denied' | 'state' | 'forbidden' | 'meta';
 
 export interface CallbackInput {
-  state: string;
+  /** Absent quand Meta refuse avant l'écran d'accord : la connexion est alors refusée telle quelle. */
+  state?: string | undefined;
   code?: string | undefined;
   /** Présent quand l'utilisateur a refusé ou fermé la fenêtre (`error=access_denied`). */
   error?: string | undefined;
+  /** Meta a renvoyé un `error_code` (ex. fonction indisponible), sans `state`. */
+  metaRefused?: boolean | undefined;
 }
 
 const RETURN_PATH: Record<ReturnTo, string> = {
@@ -98,6 +101,11 @@ export async function completeMetaConnect(
   deps: MetaDeps,
 ): Promise<{ location: string }> {
   const fallback: ReturnTo = 'settings';
+  if (input.state === undefined) {
+    // Sans `state` : aucun échange, aucune écriture. Refus de Meta → message « Meta », sinon `state`.
+    const refused = input.metaRefused === true && input.code === undefined;
+    return { location: destination(fallback, refused ? 'meta' : 'state') };
+  }
   const payload = readOAuthState(deps.state, input.state, ctx.now());
   // Le `state` doit avoir été créé pour CETTE session : un état signé pour un autre utilisateur
   // (lien envoyé à la victime) est refusé.

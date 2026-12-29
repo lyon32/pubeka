@@ -44,6 +44,36 @@ describe('bilan enregistré', () => {
     expect(parseHealthCheck(healthToJson(health))).toEqual(health);
   });
 
+  it('retient le compte et la Page vérifiés, et les lignes qui attendent le choix du compte', () => {
+    const withAccount: HealthCheckView = {
+      checked_at: NOW.toISOString(),
+      items: [
+        { key: 'ad_account', ok: false, required: true, awaiting_choice: true },
+        { key: 'page', ok: true },
+      ],
+      ad_account: null,
+      page: { name: 'Boutique Awa' },
+    };
+    expect(parseHealthCheck(healthToJson(withAccount))).toEqual(withAccount);
+    const checked: HealthCheckView = {
+      ...withAccount,
+      ad_account: { name: 'lyon', meta_ad_account_id: 'act_100000000001' },
+    };
+    expect(parseHealthCheck(healthToJson(checked))).toEqual(checked);
+  });
+
+  it('un ancien bilan enregistré sans compte ni Page reste lisible, sans les inventer', () => {
+    const old = parseHealthCheck({
+      checked_at: NOW.toISOString(),
+      items: [{ key: 'ad_account', ok: false, required: true, guide_slug: 'ad-account' }],
+    });
+    expect(old).toEqual({
+      checked_at: NOW.toISOString(),
+      items: [{ key: 'ad_account', ok: false, required: true, guide_slug: 'ad-account' }],
+    });
+    expect(old !== null && 'ad_account' in old).toBe(false);
+  });
+
   it('ignore ce qui n’a pas la forme attendue', () => {
     expect(parseHealthCheck(null)).toBeNull();
     expect(parseHealthCheck({ items: [] })).toBeNull();

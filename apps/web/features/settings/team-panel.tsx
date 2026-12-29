@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
   Field,
+  Select,
 } from '@pubeka/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -16,7 +17,6 @@ import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { ApiError, apiFetch } from '../../lib/api';
 import { MemberSchema, memberLabel, membersKey, useMembers, type Member } from './members-api';
-import { SelectField } from './select-field';
 
 export { memberLabel };
 
@@ -149,15 +149,15 @@ export function TeamPanel({
                 <div className="flex items-center gap-2">
                   {isOwner && member.role !== 'owner' ? (
                     <>
-                      <SelectField
+                      <Select
                         label={t('role_of', { name: memberLabel(member) })}
                         value={member.role}
                         options={roleOptions}
                         className="w-40 [&_label]:sr-only"
-                        onChange={(event) => {
+                        onValueChange={(next) => {
                           changeRole.mutate({
                             id: member.profile_id,
-                            role: event.target.value === 'viewer' ? 'viewer' : 'editor',
+                            role: next === 'viewer' ? 'viewer' : 'editor',
                           });
                         }}
                       />
@@ -207,12 +207,12 @@ export function TeamPanel({
                 setEmail(event.target.value);
               }}
             />
-            <SelectField
+            <Select
               label={t('invite_role')}
               value={role}
               options={roleOptions}
-              onChange={(event) => {
-                setRole(event.target.value === 'viewer' ? 'viewer' : 'editor');
+              onValueChange={(next) => {
+                setRole(next === 'viewer' ? 'viewer' : 'editor');
               }}
             />
             <Button type="submit" disabled={invite.isPending || email.trim() === ''}>

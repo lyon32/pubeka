@@ -258,7 +258,7 @@ export interface paths {
         /**
          * Retour de la fenêtre Facebook (redirection vers l'application)
          * @description Vérifie le paramètre `state` (signature, durée, utilisateur de la session, usage unique), échange le code, chiffre et stocke le jeton, puis enregistre les comptes publicitaires et les Pages.
-         *     Toujours une redirection 302 vers `/bienvenue/meta` ou `/reglages/comptes-meta` (selon `return_to` de la demande) avec `?meta=connected`, ou `?meta=error&reason=denied|state|meta` (APPFLOW §6.1 : « La connexion n'a pas abouti »). Sans session : 401.
+         *     Toujours une redirection 302 vers `/bienvenue/meta` ou `/reglages/comptes-meta` (selon `return_to` de la demande) avec `?meta=connected`, ou `?meta=error&reason=denied|state|forbidden|meta` (APPFLOW §6.1 : « La connexion n'a pas abouti »). Sans `state` valide (absent, vide, trop long, expiré, déjà servi), rien n'est échangé ni écrit : `reason=state`, ou `reason=meta` quand Meta a refusé avant l'écran d'accord (`error_code` sans `state`). Aucun paramètre ne donne un 400. Sans session : 401.
          */
         get: operations["metaCallback"];
         put?: never;
@@ -2259,7 +2259,18 @@ export interface components {
                 /** @description Fortement recommandé (WhatsApp) : bandeau orange si rouge */
                 recommended?: boolean;
                 guide_slug?: string;
+                /** @description Plusieurs comptes publicitaires et aucun choisi : cette ligne dépend du compte et n'a pas été vérifiée (ni verte, ni à corriger). Aucun compte n'est vérifié au hasard. */
+                awaiting_choice?: boolean;
             }[];
+            /** @description Compte publicitaire vérifié ; null quand aucun n'est choisi parmi plusieurs. Absent d'un bilan enregistré avant ce champ. */
+            ad_account?: null | {
+                name: string | null;
+                meta_ad_account_id: string;
+            };
+            /** @description Page vérifiée ; null si aucune. Absent d'un bilan enregistré avant ce champ. */
+            page?: null | {
+                name: string | null;
+            };
         };
         Page: {
             /** Format: uuid */
@@ -2490,11 +2501,17 @@ export interface components {
                 /** @enum {string} */
                 connection: "ok" | "expiring" | "expired" | "revoked" | "none";
                 ad_account: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @description Identifiant Meta (act_…), montré avec le nom pour distinguer deux comptes de même nom. */
+                    meta_ad_account_id: string;
                     name: string | null;
                     currency: string | null;
                     /** @description Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue */
                     currency_supported: boolean | null;
                 } | null;
+                /** @description Vrai quand la campagne n'a pas de compte publicitaire alors que l'espace en a et qu'aucun n'est choisi : l'écran dit « Choisis ton compte publicitaire », pas « aucun compte ». */
+                choose_ad_account: boolean;
                 /** @enum {string} */
                 payment_method: "present" | "missing" | "unknown";
             };
@@ -2531,6 +2548,11 @@ export interface components {
         PublishRequest: {
             /** @description Obligatoire à true pour la première publication de l'espace (clause de responsabilité, enregistrée avec la date et l'utilisateur) ; ignoré ensuite. */
             accept_liability: boolean;
+            /**
+             * Format: uuid
+             * @description Compte publicitaire affiché à l'écran. Si le compte qui paierait est un autre (changé dans Réglages, autre onglet, collègue), `409 conflict` (`meta.reason: ad_account_changed`, `meta.new_ad_account`) : rien n'est écrit ni dépensé, l'écran relit et la personne reclique avec une NOUVELLE Idempotency-Key.
+             */
+            expected_ad_account_id?: string;
             /**
              * @description Coût total affiché à l'écran, en monnaie locale. Le serveur le recalcule avec le taux du jour : si l'écart dépasse 2 %,
              *     `409 conflict` (`meta.reason: fx_changed`, `meta.new_total`) et l'écran redemande la confirmation (EC-CAMP-05).
@@ -4113,9 +4135,10 @@ export interface operations {
     };
     metaCallback: {
         parameters: {
-            query: {
+            query?: {
                 code?: string;
-                state: string;
+                state?: string;
+                error_code?: string;
                 error?: string;
                 error_reason?: string;
                 error_description?: string;
@@ -4133,7 +4156,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];

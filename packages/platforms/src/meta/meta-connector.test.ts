@@ -345,6 +345,20 @@ describe('MetaConnector.healthCheck (F1)', () => {
     });
   });
 
+  it('sans compte choisi (null) : seuls Page, Instagram, WhatsApp et permissions sont vérifiés, aucun compte n’est lu', async () => {
+    const { graph, meta } = connecteur(sante);
+    const items = await meta.healthCheck(TOKEN, null, 'P1');
+    expect(items.map((i) => [i.key, i.status])).toEqual([
+      ['page', 'ok'],
+      ['instagram', 'ok'],
+      ['whatsapp', 'ok'],
+      ['permissions', 'ok'],
+    ]);
+    expect(graph.find('GET', 'me/adaccounts')).toEqual([]);
+    expect(graph.find('GET', 'act_1')).toEqual([]);
+    expect(graph.calls.some((c) => c.path.endsWith('adspixels'))).toBe(false);
+  });
+
   it('jeton révoqué → meta_token_expired', async () => {
     const { meta } = connecteur(() => failure({ code: 190, message: 'x' }, 401));
     await expect(meta.healthCheck(TOKEN, '1', 'P1')).rejects.toMatchObject({

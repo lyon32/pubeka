@@ -27,7 +27,23 @@ export const GUIDE_SLUGS: Record<HealthKey, string> = {
 
 const INSTAGRAM_ID = /^[0-9]{5,25}$/;
 
-function item(key: HealthKey, ok: boolean): HealthItem {
+/** Lignes qui dépendent du compte publicitaire : sans compte choisi, elles ne sont ni vertes ni rouges, elles attendent. */
+const ACCOUNT_KEYS: readonly HealthKey[] = [
+  'business_portfolio',
+  'ad_account',
+  'payment_method',
+  'pixel',
+];
+
+function item(key: HealthKey, ok: boolean, awaitingChoice = false): HealthItem {
+  if (awaitingChoice) {
+    return {
+      key,
+      ok: false,
+      ...(key === 'ad_account' ? { required: true } : {}),
+      awaiting_choice: true,
+    };
+  }
   return {
     key,
     ok,
@@ -47,18 +63,26 @@ export function buildHealthItems(args: {
   hasAdAccount: boolean;
   hasPage: boolean;
   checks: readonly HealthCheckItem[] | null;
+  /** Plusieurs comptes et aucun choisi : les lignes liées au compte attendent le choix. */
+  needsAccountChoice?: boolean;
 }): HealthItem[] {
   const { checks } = args;
+  const waiting = (key: HealthKey): boolean =>
+    args.needsAccountChoice === true && ACCOUNT_KEYS.includes(key);
   const adAccountOk = args.hasAdAccount && (checks === null ? false : okOf(checks, 'ad_account'));
   const items: HealthItem[] = [
     // Un compte publicitaire utilisable n'existe que dans un portefeuille business.
-    item('business_portfolio', adAccountOk),
-    item('ad_account', adAccountOk),
-    item('payment_method', checks !== null && okOf(checks, 'payment_method')),
+    item('business_portfolio', adAccountOk, waiting('business_portfolio')),
+    item('ad_account', adAccountOk, waiting('ad_account')),
+    item(
+      'payment_method',
+      checks !== null && okOf(checks, 'payment_method'),
+      waiting('payment_method'),
+    ),
     item('page', args.hasPage && (checks === null ? true : okOf(checks, 'page'))),
     item('instagram', checks !== null && okOf(checks, 'instagram')),
     item('whatsapp', checks !== null && okOf(checks, 'whatsapp')),
-    item('pixel', checks !== null && okOf(checks, 'pixel')),
+    item('pixel', checks !== null && okOf(checks, 'pixel'), waiting('pixel')),
   ];
   if (checks !== null) items.push(item('permissions', okOf(checks, 'permissions')));
   return items;
@@ -97,6 +121,9 @@ export async function runMetaHealthCheck(
   let checks: HealthCheckItem[] | null = null;
   let hasAdAccount = false;
   let hasPage = false;
+  let needsAccountChoice = false;
+  let checkedAccount: HealthCheckView['ad_account'] = null;
+  let checkedPage: HealthCheckView['page'] = null;
   try {
     const [accounts, pages] = await Promise.all([
       deps.connector.listAdAccounts(token),
@@ -114,7 +141,7 @@ export async function runMetaHealthCheck(
     const adRows = unwrap(
       await ctx.svc
         .from('ad_accounts')
-        .select('id, meta_ad_account_id, is_active')
+        .select('id, meta_ad_account_id, is_active, name')
         .eq('workspace_id', workspaceId)
         .eq('meta_connection_id', connectionId)
         .order('meta_ad_account_id', { ascending: true }),
@@ -122,33 +149,44 @@ export async function runMetaHealthCheck(
     const pageRows = unwrap(
       await ctx.svc
         .from('pages')
-        .select('id, meta_page_id, active')
+        .select('id, meta_page_id, active, name')
         .eq('workspace_id', workspaceId)
         .order('meta_page_id', { ascending: true }),
     );
     const listedPages = new Set(pages.map((p) => p.id));
-    const adAccount = adRows.find((a) => a.is_active) ?? adRows[0];
+    // Aucun compte choisi : on ne vérifie celui d'un autre que s'il est le seul ; parmi plusieurs, on demande de choisir.
+    const adAccount =
+      adRows.find((a) => a.is_active) ?? (adRows.length === 1 ? adRows[0] : undefined);
+    needsAccountChoice = adAccount === undefined && adRows.length > 1;
     const page =
       pageRows.find((p) => p.active && listedPages.has(p.meta_page_id)) ??
       pageRows.find((p) => listedPages.has(p.meta_page_id));
     hasAdAccount = adAccount !== undefined;
     hasPage = page !== undefined;
+    checkedAccount =
+      adAccount === undefined
+        ? null
+        : { name: adAccount.name, meta_ad_account_id: adAccount.meta_ad_account_id };
+    checkedPage = page === undefined ? null : { name: page.name };
 
-    if (adAccount !== undefined && page !== undefined) {
+    if ((adAccount !== undefined || needsAccountChoice) && page !== undefined) {
       checks = await deps.connector.healthCheck(
         token,
-        adAccount.meta_ad_account_id,
+        adAccount === undefined ? null : adAccount.meta_ad_account_id,
         page.meta_page_id,
       );
       const instagram = checks.find((c) => c.key === 'instagram');
       const instagramId = instagram?.detail?.id;
-      check(
-        await ctx.svc
-          .from('ad_accounts')
-          .update({ has_payment_method: okOf(checks, 'payment_method') })
-          .eq('workspace_id', workspaceId)
-          .eq('id', adAccount.id),
-      );
+      // Aucun compte vérifié : aucun « moyen de paiement » n'est écrit pour un compte.
+      if (adAccount !== undefined) {
+        check(
+          await ctx.svc
+            .from('ad_accounts')
+            .update({ has_payment_method: okOf(checks, 'payment_method') })
+            .eq('workspace_id', workspaceId)
+            .eq('id', adAccount.id),
+        );
+      }
       check(
         await ctx.svc
           .from('pages')
@@ -174,7 +212,9 @@ export async function runMetaHealthCheck(
 
   const result: HealthCheckView = {
     checked_at: ctx.now().toISOString(),
-    items: buildHealthItems({ hasAdAccount, hasPage, checks }),
+    items: buildHealthItems({ hasAdAccount, hasPage, checks, needsAccountChoice }),
+    ad_account: checkedAccount,
+    page: checkedPage,
   };
   check(
     await ctx.svc

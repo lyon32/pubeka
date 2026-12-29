@@ -2,7 +2,7 @@
 // §2.3, EC-META-02). La vraie base est prouvée par les tests d'intégration des routes.
 import { AppError } from '@pubeka/contracts';
 import { FakeMetaConnector } from '@pubeka/platforms';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Ctx } from '../context';
 import { FakeClient } from '../fake-client.test-helper';
 import {
@@ -115,6 +115,35 @@ describe('completeMetaConnect : refus avant tout appel à Meta', () => {
     );
     return { ...result, svc, connector };
   };
+
+  it('sans state, Meta ayant refusé (error_code) → « meta », rien n’est consommé ni échangé', async () => {
+    const svc = new FakeClient();
+    const connector = new FakeMetaConnector();
+    const result = await completeMetaConnect(
+      plainCtx(new FakeClient(), svc),
+      { metaRefused: true },
+      metaDeps(connector),
+    );
+    expect(result.location).toBe('/reglages/comptes-meta?meta=error&reason=meta');
+    expect(svc.calls).toHaveLength(0);
+  });
+
+  it.each([{}, { metaRefused: true, code: 'abc' }, { code: 'abc' }])(
+    'sans state (%o), même avec un code : « state », aucun échange, aucune écriture',
+    async (input) => {
+      const svc = new FakeClient();
+      const connector = new FakeMetaConnector();
+      const exchange = vi.spyOn(connector, 'exchangeCode');
+      const result = await completeMetaConnect(
+        plainCtx(new FakeClient(), svc),
+        input,
+        metaDeps(connector),
+      );
+      expect(result.location).toBe('/reglages/comptes-meta?meta=error&reason=state');
+      expect(svc.calls).toHaveLength(0);
+      expect(exchange).not.toHaveBeenCalled();
+    },
+  );
 
   it('state illisible ou mal signé → raison « state », rien n’est consommé', async () => {
     const r = await run('n-importe-quoi');

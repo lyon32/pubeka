@@ -1,6 +1,8 @@
 'use client';
-// CAPTCHA invisible Cloudflare Turnstile (D-1, SECURITE-BACKEND §3). Le jeton est vérifié par
-// Supabase Auth. Documentation : developers.cloudflare.com/turnstile/get-started/client-side-rendering
+// CAPTCHA Cloudflare Turnstile (D-1, SECURITE-BACKEND §3), en mode « interaction-only » : le widget
+// n'apparaît que si une action est nécessaire. Le jeton est vérifié par
+// Supabase Auth. `size` vaut normal, flexible ou compact (pas « invisible »), `appearance` vaut
+// 'interaction-only' : https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 // useEffect : synchronisation avec un système extérieur (script et widget de Cloudflare).
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -15,7 +17,8 @@ interface TurnstileApi {
     container: HTMLElement,
     options: {
       sitekey: string;
-      size: 'invisible' | 'flexible';
+      size: 'flexible';
+      appearance: 'interaction-only';
       callback: (token: string) => void;
       'expired-callback': () => void;
       'error-callback': () => void;
@@ -73,7 +76,8 @@ export function useTurnstile(siteKey: string | undefined): Captcha {
           if (cancelled || !window.turnstile) return;
           widgetId.current = window.turnstile.render(container, {
             sitekey: siteKey,
-            size: 'invisible',
+            size: 'flexible',
+            appearance: 'interaction-only',
             callback: setToken,
             'expired-callback': () => {
               setToken(null);
@@ -99,6 +103,23 @@ export function useTurnstile(siteKey: string | undefined): Captcha {
       widgetId.current = null;
     };
   }, [siteKey, container]);
+
+  // Widget qui ne montre rien (« interaction-only » sans défi) : son conteneur n'est pas `:empty` (Cloudflare y met un cadre et un
+  // champ caché) mais mesure 0 px ; dans une colonne à écart il ajouterait un espace vide. Hors du flux tant qu'il est sans hauteur.
+  useEffect(() => {
+    if (container === null) return;
+    const apply = (): void => {
+      const idle = container.getBoundingClientRect().height === 0;
+      container.style.setProperty('position', idle ? 'absolute' : 'static');
+      container.style.setProperty('inset-inline', idle ? '0' : 'auto');
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+    };
+  }, [container]);
 
   const reset = useCallback(() => {
     setToken(null);

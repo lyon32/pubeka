@@ -24,7 +24,12 @@ import { CostPanel } from './cost-panel';
 import { useCampaign } from './proposal-api';
 import { FailurePanel } from './publish-failure-panel';
 import { ReservePanel } from './reserve-panel';
-import { failureFrom, failureFromRecord, type PublishFailure } from './publish-errors';
+import {
+  accountLabel,
+  failureFrom,
+  failureFromRecord,
+  type PublishFailure,
+} from './publish-errors';
 import { usePublish, usePublishedCampaign, useReadiness, type Readiness } from './publish-api';
 
 export interface PublishStepProps {
@@ -45,8 +50,9 @@ function checksOf(ready: Readiness): { page: Check; account: Check; payment: Che
   return {
     page: ready.page?.active === true ? 'ok' : 'ko',
     account:
+      ready.meta.ad_account !== null &&
       (ready.meta.connection === 'ok' || ready.meta.connection === 'expiring') &&
-      ready.meta.ad_account?.currency_supported !== false
+      ready.meta.ad_account.currency_supported !== false
         ? 'ok'
         : 'ko',
     payment:
@@ -147,6 +153,9 @@ export function PublishStep(props: PublishStepProps): ReactNode {
       {
         key: key.current,
         acceptLiability: accept,
+        ...(ready.meta.ad_account === null
+          ? {}
+          : { expectedAdAccountId: ready.meta.ad_account.id }),
         ...(total === undefined ? {} : { confirmedTotal: total }),
       },
       {
@@ -216,7 +225,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
           </div>
         </Card>
         <Card>
-          <CostPanel cost={campaign.cost} />
+          <CostPanel cost={campaign.cost} alone />
         </Card>
       </section>
     );
@@ -283,7 +292,9 @@ export function PublishStep(props: PublishStepProps): ReactNode {
             state={checks.account}
             detail={
               ready.meta.ad_account === null
-                ? checksT('account_ko')
+                ? ready.meta.choose_ad_account
+                  ? checksT('account_choose')
+                  : checksT('account_ko')
                 : ready.meta.ad_account.currency_supported === false
                   ? checksT('account_currency_ko', {
                       currency: ready.meta.ad_account.currency ?? '',
@@ -291,7 +302,10 @@ export function PublishStep(props: PublishStepProps): ReactNode {
                   : checks.account === 'ko'
                     ? checksT('account_expired')
                     : checksT('account_ok', {
-                        name: ready.meta.ad_account.name ?? ready.meta.ad_account.currency ?? '',
+                        name: accountLabel(
+                          ready.meta.ad_account.name,
+                          ready.meta.ad_account.meta_ad_account_id,
+                        ),
                       })
             }
           />
@@ -346,7 +360,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
       </Card>
 
       <Card>
-        <CostPanel cost={campaign.cost} />
+        <CostPanel cost={campaign.cost} alone />
       </Card>
 
       <ReservePanel cost={campaign.cost} />

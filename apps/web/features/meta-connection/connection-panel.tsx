@@ -15,6 +15,7 @@ import {
   DialogDescription,
   DialogTitle,
   Eyebrow,
+  Select,
 } from '@pubeka/ui';
 import { Check, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -23,7 +24,6 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { usePauseAll, type PauseAllResult } from '../shell/lock-api';
-import { SelectField } from '../settings/select-field';
 import {
   useActivateAdAccount,
   useAdAccounts,
@@ -426,18 +426,19 @@ function AccountPicker({
   workspaceId,
   isOwner,
   variant,
+  onActivated,
 }: {
   workspaceId: string;
   isOwner: boolean;
   variant: 'onboarding' | 'settings';
+  /** Le compte a changé : le bilan d'avant ne vaut plus pour lui, on le relance. */
+  onActivated: () => void;
 }): ReactNode {
   const t = useTranslations('meta.ad_accounts');
   const accounts = useAdAccounts(workspaceId, true);
   const activate = useActivateAdAccount(workspaceId);
   const list: readonly AdAccount[] = accounts.data ?? [];
   const active = list.find((a) => a.is_active);
-  const label = (a: AdAccount): string =>
-    `${a.name ?? a.meta_ad_account_id} · ${a.meta_ad_account_id}`;
   return (
     <Panel variant={variant} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -447,14 +448,22 @@ function AccountPicker({
       {accounts.isPending ? <p className="text-muted">{t('loading')}</p> : null}
       {accounts.isSuccess && list.length === 0 ? <p className="text-muted">{t('empty')}</p> : null}
       {list.length > 0 ? (
-        <SelectField
+        <Select
           label={t('select_label')}
           value={active?.id ?? ''}
           {...(active === undefined ? { placeholder: t('select_placeholder') } : {})}
           disabled={!isOwner || activate.isPending}
-          options={list.map((a) => ({ value: a.id, label: label(a) }))}
-          onChange={(event) => {
-            if (event.target.value !== '') activate.mutate(event.target.value);
+          options={list.map((a) => ({
+            value: a.id,
+            label: a.name ?? a.meta_ad_account_id,
+            // Deux comptes peuvent porter presque le même nom (« lyon », « Lyon ») : l'identifiant et la devise les distinguent.
+            description:
+              a.currency === undefined || a.currency === ''
+                ? a.meta_ad_account_id
+                : `${a.meta_ad_account_id} · ${a.currency}`,
+          }))}
+          onValueChange={(next) => {
+            if (next !== '') activate.mutate(next, { onSuccess: onActivated });
           }}
         />
       ) : null}
@@ -617,7 +626,14 @@ export function ConnectionPanel({
       </Panel>
 
       {unusable ? null : (
-        <AccountPicker workspaceId={workspaceId} isOwner={isOwner} variant={variant} />
+        <AccountPicker
+          workspaceId={workspaceId}
+          isOwner={isOwner}
+          variant={variant}
+          onActivated={() => {
+            check.mutate(connection.id);
+          }}
+        />
       )}
 
       {unusable ? null : (
@@ -630,10 +646,19 @@ export function ConnectionPanel({
                 : health('checked_at', { date: formatDateTime(result.checked_at, locale) })}
             </CardDescription>
           </div>
-          {check.isPending && result === null ? (
-            <p className="text-muted">{health('running')}</p>
+          {check.isPending ? (
+            <p role="status" className="text-muted">
+              {health('running')}
+            </p>
           ) : null}
-          {result === null ? null : <HealthList items={result.items} />}
+          {result === null || check.isPending ? null : (
+            <>
+              {result.items.some((i) => i.awaiting_choice === true) ? (
+                <p className="text-meta text-ink font-semibold">{health('choose_hint')}</p>
+              ) : null}
+              <HealthList items={result.items} adAccount={result.ad_account} page={result.page} />
+            </>
+          )}
         </Panel>
       )}
 

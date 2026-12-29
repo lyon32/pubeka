@@ -1,6 +1,7 @@
 // Aide commune des parcours de publication (publication*.spec.ts) : vérification d'un écran et réponses du serveur simulées.
 import { expect, type Page } from '@playwright/test';
-import { overflowsHorizontally, axeAnalyze } from './support';
+import AxeBuilder from '@axe-core/playwright';
+import { overflowsHorizontally, axeAnalyze, waitForAnimations } from './support';
 
 export async function checkScreen(
   page: Page,
@@ -68,4 +69,23 @@ export async function simulatePublish(
       return original(input, init);
     };
   }, reply);
+}
+
+/** Comme `checkScreen`, pour une liste OUVERTE : une capture pleine page redimensionnerait la fenêtre et la refermerait. */
+export async function checkOpenList(
+  page: Page,
+  name: string,
+  info: { project: { name: string } },
+  theme: string,
+) {
+  expect(await overflowsHorizontally(page)).toBe(false);
+  await page.screenshot({
+    path: `../../test-results/captures/${name}-valeurs-essai-${info.project.name}-${theme}.png`,
+  });
+  // Page derrière la liste : masquée par la fenêtre modale de la liste (aria-hidden), ses défauts de structure ne sont qu'un effet de la liste ouverte.
+  await waitForAnimations(page);
+  const results = await new AxeBuilder({ page }).include('[role="listbox"]').analyze();
+  expect(results.violations.map((v) => `${v.id} : ${v.nodes[0]?.target.join(' ') ?? ''}`)).toEqual(
+    [],
+  );
 }

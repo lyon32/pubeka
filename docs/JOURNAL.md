@@ -26,8 +26,22 @@
 | 2026-12-28 | S25 → S26 | **Fin d'abonnement, décidée mais PAS ENCORE FAITE** (corrections avant S26) : plus de grâce de 3 jours ; fin à 23:59 heure du pays du client ; avertissements à J-5 et J-3 ; paiement du mois suivant dès J-5 (un seul mois) ; abonnement fini : achat de crédits et visuels seulement, essai fini sans abonnement : ni l'un ni l'autre ; crédits d'abonnement perdus à la fin, crédits achetés gardés ; visuels non utilisés supprimés après 7 jours (« Garder 7 jours ») ; sélecteur de Page du menu. Détail : ROADMAP fiche S25. |
 | 2026-12-25 | CI | Protection de `main` activée sur GitHub (CI_CD §9.4). Dépôt GitHub déconnecté de Trigger.dev par la personne. Le dépôt reste public pour le moment. |
 | 2026-12-29 | S25 → S26 | L’essai gratuit finit lui aussi à 23:59 du dernier jour, heure du pays du client, comme l’abonnement, sans crédit en plus. **Pas encore fait.** |
+| 2026-12-29 | S16 (correction) | **Compte publicitaire d'un brouillon** : un brouillon non publié suit TOUJOURS le compte publicitaire choisi dans les Réglages, même s'il en portait un autre ; l'écran Publier affiche le nom du compte qui paie ; si ce compte change entre l'affichage et le clic, la publication est refusée (`409 conflict`, `ad_account_changed`) et la personne reclique. Une campagne brouillon ou en erreur SANS identifiant Meta suit toujours le compte actif, quel que soit le nombre de tentatives passées (tout objet est créé en pause et activé seulement après l'enregistrement de l'identifiant : rien ne peut dépenser). Dès que l'identifiant Meta existe, ou en cours de publication, la campagne garde son compte (EC-META-05). Plusieurs comptes sans choix : « Choisis ton compte publicitaire ». |
 
 ## Sessions terminées
+
+### S25 · Correction « Listes Pubeka et compte publicitaire » (S11, S16) — ⏳ 2026-12-29
+
+- **Branche** : `feat/listes-et-compte-publicitaire`, tête de code `c2cb2f0`. S11 inchangée, S16 et S25 restent ⏳.
+- **Listes déroulantes** : `packages/ui/src/components/select.tsx` (Radix) remplace la liste du navigateur partout ; clavier, premières lettres, ligne secondaire `act_… · monnaie`. Aucune couleur modifiée.
+- **Compte publicitaire** : plusieurs comptes et aucun choisi, le bilan écrit « Choisis ton compte publicitaire » au lieu d'en vérifier un au hasard ; il nomme le compte et la Page vérifiés ; il est relancé après le choix.
+- **Défaut trouvé en relisant, corrigé** : un brouillon créé avant le choix du compte ne pouvait jamais être publié. Règle de la personne dans « Décisions » du 29/12/2026 ; compte affiché différent du compte qui paierait : `409 ad_account_changed`.
+- **Meta** : un retour sans `state` renvoie vers les réglages avec un message, plus de JSON `400`. En préproduction, connexion réelle réussie le 29/12/2026 (vue par le chef de projet) : autorisations, trois Pages et trois comptes publicitaires lus.
+- **Anti-robot** : Turnstile n'accepte pas `size: invisible` ; `flexible` et `interaction-only`. La préproduction utilise la clé d'essai de Cloudflare ; vraie clé à poser en S36.
+- **PR #175 fusionnée** (`479e361`) : CI, contrôles planifiés, `main` et préproduction verts.
+- **Preuves locales** (rapports des agents, code relu par le chef de projet) : format, lint, types et tests verts ; 33 tests d'intégration sur vraie base (compte publicitaire, publication).
+- **Parcours à l’écran** : `publication-account.spec.ts` (sans compte, choix, compte changé pendant Publier), quatre largeurs, clair et sombre. En local, `p1` échoue tant que la redirection du port 54324 du conteneur Mailpit est en panne : cause propre au poste, prouvée ; la CI fait foi.
+- **Non vérifié** : publication réelle chez Meta ; vrai Safari ; vrai toucher ; lecteur d'écran réel.
 
 ### S25 · Correction « Clavier pendant une attente » (TR-ACC-01) — ⏳ 2026-12-29
 

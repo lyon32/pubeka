@@ -3,7 +3,7 @@
 // dates, textes avec compteur, bouton). Les mêmes limites que le serveur, qui revalide tout. Le formulaire est un brouillon de
 // saisie (état local) : la campagne, elle, reste dans TanStack Query.
 import { minorUnits } from '@pubeka/shared';
-import { Button, Field, cn, formatLocalMoney, type UiLocale } from '@pubeka/ui';
+import { Button, Field, Select, cn, formatLocalMoney, type UiLocale } from '@pubeka/ui';
 import { Check, Plus, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
@@ -287,29 +287,15 @@ export function ProposalForm({
         }}
       />
 
-      <div className="flex flex-col gap-1.5">
-        <label
-          htmlFor="proposal-cta"
-          className="tracking-eyebrow text-muted text-xs font-bold uppercase"
-        >
-          {t('form.cta')}
-        </label>
-        <select
-          id="proposal-cta"
-          value={form.cta}
-          onChange={(event) => {
-            const next = CTAS.find((cta) => cta === event.target.value);
-            if (next !== undefined) set('cta', next);
-          }}
-          className="border-field-line bg-panel text-ink focus-visible:border-focus min-h-12 rounded-md border px-4 text-base focus-visible:border-2 focus-visible:outline-none"
-        >
-          {CTAS.map((cta) => (
-            <option key={cta} value={cta}>
-              {t(`ctas.${cta}`)}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select
+        label={t('form.cta')}
+        value={form.cta}
+        options={CTAS.map((cta) => ({ value: cta, label: t(`ctas.${cta}`) }))}
+        onValueChange={(value) => {
+          const next = CTAS.find((cta) => cta === value);
+          if (next !== undefined) set('cta', next);
+        }}
+      />
 
       <div aria-live="polite" className="flex flex-col gap-3">
         {serverError === null ? null : (

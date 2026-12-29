@@ -319,18 +319,58 @@ export async function loadPhotos(
   });
 }
 
+/** Compte publicitaire ACTIF de l'espace (celui que la personne a choisi dans les Réglages), `null` s'il n'y en a pas. */
+export async function activeAdAccountId(
+  reader: DbClient,
+  workspaceId: string,
+): Promise<string | null> {
+  const active = await reader
+    .from('ad_accounts')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .eq('is_active', true)
+    .maybeSingle();
+  if (active.error !== null) throw db(active.error);
+  return active.data?.id ?? null;
+}
+
+/**
+ * Compte publicitaire qui PAIE une campagne (décision du 29/12/2026) : une campagne `draft` ou `error` SANS identifiant Meta suit
+ * TOUJOURS le compte actif de l'espace, même si elle en portait un autre et quel que soit le nombre de tentatives passées ; sans
+ * compte actif (plusieurs comptes, aucun choisi) elle n'en a aucun.
+ *
+ * EC-META-05 : tout objet est créé EN PAUSE et n'est activé qu'après l'enregistrement de `meta_campaign_id` ; l'identifiant n'est
+ * effacé qu'après suppression réussie ou campagne absente. `meta_campaign_id` nul ⇒ rien ne peut diffuser ni dépenser (limite connue :
+ * un objet EN PAUSE oublié dans l'ancien compte). Dès que l'identifiant existe, ou en `publishing`, la campagne GARDE son compte : la
+ * reprise la cherche dans ce compte. Statut ou champs inconnus : la ligne fait foi.
+ */
+export async function resolveAdAccountId(
+  reader: DbClient,
+  workspaceId: string,
+  row: Pick<CampaignRow, 'ad_account_id'> & { status?: string; meta_campaign_id?: string | null },
+): Promise<string | null> {
+  const noMetaObject =
+    (row.status === 'draft' || row.status === 'error') && row.meta_campaign_id === null;
+  if (!noMetaObject) return row.ad_account_id;
+  return activeAdAccountId(reader, workspaceId);
+}
+
 export async function loadPublishInputs(
   reader: DbClient,
   workspaceId: string,
   row: Pick<
     CampaignRow,
     'page_id' | 'ad_account_id' | 'analysis_id' | 'visual_source_id' | 'visual_id'
-  >,
+  > & {
+    status?: string;
+    meta_campaign_id?: string | null;
+  },
   now: Date,
 ): Promise<PublishInputs> {
+  const adAccountId = await resolveAdAccountId(reader, workspaceId, row);
   const [page, adAccount, businessAndSources] = await Promise.all([
     loadPage(reader, workspaceId, row.page_id),
-    loadAdAccount(reader, workspaceId, row.ad_account_id),
+    loadAdAccount(reader, workspaceId, adAccountId),
     loadBusiness(reader, workspaceId, row.analysis_id),
   ]);
   const connection =

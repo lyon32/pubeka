@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, optionTexts, selectedText } from '@pubeka/ui/testing';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { Suspense, use, useState } from 'react';
@@ -95,11 +96,13 @@ describe('profil', () => {
         initial={{ ...profile, country_code: 'NG', currency_display: 'NGN' }}
       />,
     );
-    const select = screen.getByLabelText<HTMLSelectElement>('Monnaie d’affichage');
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['NGN']);
-    fireEvent.change(screen.getByLabelText('Pays'), { target: { value: 'CM' } });
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['XAF', 'XOF']);
-    expect(select.value).toBe('XAF');
+    expect(optionTexts('Monnaie d’affichage').map((text) => text.slice(-5))).toEqual(['(NGN)']);
+    chooseOption('Pays', 'Cameroun');
+    expect(optionTexts('Monnaie d’affichage').map((text) => text.slice(-5))).toEqual([
+      '(XAF)',
+      '(XOF)',
+    ]);
+    expect(selectedText('Monnaie d’affichage')).toContain('(XAF)');
   });
 
   it('le corps envoyé omet un téléphone vide', () => {

@@ -69,6 +69,24 @@ describe('buildHealthItems', () => {
     expect(items.some((i) => i.key === 'permissions')).toBe(false);
   });
 
+  it('plusieurs comptes et aucun choisi : les lignes du compte attendent, sans guide ni « manquant »', () => {
+    const items = buildHealthItems({
+      hasAdAccount: false,
+      hasPage: true,
+      needsAccountChoice: true,
+      checks: allOk.filter((i) => !['ad_account', 'payment_method', 'pixel'].includes(i.key)),
+    });
+    expect(items.filter((i) => i.awaiting_choice === true).map((i) => i.key)).toEqual([
+      'business_portfolio',
+      'ad_account',
+      'payment_method',
+      'pixel',
+    ]);
+    expect(items.every((i) => i.awaiting_choice !== true || i.guide_slug === undefined)).toBe(true);
+    expect(items.find((i) => i.key === 'ad_account')).toMatchObject({ required: true });
+    expect(okKeys(items)).toEqual(['page', 'instagram', 'whatsapp', 'permissions']);
+  });
+
   it('sans Page, la Page est rouge avec son guide', () => {
     const items = buildHealthItems({ hasAdAccount: true, hasPage: false, checks: null });
     expect(items.find((i) => i.key === 'page')).toEqual({

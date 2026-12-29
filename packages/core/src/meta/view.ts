@@ -20,11 +20,17 @@ export interface HealthItem {
   required?: boolean;
   recommended?: boolean;
   guide_slug?: string;
+  /** Plusieurs comptes publicitaires et aucun choisi : cette ligne dépend du compte, elle n'a pas été vérifiée. */
+  awaiting_choice?: boolean;
 }
 
 export interface HealthCheckView {
   checked_at: string;
   items: HealthItem[];
+  /** Compte publicitaire vérifié ; `null` : aucun (rien n'est choisi parmi plusieurs). Absent d'un ancien bilan. */
+  ad_account?: { name: string | null; meta_ad_account_id: string } | null;
+  /** Page vérifiée. Absent d'un ancien bilan. */
+  page?: { name: string | null } | null;
 }
 
 export interface MetaConnectionView {
@@ -90,9 +96,30 @@ export function parseHealthCheck(value: Json | null): HealthCheckView | null {
       ...(raw.required === true ? { required: true } : {}),
       ...(raw.recommended === true ? { recommended: true } : {}),
       ...(typeof raw.guide_slug === 'string' ? { guide_slug: raw.guide_slug } : {}),
+      ...(raw.awaiting_choice === true ? { awaiting_choice: true } : {}),
     });
   }
-  return { checked_at: value.checked_at, items };
+  const adAccount = value.ad_account;
+  const page = value.page;
+  return {
+    checked_at: value.checked_at,
+    items,
+    ...(adAccount === null
+      ? { ad_account: null }
+      : isRecord(adAccount) && typeof adAccount.meta_ad_account_id === 'string'
+        ? {
+            ad_account: {
+              name: typeof adAccount.name === 'string' ? adAccount.name : null,
+              meta_ad_account_id: adAccount.meta_ad_account_id,
+            },
+          }
+        : {}),
+    ...(page === null
+      ? { page: null }
+      : isRecord(page)
+        ? { page: { name: typeof page.name === 'string' ? page.name : null } }
+        : {}),
+  };
 }
 
 /** Valeur JSON enregistrée dans `meta_connections.last_health_check`. */
@@ -105,7 +132,10 @@ export function healthToJson(health: HealthCheckView): Json {
       ...(i.required === true ? { required: true } : {}),
       ...(i.recommended === true ? { recommended: true } : {}),
       ...(i.guide_slug === undefined ? {} : { guide_slug: i.guide_slug }),
+      ...(i.awaiting_choice === true ? { awaiting_choice: true } : {}),
     })),
+    ...(health.ad_account === undefined ? {} : { ad_account: health.ad_account }),
+    ...(health.page === undefined ? {} : { page: health.page }),
   };
 }
 

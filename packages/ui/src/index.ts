@@ -4,6 +4,7 @@ export { usePrefersReducedMotion } from './lib/use-prefers-reduced-motion';
 export { useFocusSafeDisabled } from './lib/use-focus-safe-disabled';
 export { Button, buttonVariants, type ButtonProps } from './components/button';
 export { Field, type FieldProps } from './components/field';
+export { Select, type SelectOption, type SelectProps } from './components/select';
 export { Switch } from './components/switch';
 export { Card, CardTitle, CardDescription, Eyebrow } from './components/card';
 export {

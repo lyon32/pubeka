@@ -303,16 +303,16 @@ paths:
       summary: Retour de la fenêtre Facebook (redirection vers l'application)
       description: |
         Vérifie le paramètre `state` (signature, durée, utilisateur de la session, usage unique), échange le code, chiffre et stocke le jeton, puis enregistre les comptes publicitaires et les Pages.
-        Toujours une redirection 302 vers `/bienvenue/meta` ou `/reglages/comptes-meta` (selon `return_to` de la demande) avec `?meta=connected`, ou `?meta=error&reason=denied|state|meta` (APPFLOW §6.1 : « La connexion n'a pas abouti »). Sans session : 401.
+        Toujours une redirection 302 vers `/bienvenue/meta` ou `/reglages/comptes-meta` (selon `return_to` de la demande) avec `?meta=connected`, ou `?meta=error&reason=denied|state|forbidden|meta` (APPFLOW §6.1 : « La connexion n'a pas abouti »). Sans `state` valide (absent, vide, trop long, expiré, déjà servi), rien n'est échangé ni écrit : `reason=state`, ou `reason=meta` quand Meta a refusé avant l'écran d'accord (`error_code` sans `state`). Aucun paramètre ne donne un 400. Sans session : 401.
       parameters:
         - { name: code, in: query, required: false, schema: { type: string, maxLength: 2048 } }
-        - { name: state, in: query, required: true, schema: { type: string, maxLength: 2048 } }
+        - { name: state, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+        - { name: error_code, in: query, required: false, schema: { type: string, pattern: '^\d{1,12}$' } }
         - { name: error, in: query, required: false, schema: { type: string, maxLength: 200 } }
         - { name: error_reason, in: query, required: false, schema: { type: string, maxLength: 200 } }
         - { name: error_description, in: query, required: false, schema: { type: string, maxLength: 1000 } }
       responses:
         '302': { description: Redirection vers /bienvenue/meta ou /reglages/comptes-meta }
-        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
@@ -2069,6 +2069,24 @@ components:
               required: { type: boolean, description: "Bloque la suite si rouge (seul le compte publicitaire)" }
               recommended: { type: boolean, description: "Fortement recommandé (WhatsApp) : bandeau orange si rouge" }
               guide_slug: { type: string }
+              awaiting_choice: { type: boolean, description: "Plusieurs comptes publicitaires et aucun choisi : cette ligne dépend du compte et n'a pas été vérifiée (ni verte, ni à corriger). Aucun compte n'est vérifié au hasard." }
+        ad_account:
+          description: "Compte publicitaire vérifié ; null quand aucun n'est choisi parmi plusieurs. Absent d'un bilan enregistré avant ce champ."
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [ name, meta_ad_account_id ]
+              properties:
+                name: { type: [ string, 'null' ] }
+                meta_ad_account_id: { type: string }
+        page:
+          description: "Page vérifiée ; null si aucune. Absent d'un bilan enregistré avant ce champ."
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [ name ]
+              properties:
+                name: { type: [ string, 'null' ] }
     Page:
       type: object
       required: [ id, meta_page_id, name, active ]
@@ -2273,18 +2291,21 @@ components:
         campaign_photo_url: { type: [ string, 'null' ], format: uri, description: "Photo de l'étape Sources (adresse signée 15 minutes), même quand un visuel IA est choisi ; null si absente, expirée ou supprimée" }
         meta:
           type: object
-          required: [ connection, ad_account, payment_method ]
+          required: [ connection, ad_account, choose_ad_account, payment_method ]
           properties:
             connection: { type: string, enum: [ ok, expiring, expired, revoked, none ] }
             ad_account:
               oneOf:
                 - type: object
-                  required: [ name, currency, currency_supported ]
+                  required: [ id, meta_ad_account_id, name, currency, currency_supported ]
                   properties:
+                    id: { type: string, format: uuid }
+                    meta_ad_account_id: { type: string, description: "Identifiant Meta (act_…), montré avec le nom pour distinguer deux comptes de même nom." }
                     name: { type: [ string, 'null' ] }
                     currency: { type: [ string, 'null' ] }
                     currency_supported: { type: [ boolean, 'null' ], description: "Meta accepte-t-elle cette monnaie pour un compte publicitaire (liste officielle « Currency codes » du Marketing API, relevée le 18/10/2026) ? `null` : monnaie pas encore lue" }
                 - type: 'null'
+            choose_ad_account: { type: boolean, description: "Vrai quand la campagne n'a pas de compte publicitaire alors que l'espace en a et qu'aucun n'est choisi : l'écran dit « Choisis ton compte publicitaire », pas « aucun compte »." }
             payment_method: { type: string, enum: [ present, missing, unknown ] }
         page:
           oneOf:
@@ -2322,6 +2343,7 @@ components:
       required: [ accept_liability ]
       properties:
         accept_liability: { type: boolean, description: "Obligatoire à true pour la première publication de l'espace (clause de responsabilité, enregistrée avec la date et l'utilisateur) ; ignoré ensuite." }
+        expected_ad_account_id: { type: string, format: uuid, description: "Compte publicitaire affiché à l'écran. Si le compte qui paierait est un autre (changé dans Réglages, autre onglet, collègue), `409 conflict` (`meta.reason: ad_account_changed`, `meta.new_ad_account`) : rien n'est écrit ni dépensé, l'écran relit et la personne reclique avec une NOUVELLE Idempotency-Key." }
         confirmed_total:
           type: object
           additionalProperties: false

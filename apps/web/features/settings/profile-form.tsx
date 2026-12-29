@@ -2,19 +2,18 @@
 // Réglages > Profil (APPFLOW §14) : nom, e-mail (lecture seule), téléphone, pays, ville, monnaie,
 // langue, thème. Mêmes limites que PATCH /me (react-hook-form + Zod).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button, Field } from '@pubeka/ui';
+import { Button, Field, Select } from '@pubeka/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type ReactNode } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { LOCALE_COOKIE, THEME_COOKIE } from '@pubeka/i18n';
 import { apiFetch } from '../../lib/api';
 import type { CountryOption } from '../shell/countries';
 import { currencyOptions } from '../shell/currencies';
 import { writeCookie } from '../shell/use-update-me';
-import { SelectField } from './select-field';
 
 const PHONE = /^\+[1-9][0-9]{6,14}$/;
 
@@ -130,17 +129,24 @@ export function ProfileForm({
         {...form.register('phone')}
       />
       <div className="grid gap-5 sm:grid-cols-2">
-        <SelectField
-          label={p('country')}
-          options={countries.map((c) => ({ value: c.code, label: c.name }))}
-          defaultValue={initial.country_code}
-          {...form.register('country_code', {
-            onChange: (event: { target: { value: string } }) => {
-              // La monnaie du pays est proposée d'office, modifiable ensuite.
-              const found = countries.find((c) => c.code === event.target.value);
-              if (found !== undefined) form.setValue('currency_display', found.currency);
-            },
-          })}
+        <Controller
+          control={form.control}
+          name="country_code"
+          render={({ field }) => (
+            <Select
+              label={p('country')}
+              options={countries.map((c) => ({ value: c.code, label: c.name }))}
+              name={field.name}
+              value={field.value}
+              onBlur={field.onBlur}
+              onValueChange={(code) => {
+                field.onChange(code);
+                // La monnaie du pays est proposée d'office, modifiable ensuite.
+                const found = countries.find((c) => c.code === code);
+                if (found !== undefined) form.setValue('currency_display', found.currency);
+              }}
+            />
+          )}
         />
         <Field
           label={p('city')}
@@ -151,30 +157,54 @@ export function ProfileForm({
       </div>
       <p className="text-meta text-muted -mt-3">{p('country_hint')}</p>
       <div className="grid gap-5 sm:grid-cols-3">
-        <SelectField
-          label={p('currency')}
-          options={currencyOptions(countryCurrency, locale)}
-          defaultValue={initial.currency_display}
-          {...form.register('currency_display')}
+        <Controller
+          control={form.control}
+          name="currency_display"
+          render={({ field }) => (
+            <Select
+              label={p('currency')}
+              options={currencyOptions(countryCurrency, locale)}
+              name={field.name}
+              value={field.value}
+              onBlur={field.onBlur}
+              onValueChange={field.onChange}
+            />
+          )}
         />
-        <SelectField
-          label={p('language')}
-          options={[
-            { value: 'fr', label: 'Français' },
-            { value: 'en', label: 'English' },
-          ]}
-          defaultValue={initial.ui_language}
-          {...form.register('ui_language')}
+        <Controller
+          control={form.control}
+          name="ui_language"
+          render={({ field }) => (
+            <Select
+              label={p('language')}
+              options={[
+                { value: 'fr', label: 'Français' },
+                { value: 'en', label: 'English' },
+              ]}
+              name={field.name}
+              value={field.value}
+              onBlur={field.onBlur}
+              onValueChange={field.onChange}
+            />
+          )}
         />
-        <SelectField
-          label={p('theme')}
-          options={[
-            { value: 'light', label: p('theme_light') },
-            { value: 'dark', label: p('theme_dark') },
-            { value: 'system', label: p('theme_system') },
-          ]}
-          defaultValue={initial.theme}
-          {...form.register('theme')}
+        <Controller
+          control={form.control}
+          name="theme"
+          render={({ field }) => (
+            <Select
+              label={p('theme')}
+              options={[
+                { value: 'light', label: p('theme_light') },
+                { value: 'dark', label: p('theme_dark') },
+                { value: 'system', label: p('theme_system') },
+              ]}
+              name={field.name}
+              value={field.value}
+              onBlur={field.onBlur}
+              onValueChange={field.onChange}
+            />
+          )}
         />
       </div>
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
