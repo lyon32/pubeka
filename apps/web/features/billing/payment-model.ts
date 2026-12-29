@@ -1,5 +1,5 @@
 // Modèle de vue des paiements (S25) : fonctions pures, sans React. Les montants viennent du serveur ; ici on choisit seulement les mots.
-import { ApiError } from '../../lib/api';
+import { ApiError, isPageLost } from '../../lib/api';
 import { UnsafeCheckoutUrlError, type Payment, type PaymentStatus } from './api';
 
 /** Quantités proposées d'un clic (APPFLOW §15.3) ; la saisie libre va de 1 à 1 000 (contrat `CheckoutRequest`). */
@@ -29,6 +29,8 @@ export type CheckoutReason = (typeof CHECKOUT_REASONS)[number];
 export type CheckoutErrorKind =
   | CheckoutReason
   | 'conflict'
+  /** 409 `page_lost` : une Page gardée a été perdue chez Meta ; la liste est relue. */
+  | 'page_lost'
   /** 402 : l'espace a plus de Pages ou de membres que la formule visée, et aucun choix n'est arrivé (données périmées). */
   | 'choice_required'
   /** 400 : le choix envoyé n'est plus valable (une Page ou une personne a changé). */
@@ -62,6 +64,7 @@ export function checkoutErrorKind(error: unknown): CheckoutErrorKind {
   ) {
     return 'choice_invalid';
   }
+  if (isPageLost(error)) return 'page_lost';
   if (error.status === 409) return reasonOf(error) ?? 'conflict';
   if (error.status === 502) return 'provider';
   if (error.status === 403) return 'forbidden';

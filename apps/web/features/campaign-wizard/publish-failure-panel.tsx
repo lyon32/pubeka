@@ -39,6 +39,7 @@ const LINKS: Partial<Record<KeyedKind, string>> = {
   not_connected: '/reglages/comptes-meta',
   quota: '/abonnement',
   page_limit: '/reglages/pages',
+  page_lost: '/reglages/comptes-meta',
   choice_pages: '/reglages/pages',
   choice_members: '/reglages/equipe',
   account_currency: '/reglages/comptes-meta',

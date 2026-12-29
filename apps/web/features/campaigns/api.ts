@@ -7,10 +7,11 @@
 // et dès qu'un onglet redevient visible. Les tables `campaigns`, `stats_daily` et `campaign_status_events` sont publiées dans
 // Supabase Realtime (migration 0015) ; le branchement du navigateur attend une décision sur l'authentification de Realtime
 // (la session est dans des cookies HttpOnly que le navigateur ne lit pas), voir le rapport de S17.
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch } from '../../lib/api';
 import { CampaignSchema, campaignKey, type Campaign } from '../campaign-wizard/proposal-api';
+import { usePageChoice } from '../shell/use-page-choice';
 import type { SettingsUpdateBody } from './settings-model';
 
 export const STATUSES = [
@@ -198,7 +199,9 @@ export function isAwaitingCopy(
 }
 
 export const qk = {
-  overview: (ws: string, range: string) => ['ws', ws, 'overview', range] as const,
+  // La Page est dans la clé : changer de Page ne montre jamais les chiffres de la précédente (`all` = tout l'espace).
+  overview: (ws: string, range: string, page: string) =>
+    ['ws', ws, 'overview', range, page] as const,
   overviewAll: (ws: string) => ['ws', ws, 'overview'] as const,
   stats: (ws: string, id: string) => ['ws', ws, 'campaign', id, 'stats'] as const,
   events: (ws: string, id: string) => ['ws', ws, 'campaign', id, 'events'] as const,
@@ -207,15 +210,31 @@ export const qk = {
 
 const base = (ws: string, id: string): string => `/workspaces/${ws}/campaigns/${id}`;
 
-export function useOverview(ws: string | null, range: 'week' | 'month') {
+/**
+ * Chiffres et campagnes de l'accueil, de la liste et du bandeau du haut. `scope: 'page'` (défaut) suit la Page choisie dans le menu
+ * « Page » (même lecture, même cache : le bandeau ne contredit jamais la liste) ; `'space'` lit tout l'espace. Le serveur garde toujours les
+ * brouillons sans Page. Rien n'est lu avant que la Page à afficher soit connue : jamais de chiffres d'une autre Page.
+ */
+export function useOverview(
+  ws: string | null,
+  range: 'week' | 'month',
+  scope: 'page' | 'space' = 'page',
+) {
+  const choice = usePageChoice(ws);
+  const pageId = scope === 'page' ? choice.filterId : null;
+  const pageKey = pageId ?? 'all';
+  const ready = scope === 'space' || choice.status === 'ready';
+  const query = new URLSearchParams({ range });
+  if (pageId !== null) query.set('page_id', pageId);
   return useQuery({
-    queryKey: qk.overview(ws ?? '', range),
-    enabled: ws !== null,
+    queryKey: qk.overview(ws ?? '', range, pageKey),
+    enabled: ws !== null && ready,
     queryFn: ({ signal }) =>
-      apiFetch(`/workspaces/${ws ?? ''}/overview?range=${range}`, OverviewSchema, { signal }),
+      apiFetch(`/workspaces/${ws ?? ''}/overview?${query.toString()}`, OverviewSchema, { signal }),
     staleTime: 60_000,
-    // Changer de période garde l'écran tel quel pendant le chargement (jamais un écran vide).
-    placeholderData: keepPreviousData,
+    // Changer de période garde l'écran tel quel pendant le chargement ; changer de Page ne garde rien (jamais les chiffres d'une autre Page).
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[4] === pageKey ? previous : undefined,
     refetchInterval: POLL_IDLE_MS,
     refetchOnWindowFocus: true,
   });

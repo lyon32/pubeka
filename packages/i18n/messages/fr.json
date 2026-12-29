@@ -38,9 +38,16 @@
     },
     "page_selector": {
       "label": "Page active",
-      "empty_title": "Aucune Page connectée",
-      "empty_hint": "Connecte ta Page pour publier tes pubs.",
-      "connect": "Connecter une Page"
+      "connect": "Connecter une Page",
+      "manage": "Gérer mes Pages",
+      "menu_label": "Changer de Page",
+      "none_active": "Aucune Page active",
+      "load_failed": "Tes Pages n’ont pas pu être chargées. Vérifie ta connexion, puis appuie sur Réessayer.",
+      "reason": {
+        "out_of_plan": "Hors de ta formule",
+        "lost": "Page perdue chez Meta",
+        "inactive": "Pas activée"
+      }
     },
     "upgrade": {
       "title": "Passer à Pro",
@@ -304,7 +311,8 @@
         "too_many": "Trop de demandes. Attends une minute, puis appuie sur Réessayer.",
         "unknown": "Le paiement n’a pas pu démarrer. Réessaie dans quelques instants.",
         "choice_required": "Ton espace a changé : choisis ce que tu gardes ci-dessus, puis appuie sur Payer.",
-        "choice_invalid": "Ton choix n’est plus valable : une Page ou une personne a changé. Choisis de nouveau, puis appuie sur Payer."
+        "choice_invalid": "Ton choix n’est plus valable : une Page ou une personne a changé. Choisis de nouveau, puis appuie sur Payer.",
+        "page_lost": "Une des Pages n’est plus accessible chez Meta. La liste est à jour : choisis de nouveau, puis paie."
       }
     },
     "pending": {
@@ -887,7 +895,8 @@
         "forbidden": "Tu n’as pas le droit de faire cela. Demande au propriétaire de l’espace.",
         "read_only": "Ton abonnement est expiré : renouvelle-le pour modifier tes Pages.",
         "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants.",
-        "stale": "Une Page a changé. Recharge la page, puis recommence."
+        "stale": "Une Page a changé. Recharge la page, puis recommence.",
+        "lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer."
       },
       "admin_read_only": "Cet espace est en lecture seule : l’équipe Pubeka l’a décidé.",
       "over_limit": "Tu as {active} Pages actives, ta formule en permet {limit}. {limit, plural, one {Choisis celle que tu gardes} other {Choisis celles que tu gardes}} : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.",
@@ -912,8 +921,10 @@
           "stale": "Une Page a changé. Ferme cette fenêtre, regarde tes Pages, puis recommence.",
           "forbidden": "Tu n’as pas le droit de faire cela. Demande au propriétaire de l’espace.",
           "read_only": "Ton abonnement est expiré : renouvelle-le pour modifier tes Pages.",
-          "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants."
-        }
+          "generic": "Impossible d’enregistrer pour le moment. Réessaie dans quelques instants.",
+          "lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer."
+        },
+        "lost_hint": "Page perdue chez Meta"
       },
       "changed": "Tes Pages actives sont à jour.",
       "pause": {
@@ -921,7 +932,10 @@
         "paused_more": "{count, plural, one {# publicité est en pause} other {# publicités sont en pause}}. Il en reste à mettre en pause : Pubeka continue, regarde leur état dans tes campagnes.",
         "pending": "Pubeka n’a pas encore pu mettre en pause les publicités des Pages que tu as quittées. Il continue d’essayer : regarde leur état dans tes campagnes."
       },
-      "change_open": "Changer de Page active"
+      "change_open": "Changer de Page active",
+      "state_lost": "Page perdue chez Meta",
+      "state_out_of_plan": "Hors de ta formule",
+      "reconnect": "Reconnecter Meta"
     },
     "brand": {
       "loading": "Chargement du kit de marque…",
@@ -1048,7 +1062,8 @@
           "rate_limited": "Tu as lancé beaucoup d’analyses. Réessaie dans quelques minutes.",
           "forbidden": "Tu n’as pas le droit de lancer une analyse dans cet espace.",
           "unavailable": "Le service est indisponible pour le moment. Réessaie dans quelques instants.",
-          "generic": "L’analyse n’a pas pu démarrer. Réessaie."
+          "generic": "L’analyse n’a pas pu démarrer. Réessaie.",
+          "page_lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer."
         }
       },
       "waiting": {
@@ -1509,6 +1524,11 @@
             "title": "Choisis ton équipe avant de publier.",
             "body": "Ta formule permet moins de membres que ton équipe n’en compte. Retire des personnes, puis reviens publier. Ta campagne reste en brouillon.",
             "action": "Choisir mon équipe"
+          },
+          "page_lost": {
+            "title": "Cette Page n’est plus accessible chez Meta.",
+            "body": "Reconnecte Meta pour la récupérer, puis réactive-la dans tes Pages. Ta campagne reste en brouillon.",
+            "action": "Reconnecter Meta"
           }
         },
         "reserve": {
@@ -1705,7 +1725,10 @@
       "col_results": "Résultat",
       "col_spent": "Dépensé",
       "col_cost": "Coût par résultat",
-      "none": "—"
+      "none": "—",
+      "page_empty_title": "Aucune campagne pour « {page} »",
+      "page_empty_body": "Crée une campagne pour cette Page, ou choisis une autre Page dans le menu.",
+      "page_empty_body_single": "Crée une campagne pour cette Page."
     },
     "list": {
       "title": "Campagnes",
@@ -1714,7 +1737,10 @@
       "retry": "Réessayer",
       "loading": "Chargement de tes campagnes…",
       "empty_title": "Aucune campagne pour l’instant",
-      "empty_body": "Colle le lien de ton site pour créer ta première pub."
+      "empty_body": "Colle le lien de ton site pour créer ta première pub.",
+      "page_empty_title": "Aucune campagne pour « {page} »",
+      "page_empty_body": "Crée une campagne pour cette Page, ou choisis une autre Page dans le menu.",
+      "page_empty_body_single": "Crée une campagne pour cette Page."
     },
     "page": {
       "not_found": "Cette campagne n’existe pas dans cet espace.",
@@ -1756,7 +1782,9 @@
       "choice_pages": "Choisis tes Pages avant de continuer : ta formule en permet moins que tu n’en as d’actives.",
       "choice_pages_action": "Choisir mes Pages",
       "choice_members": "Choisis ton équipe avant de continuer : ta formule permet moins de membres que ton équipe n’en compte.",
-      "choice_members_action": "Choisir mon équipe"
+      "choice_members_action": "Choisir mon équipe",
+      "page_lost": "Cette Page n’est plus accessible chez Meta. Reconnecte Meta pour la récupérer.",
+      "page_lost_action": "Reconnecter Meta"
     },
     "confirm": {
       "resume_title": "Reprendre la diffusion ?",

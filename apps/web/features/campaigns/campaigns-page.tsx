@@ -8,6 +8,8 @@ import type { ReactNode } from 'react';
 import { useOverview } from './api';
 import { CampaignRows } from './campaign-rows';
 import { FxAttribution } from './money';
+import { PageSelector } from '../shell/page-selector';
+import { usePageChoice } from '../shell/use-page-choice';
 
 export function CampaignsPage({
   workspaceId,
@@ -17,6 +19,7 @@ export function CampaignsPage({
   canCreate: boolean;
 }): ReactNode {
   const t = useTranslations('campaigns.list');
+  const choice = usePageChoice(workspaceId);
   const overview = useOverview(workspaceId, 'week');
   return (
     <div className="flex flex-col gap-6">
@@ -28,8 +31,11 @@ export function CampaignsPage({
           </Button>
         ) : null}
       </div>
+      <div className="min-[980px]:hidden">
+        <PageSelector />
+      </div>
       {overview.data === undefined ? (
-        overview.isError ? (
+        overview.isError || choice.status === 'error' ? (
           <Card role="alert" className="flex flex-col gap-3">
             <p className="text-error font-semibold">{t('load_failed')}</p>
             <Button
@@ -37,7 +43,8 @@ export function CampaignsPage({
               variant="quiet"
               className="self-start"
               onClick={() => {
-                void overview.refetch();
+                if (choice.status === 'error') choice.refetch();
+                else void overview.refetch();
               }}
             >
               {t('retry')}
@@ -50,8 +57,21 @@ export function CampaignsPage({
         )
       ) : overview.data.campaigns.length === 0 ? (
         <Card className="flex flex-col gap-2">
-          <p className="font-semibold">{t('empty_title')}</p>
-          <p className="text-meta text-muted">{t('empty_body')}</p>
+          {choice.current === null ? (
+            <>
+              <p className="font-semibold">{t('empty_title')}</p>
+              <p className="text-meta text-muted">{t('empty_body')}</p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold">
+                {t('page_empty_title', { page: choice.current.name })}
+              </p>
+              <p className="text-meta text-muted">
+                {t(choice.pages.length > 1 ? 'page_empty_body' : 'page_empty_body_single')}
+              </p>
+            </>
+          )}
         </Card>
       ) : (
         <>

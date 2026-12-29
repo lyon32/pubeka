@@ -44,6 +44,7 @@ const DEAD_ENDS: readonly CheckoutErrorKind[] = [
   'not_higher_plan',
   'payment_not_pending',
   'conflict',
+  'page_lost',
   'forbidden',
   'suspended',
 ];

@@ -3,12 +3,13 @@
 // Historique), pause, reprise, relance, « Actualiser » (TR-PLA-06), limite de débit (EC-META-10), attribution des taux. Aucun appel
 // réseau réel : `fetch` est simulé ; chiffres et taux D'ESSAI.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
+import { usePageStore } from '../../stores/page-store';
 import { SessionProvider, type SessionValue } from '../shell/session-context';
 import { TopBanner } from '../shell/top-banner';
 import { CampaignPage } from './campaign-page';
@@ -30,6 +31,8 @@ const ID = '55555555-5555-4555-8555-555555555555';
 const ANALYSIS = '77777777-7777-4777-8777-777777777777';
 
 afterEach(() => {
+  // La Page choisie vit dans un magasin de module : sans remise à zéro, un test lirait le choix du précédent.
+  usePageStore.setState({ choices: {} });
   cleanup();
   vi.unstubAllGlobals();
   push.mockClear();
@@ -48,6 +51,11 @@ interface Call {
   body: unknown;
 }
 type Handler = () => Response;
+const NO_PAGES: Handler = () =>
+  new Response(JSON.stringify({ data: [], quotas: { pages_active: 0, pages_limit: 1 } }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
 function stubApi(routes: Record<string, Handler | Handler[]>): Call[] {
   const calls: Call[] = [];
   const counters = new Map<string, number>();
@@ -65,7 +73,8 @@ function stubApi(routes: Record<string, Handler | Handler[]>): Call[] {
         body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : init?.body,
       });
       const key = `${method} ${path}`;
-      const entry = routes[key];
+      // L'accueil et la liste attendent les Pages (menu « Page ») : sans réponse prévue par le test, l'espace n'a aucune Page.
+      const entry = key === 'GET /w/pages' && routes[key] === undefined ? NO_PAGES : routes[key];
       const n = counters.get(key) ?? 0;
       counters.set(key, n + 1);
       const respond = Array.isArray(entry) ? entry[Math.min(n, entry.length - 1)] : entry;
@@ -264,6 +273,115 @@ const ROUTES = (
   'GET /w/overview?range=week': json(overview()),
   'GET /w/overview?range=month': json(overview({ range: 'month' })),
   ...extra,
+});
+
+// ---- Menu « Page » : l'accueil et la liste suivent la Page choisie (APPFLOW §2.1) ----------------------------------------------
+
+const PAGE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const PAGE_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const twoPages = () =>
+  json({
+    data: [
+      {
+        id: PAGE_A,
+        meta_page_id: '1001',
+        name: 'Boutique Awa',
+        active: true,
+        lost: false,
+        out_of_plan: false,
+      },
+      {
+        id: PAGE_B,
+        meta_page_id: '1002',
+        name: 'Salon Bo',
+        active: true,
+        lost: false,
+        out_of_plan: false,
+      },
+    ],
+    quotas: { pages_active: 2, pages_limit: 2 },
+  });
+const emptyOverview = () =>
+  json(
+    overview({
+      campaigns: [],
+      counts: { active: 0, in_review: 0, paused: 0, stopped: 0, other: 0 },
+    }),
+  );
+
+describe('Accueil et campagnes suivent la Page choisie', () => {
+  it('la première Page active est demandée d’office : page_id part avec la lecture', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+    });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    await screen.findByText('2 campagnes en diffusion, 1 en vérification chez Meta');
+    expect(calls.some((c) => c.path === `/w/overview?range=week&page_id=${PAGE_A}`)).toBe(true);
+    expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(false);
+  });
+
+  it('aucun chiffre ni campagne n’est lu avant de connaître la Page', () => {
+    window.localStorage.clear();
+    const calls = stubApi({ 'GET /w/pages': () => new Response(null, { status: 404 }) });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    expect(calls.every((c) => !c.path.startsWith('/w/overview'))).toBe(true);
+  });
+
+  it('accueil vide pour CETTE Page : le message la nomme, ce n’est pas « Crée ta première pub »', async () => {
+    window.localStorage.clear();
+    stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+    });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    expect(await screen.findByText('Aucune campagne pour « Boutique Awa »')).toBeTruthy();
+    expect(screen.queryByText('Crée ta première pub')).toBeNull();
+  });
+
+  it('liste vide pour CETTE Page : même message', async () => {
+    window.localStorage.clear();
+    stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+    });
+    mount(<CampaignsPage workspaceId={WS} canCreate />);
+    expect(await screen.findByText('Aucune campagne pour « Boutique Awa »')).toBeTruthy();
+    expect(screen.queryByText('Aucune campagne pour l’instant')).toBeNull();
+  });
+
+  it('changer de Page relit tout de suite avec le nouveau page_id et ne montre jamais les chiffres de l’ancienne sous le nouveau nom', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+      // Réponse jamais arrivée : on regarde l'écran pendant l'attente.
+      [`GET /w/overview?range=week&page_id=${PAGE_B}`]: () => new Response(null, { status: 500 }),
+    });
+    mount(<Dashboard workspaceId={WS} canCreate />);
+    await screen.findByText('2 campagnes en diffusion, 1 en vérification chez Meta');
+    act(() => {
+      usePageStore.getState().choose(`u1:${WS}`, PAGE_B);
+    });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === `/w/overview?range=week&page_id=${PAGE_B}`)).toBe(true);
+    });
+    expect(screen.queryByText('Promo baskets')).toBeNull();
+    expect(screen.queryByText('2 campagnes en diffusion, 1 en vérification chez Meta')).toBeNull();
+  });
+
+  it('le bandeau du haut suit la Page (même lecture que la liste) : il ne contredit jamais ce qui est dessous', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+    });
+    mount(<TopBanner />);
+    await screen.findByText('Campagnes actives');
+    expect(calls.some((c) => c.path === `/w/overview?range=week&page_id=${PAGE_A}`)).toBe(true);
+    expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(false);
+  });
 });
 
 // ---- Tableau de bord -------------------------------------------------------------------------------------------------------

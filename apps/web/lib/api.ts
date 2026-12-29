@@ -29,6 +29,15 @@ function isProblem(value: unknown): value is ApiProblem {
   );
 }
 
+/** 409 `conflict` dont la raison est `page_lost` : la Page a été perdue chez Meta (APPFLOW §2.1). */
+export function isPageLost(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.code === 'conflict' &&
+    error.problem?.meta?.reason === 'page_lost'
+  );
+}
+
 export interface ApiRequest {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;

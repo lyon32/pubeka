@@ -82,7 +82,13 @@
 │ [Awa N.  ⇥]  │                                                     │
 └──────────────┴─────────────────────────────────────────────────────┘
 ```
-- **Sélecteur de Page** en haut de la barre latérale : liste des Pages Facebook connectées ; celles qui ne sont pas actives dans la formule sont grisées avec le libellé « Hors de ta formule ». **État actuel : le sélecteur n'est encore qu'un espace réservé (il propose de connecter une Page) ; le vrai sélecteur est à faire, corrections suivantes avant S26 (ROADMAP, fiche S25).** Le choix des Pages se fait aujourd'hui dans les Réglages (§6.2).
+- **Menu « Page »** en haut de la barre latérale :
+  - **aucune Page** : « Connecter une Page » ; **une seule** : son nom, un clic ouvre ses réglages ; **plusieurs** : une Page affichée et une liste Pubeka (jamais celle du navigateur) pour permuter, avec « Gérer mes Pages » en bas (vrai lien, clavier et lecteur d'écran).
+  - Changer de Page change tout de suite les résultats de l'Accueil **et** les campagnes de la liste, sans recharger ; cela ne met rien en pause et n'active rien. Le bandeau du haut suit la même Page (même lecture que la liste : il ne contredit jamais ce qui est dessous). Les brouillons sans Page restent visibles quelle que soit la Page. Une campagne ouverte par son lien s'affiche normalement, quelle que soit sa Page.
+  - La dernière Page choisie est retenue sur l'appareil, par espace et par personne ; si elle n'est plus utilisable, une Page active s'affiche à la place, sans message. Si la mémoire de l'appareil est refusée, la première Page active s'affiche, rien n'est retenu.
+  - Pages grisées et non choisissables : **« Hors de ta formule »** (limite atteinte), **« Page perdue chez Meta »**, **« Pas activée »** (inactive alors qu'il reste une place). Une Page perdue puis retrouvée après une reconnexion redevient normale mais **reste inactive** : on l'active (et on relance ses publicités) soi-même, depuis « Gérer mes Pages » puis « Changer de Page active ».
+  - Pendant le chargement ou en cas d'erreur, jamais « Connecter une Page ». Accueil et liste vides pour la Page affichée : « Aucune campagne pour « {Page} » » (différent du « Crée ta première pub » d'un espace sans campagne). Création d'une campagne : la Page affichée est proposée d'office.
+  - Ailleurs, la Page perdue reste visible, grisée et « Page perdue chez Meta » : « Choisis ce que tu gardes » (non cochable, jamais comptée), « Changer de Page active » et Réglages > Pages (avec « Reconnecter Meta »). Une écriture refusée parce que la Page est perdue (409 `page_lost`) dit « Cette Page n'est plus accessible chez Meta. Reconnecte Meta pour la récupérer. » et relit les Pages.
 - **Bandeau du haut** (PRD §10.1) : affiché **seulement si le compte a de l'activité** ; sinon remplacé par un appel à l'action.
 - **Carte « Passer à Pro »** : visible pour Starter uniquement.
 - **Carte utilisateur** en bas : nom, formule, menu (Réglages, Langue, Thème, **[Se déconnecter]**).
@@ -92,7 +98,7 @@
 - Barre du haut : logo, 🔔, avatar.
 - **Barre d'onglets en bas** : Accueil · Campagnes · Visuels · Compte.
 - Bouton d'action principal **pleine largeur** en haut de l'écran d'accueil : **[Nouvelle campagne]**.
-- Le sélecteur de Page passe dans l'onglet Compte et en tête de l'écran Campagnes.
+- Le menu « Page » passe dans l'onglet Compte, et se répète en tête de l'Accueil et de l'écran Campagnes (pour voir quelle Page l'écran montre).
 
 ### 2.3 Loader
 - **Ouverture de l'application** (première page d'une session) : animation d'ouverture (3 s : le « p » du logo se dessine, puis le soulignement file sous « pubeka »), puis fondu.

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
@@ -133,20 +133,65 @@ describe('TR-PAY-07 : espace verrouillé dans la coque', () => {
   });
 });
 
+function answerPages(data: unknown[]): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ data, quotas: { pages_active: 0, pages_limit: 1 } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    ),
+  );
+}
+
 describe('TR-PLT-03 : bascule de langue sans texte en dur', () => {
   const visible = (): string => document.body.textContent;
 
-  it('en français : libellés français', () => {
+  it('en français : libellés français', async () => {
+    answerPages([]);
     renderShell('fr');
     expect(visible()).toContain('Campagnes');
-    expect(visible()).toContain('Aucune Page connectée');
+    await waitFor(() => {
+      expect(visible()).toContain('Connecter une Page');
+    });
     expect(visible()).not.toContain('Campaigns');
   });
 
-  it('en anglais : aucun libellé français ne reste', () => {
+  it('pendant le chargement des Pages : ni « Connecter une Page » ni « Aucune Page connectée »', () => {
+    // `fetch` ne répond jamais (beforeEach) : l'état est « chargement ».
+    renderShell('fr');
+    expect(visible()).not.toContain('Connecter une Page');
+    expect(visible()).not.toContain('Aucune Page');
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+  });
+
+  it('une seule Page : son nom, qui ouvre ses réglages', async () => {
+    answerPages([
+      {
+        id: 'p1',
+        meta_page_id: '1001',
+        name: 'Boutique Awa',
+        active: true,
+        lost: false,
+        out_of_plan: false,
+      },
+    ]);
+    renderShell('fr');
+    const link = await screen.findByRole('link', { name: /Boutique Awa/ });
+    expect(link.getAttribute('href')).toBe('/reglages/pages');
+    expect(visible()).not.toContain('Connecter une Page');
+  });
+
+  it('en anglais : aucun libellé français ne reste', async () => {
+    answerPages([]);
     renderShell('en');
     expect(visible()).toContain('Campaigns');
-    expect(visible()).toContain('No Page connected');
+    await waitFor(() => {
+      expect(visible()).toContain('Connect a Page');
+    });
     const french = ['Campagnes', 'Accueil', 'Réglages', 'Aucune Page', 'Passer à Pro', 'Aller au'];
     for (const word of french) expect(visible()).not.toContain(word);
   });

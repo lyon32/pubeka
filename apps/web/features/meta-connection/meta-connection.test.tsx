@@ -162,7 +162,15 @@ describe('fonctions pures', () => {
   it('kit de marque : mêmes limites que PUT …/brand-kit, champs vides → null, logo conservé', () => {
     const base = toFormValues(
       { colors: { primary: '#112233' }, whatsapp: '+237677000000', tone: 'bold' },
-      { id: 'p', meta_page_id: '1', name: 'P', active: true, ad_address: 'tu' },
+      {
+        id: 'p',
+        meta_page_id: '1',
+        name: 'P',
+        active: true,
+        lost: false,
+        out_of_plan: false,
+        ad_address: 'tu',
+      },
     );
     expect(BrandFormSchema.safeParse(base).success).toBe(true);
     const bad = BrandFormSchema.safeParse({

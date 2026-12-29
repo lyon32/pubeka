@@ -1,7 +1,7 @@
 // Ce que la page de campagne dit quand une pause, une reprise, une relance ou une actualisation n'aboutit pas. Les codes sont ceux de
 // la liste fermée (API_SPEC §4) ; le titre et le message d'une erreur de Meta sont déjà traduits par le serveur. Meta est appelé
 // d'abord : un échec veut toujours dire « rien n'a changé » (EC-META-07), et l'écran le dit.
-import { ApiError } from '../../lib/api';
+import { ApiError, isPageLost } from '../../lib/api';
 
 export type ControlFailureKind =
   | 'publish_disabled'
@@ -11,6 +11,7 @@ export type ControlFailureKind =
   | 'billing_still_failing'
   | 'payment_method'
   | 'stale'
+  | 'page_lost'
   | 'invalid_state'
   | 'read_only'
   | 'page_limit'
@@ -33,10 +34,12 @@ function text(value: unknown): string | undefined {
 /** Où aller régler une Page ou une équipe au-dessus de la formule, et le texte du bouton ; `null` pour les autres erreurs. */
 export function choiceLinkOf(kind: ControlFailureKind): {
   href: string;
-  action: 'page_limit_action' | 'choice_pages_action' | 'choice_members_action';
+  action:
+    'page_limit_action' | 'choice_pages_action' | 'choice_members_action' | 'page_lost_action';
 } | null {
   if (kind === 'page_limit') return { href: '/reglages/pages', action: 'page_limit_action' };
   if (kind === 'choice_pages') return { href: '/reglages/pages', action: 'choice_pages_action' };
+  if (kind === 'page_lost') return { href: '/reglages/comptes-meta', action: 'page_lost_action' };
   if (kind === 'choice_members')
     return { href: '/reglages/equipe', action: 'choice_members_action' };
   return null;
@@ -67,6 +70,7 @@ export function controlFailureOf(error: unknown): ControlFailure {
         ? { kind: 'meta_unreachable' }
         : { kind: 'meta_known', ...known };
     case 'conflict':
+      if (isPageLost(error)) return { kind: 'page_lost' };
       return { kind: meta.reason === 'invalid_transition' ? 'invalid_state' : 'stale' };
     case 'workspace_read_only':
     case 'workspace_suspended':

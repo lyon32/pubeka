@@ -11,6 +11,7 @@ export type PublishFailureKind =
   | 'not_connected'
   | 'quota'
   | 'page_limit'
+  | 'page_lost'
   /** Le choix des Pages (ou des membres) manque après une baisse de formule : publier reste refusé jusqu'au choix. */
   | 'choice_pages'
   | 'choice_members'
@@ -174,6 +175,7 @@ function failureOf(
     case 'workspace_locked':
       return { kind: 'read_only' };
     case 'conflict': {
+      if (meta.reason === 'page_lost') return { kind: 'page_lost' };
       if (meta.reason === 'fx_changed')
         return { kind: 'total_changed', newTotal: newTotalOf(meta.new_total) ?? null };
       if (meta.reason === 'ad_account_changed') {

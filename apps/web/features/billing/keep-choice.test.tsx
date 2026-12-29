@@ -77,7 +77,7 @@ interface Call {
   body: unknown;
 }
 
-function setup(opts: { billing?: Billing; checkout?: () => Response } = {}) {
+function setup(opts: { billing?: Billing; checkout?: () => Response; lost?: string } = {}) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -103,7 +103,9 @@ function setup(opts: { billing?: Billing; checkout?: () => Response } = {}) {
       if (url.endsWith('/plan-choice')) {
         return Promise.resolve(
           Response.json({
-            pages: PAGES.data.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name })),
+            pages: PAGES.data
+              .filter((p) => p.active)
+              .map((p) => ({ id: p.id, name: p.name, lost: p.id === opts.lost })),
             members: MEMBERS.data,
           }),
         );
@@ -222,6 +224,20 @@ describe('fenêtre « Avant de payer » : choix des Pages et de l’équipe', ()
       keep_page_ids: [P3],
       keep_member_ids: [],
     });
+  });
+
+  it('APPFLOW §2.1 : une Page perdue chez Meta est grisée, non cochable, avec sa raison, et ne se choisit jamais', async () => {
+    setup({ lost: P3 });
+    renderPage();
+    const dialog = await openDialog('Payer Starter');
+    await within(dialog).findByText('Choisis ce que tu gardes');
+    const lost = within(dialog).getByRole('radio', { name: /Page 3/ });
+    expect((lost as HTMLInputElement).disabled).toBe(true);
+    expect(within(dialog).getByText('Page perdue chez Meta')).toBeTruthy();
+    fireEvent.click(lost);
+    expect((lost as HTMLInputElement).checked).toBe(false);
+    expect(within(dialog).getByText('0 sur 1 choisie')).toBeTruthy();
+    expect(payButton(dialog).hasAttribute('disabled')).toBe(true);
   });
 
   it('EC-TEAM-07 : le propriétaire est montré non retirable, les autres se cochent, jamais plus que la formule', async () => {

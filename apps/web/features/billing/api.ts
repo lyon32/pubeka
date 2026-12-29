@@ -111,7 +111,7 @@ const LedgerPageSchema = z.object({
 
 /** Ce que l'étape « Choisis ce que tu gardes » affiche : permis même quand l'espace est verrouillé (c'est là qu'on paie), contrairement aux listes de Pages et d'équipe. */
 const PlanChoiceSchema = z.object({
-  pages: z.array(z.object({ id: z.string(), name: z.string() })),
+  pages: z.array(z.object({ id: z.string(), name: z.string(), lost: z.boolean().default(false) })),
   members: z.array(MemberSchema),
 });
 export const planChoiceKey = (ws: string) => ['ws', ws, 'plan-choice'] as const;

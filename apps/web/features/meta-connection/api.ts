@@ -64,6 +64,10 @@ export const PageSchema = z.object({
   meta_page_id: z.string(),
   name: z.string(),
   active: z.boolean(),
+  /** Page perdue chez Meta : jamais vrai en même temps que `out_of_plan`. */
+  lost: z.boolean().default(false),
+  /** Page inactive parce que la limite de la formule est atteinte. Inactive simple : `lost` et `out_of_plan` faux. */
+  out_of_plan: z.boolean().default(false),
   instagram_linked: z.boolean().optional(),
   whatsapp_linked: z.boolean().optional(),
   ad_language: z.enum(['fr', 'en']).optional(),

@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../../lib/api';
+import { ApiError, isPageLost } from '../../lib/api';
+import { isUsablePage } from '../shell/page-choice';
+import { usePageChoice } from '../shell/use-page-choice';
 import { useWizardStore } from '../../stores/wizard-store';
 import { usePages } from '../meta-connection/api';
 import { UploadFailedError, uploadFile, useStartAnalysis } from './api';
@@ -44,6 +46,7 @@ export type StartErrorKey =
   | 'file_gone'
   | 'rate_limited'
   | 'forbidden'
+  | 'page_lost'
   | 'unavailable'
   | 'generic';
 
@@ -54,6 +57,7 @@ export function startErrorKey(
 ): StartErrorKey {
   if (error instanceof UploadFailedError) return 'unavailable';
   if (!(error instanceof ApiError)) return 'generic';
+  if (isPageLost(error)) return 'page_lost';
   switch (error.code) {
     case 'unsafe_url':
       return 'unsafe_url';
@@ -179,8 +183,11 @@ export function SourcesStep({ workspaceId, onStarted }: SourcesStepProps): React
   const [showErrors, setShowErrors] = useState(false);
   const keyRef = useRef<{ signature: string; key: string } | null>(null);
 
-  const activePages = pages.data?.data.filter((p) => p.active) ?? [];
-  const pageId = draft.pageId === '' ? (activePages[0]?.id ?? '') : draft.pageId;
+  // Une Page perdue ou hors formule ne se propose pas ; par défaut, la Page affichée dans le menu « Page ».
+  const choice = usePageChoice(workspaceId);
+  const activePages = pages.data?.data.filter(isUsablePage) ?? [];
+  const pageId =
+    draft.pageId === '' ? (choice.current?.id ?? activePages[0]?.id ?? '') : draft.pageId;
   const effective: Draft = { ...draft, pageId };
   const errors = validateDraft(effective);
   const errorOf = (field: DraftError['field']): DraftError | undefined =>
