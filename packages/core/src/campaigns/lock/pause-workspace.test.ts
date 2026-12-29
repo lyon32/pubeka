@@ -171,6 +171,25 @@ describe('EC-CAMP-09, TR-PLA-08 — Pages non gardées : seules leurs publicité
     expect(t.fake.pauseAttempts).toBe(1);
   });
 
+  it('EC-META-03 : la pub d’une Page PERDUE chez Meta (inactive, `lost_at` posé) est mise en pause comme celle d’une Page quittée ; celle de la Page gardée non', async () => {
+    const t = lockWorld();
+    const lost = await t.add('active');
+    const kept = await t.add('active');
+    leave(t, lost);
+    Object.assign(t.w.db.rows('pages').find((p) => p.id === OLD_PAGE) ?? {}, {
+      lost_at: NOW.toISOString(),
+    });
+    const report = await pagesRun(t, { source: 'poll' });
+    expect(report).toMatchObject({ paused: 1, failed: [] });
+    expect(t.metaStatus(lost)).toBe('paused');
+    expect(rowOf(t.w.db, lost).status).toBe('paused');
+    expect(events(t, lost)).toMatchObject([
+      { payload: { reason: 'page_inactive', from: 'active' } },
+    ]);
+    expect(t.metaStatus(kept)).toBe('active');
+    expect(rowOf(t.w.db, kept).status).toBe('active');
+  });
+
   it('aucune Page inactive : aucun appel à Meta', async () => {
     const t = lockWorld();
     await t.add('active');
