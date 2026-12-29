@@ -16,6 +16,7 @@ import {
   ok,
   sealedRow,
 } from './meta.test-helper';
+import type { FakeResponse } from '../fake-client.test-helper';
 
 const ACCOUNT_ROWS = ok([
   { id: 'a1', meta_ad_account_id: 'act_100000000001', is_active: true, name: 'Compte de test' },
@@ -26,7 +27,11 @@ const PAGE_ROWS = ok([
 
 /** Ce que `runMetaHealthCheck` demande à la base, dans l'ordre, quand tout va bien. */
 function happySvc(): FakeClient {
-  return new FakeClient().reply(
+  return new FakeClient().reply(...happyReplies());
+}
+
+function happyReplies(): FakeResponse[] {
+  return [
     sealedRow(),
     ...STARTER_PLAN,
     ok(null), // upsert comptes
@@ -41,7 +46,7 @@ function happySvc(): FakeClient {
     ok(null), // compte : moyen de paiement
     ok(null), // Page : Instagram, WhatsApp
     ok(null), // bilan enregistré
-  );
+  ];
 }
 
 describe('runMetaHealthCheck', () => {
@@ -79,9 +84,15 @@ describe('runMetaHealthCheck', () => {
     );
     expect(writes.map((c) => c.target)).toEqual(['ad_accounts', 'pages', 'meta_connections']);
     expect(writes[0]?.ops).toContainEqual(['update', { has_payment_method: true }]);
+    // WhatsApp et Instagram de CETTE Page, lus chez Meta : le numéro est enregistré (E.164), jamais montré ni journalisé.
     expect(writes[1]?.ops).toContainEqual([
       'update',
-      { instagram_account_id: null, whatsapp_linked: true },
+      {
+        instagram_account_id: '17841400000000001',
+        whatsapp_linked: true,
+        whatsapp_number: '+237650198196',
+        whatsapp_checked_at: NOW.toISOString(),
+      },
     ]);
     expect(writes[2]?.ops).toContainEqual([
       'update',
@@ -133,7 +144,12 @@ describe('runMetaHealthCheck', () => {
     );
     expect(pages?.ops).toContainEqual([
       'update',
-      { instagram_account_id: '300000000001', whatsapp_linked: false },
+      {
+        instagram_account_id: '300000000001',
+        whatsapp_linked: false,
+        whatsapp_number: null,
+        whatsapp_checked_at: NOW.toISOString(),
+      },
     ]);
     const account = svc.calls.find(
       (c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update'),
@@ -342,5 +358,184 @@ describe('runMetaHealthCheck', () => {
       runMetaHealthCheck(memberCtx(db, new FakeClient(), role, access), CONN, metaDeps()),
     ).rejects.toMatchObject({ code });
     expect(db.calls).toHaveLength(0);
+  });
+});
+
+/** Plusieurs Pages listées : la synchronisation ne relit pas « Pages déjà connues » (elle n'active d'office que l'unique Page). */
+function multiPageReplies(rows: FakeResponse): FakeResponse[] {
+  const replies = happyReplies();
+  const known = replies.findIndex(
+    (r) => r.data !== null && JSON.stringify(r.data) === '[{"id":"p1"}]',
+  );
+  const at = replies.indexOf(PAGE_ROWS);
+  return [
+    ...replies.slice(0, known),
+    ...replies.slice(known + 1, at),
+    rows,
+    ...replies.slice(at + 1),
+  ];
+}
+
+describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni « non lié » (EC-META-07, EC-META-08)', () => {
+  const run = (connector: FakeMetaConnector, svc: FakeClient) =>
+    runMetaHealthCheck(
+      memberCtx(new FakeClient().reply(connectionRow()), svc),
+      CONN,
+      metaDeps(connector),
+    );
+  const pageUpdate = (svc: FakeClient) =>
+    svc.calls.find((c) => c.target === 'pages' && c.ops.some((op) => op[0] === 'update'));
+
+  it('EC-META-07 : WhatsApp illisible → la valeur précédente reste en base, la ligne dit « impossible de vérifier »', async () => {
+    const connector = new FakeMetaConnector();
+    connector.simulatePageLinks('200000000001', { whatsapp: { state: 'unknown' } });
+    const svc = happySvc();
+    const result = await run(connector, svc);
+    const update = pageUpdate(svc)?.ops.find((op) => op[0] === 'update')?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(update).toEqual({ instagram_account_id: '17841400000000001' });
+    expect(result.items.find((i) => i.key === 'whatsapp')).toEqual({
+      key: 'whatsapp',
+      ok: false,
+      recommended: true,
+      unknown: true,
+    });
+  });
+
+  it('EC-META-07 : Instagram et WhatsApp illisibles → aucune écriture sur la Page', async () => {
+    const connector = new FakeMetaConnector();
+    connector.simulatePageLinks('200000000001', {
+      whatsapp: { state: 'unknown' },
+      instagram: { state: 'unknown' },
+    });
+    const svc = new FakeClient().reply(
+      ...happyReplies().filter((_, i, all) => i !== all.length - 2),
+    );
+    await run(connector, svc);
+    expect(pageUpdate(svc)).toBeUndefined();
+  });
+
+  it('EC-META-08 : paiement illisible → has_payment_method devient null (inconnu), la ligne dit « impossible de vérifier »', async () => {
+    const connector = new FakeMetaConnector();
+    connector.simulatePaymentUnknown();
+    const svc = happySvc();
+    const result = await run(connector, svc);
+    const account = svc.calls.find(
+      (c) => c.target === 'ad_accounts' && c.ops.some((op) => op[0] === 'update'),
+    );
+    expect(account?.ops).toContainEqual(['update', { has_payment_method: null }]);
+    expect(result.items.find((i) => i.key === 'payment_method')).toEqual({
+      key: 'payment_method',
+      ok: false,
+      unknown: true,
+    });
+  });
+
+  it('EC-META-08 : compte personnel sans portefeuille → utilisable, la ligne est verte avec la note « compte personnel »', async () => {
+    const connector = new FakeMetaConnector();
+    connector.simulatePersonalAccount();
+    const result = await run(connector, happySvc());
+    expect(result.items.find((i) => i.key === 'business_portfolio')).toEqual({
+      key: 'business_portfolio',
+      ok: true,
+      note: 'personal_account',
+    });
+    expect(result.items.find((i) => i.key === 'ad_account')?.ok).toBe(true);
+  });
+
+  it('EC-META-07 : les AUTRES Pages actives sont relues aussi ; une erreur sur l’une n’empêche pas les autres', async () => {
+    const connector = new FakeMetaConnector();
+    connector.simulatePages([
+      { id: '200000000001', name: 'Boutique Awa', category: null },
+      { id: '200000000002', name: 'Salon Lyon', category: null },
+      { id: '200000000003', name: 'Troisième', category: null },
+    ]);
+    connector.simulatePageLinks('200000000002', {
+      whatsapp: { state: 'none' },
+      instagram: { state: 'linked', value: '17841400000000002' },
+    });
+    connector.simulatePageLinks('200000000003', {
+      whatsapp: { state: 'unknown' },
+      instagram: { state: 'unknown' },
+    });
+    const svc = new FakeClient().reply(
+      ...multiPageReplies(
+        ok([
+          { id: 'p1', meta_page_id: '200000000001', active: true, name: 'Boutique Awa' },
+          { id: 'p2', meta_page_id: '200000000002', active: true, name: 'Salon Lyon' },
+          { id: 'p3', meta_page_id: '200000000003', active: true, name: 'Troisième' },
+          { id: 'p4', meta_page_id: '200000000004', active: false, name: 'Inactive' },
+        ]),
+      ),
+      ok(null), // Page p2
+    );
+    const result = await run(connector, svc);
+    // Seules les Pages ACTIVES autres que la Page contrôlée sont relues : ni l'inactive, ni la Page déjà contrôlée.
+    expect(connector.linksReadFor).toEqual(['200000000002', '200000000003']);
+    const updates = svc.calls.filter(
+      (c) => c.target === 'pages' && c.ops.some((op) => op[0] === 'update'),
+    );
+    expect(updates).toHaveLength(2); // la Page contrôlée et p2 ; p3 est illisible : rien n'est écrit
+    expect(updates[1]?.ops).toContainEqual(['eq', 'id', 'p2']);
+    expect(updates[1]?.ops).toContainEqual([
+      'update',
+      {
+        instagram_account_id: '17841400000000002',
+        whatsapp_linked: false,
+        whatsapp_number: null,
+        whatsapp_checked_at: NOW.toISOString(),
+      },
+    ]);
+    // Le bilan montré reste celui de la Page contrôlée.
+    expect(result.page).toEqual({ name: 'Boutique Awa' });
+    expect(JSON.stringify(result)).not.toContain('237650198196');
+  });
+
+  it('EC-META-07 : la relecture des autres Pages en panne (hors jeton) ne fait pas échouer le bilan', async () => {
+    const connector = new FakeMetaConnector();
+    connector.simulatePages([
+      { id: '200000000001', name: 'Boutique Awa', category: null },
+      { id: '200000000002', name: 'Salon Lyon', category: null },
+    ]);
+    connector.simulateLinksFailure(new AppError('meta_error'));
+    const svc = new FakeClient().reply(
+      ...multiPageReplies(
+        ok([
+          { id: 'p1', meta_page_id: '200000000001', active: true, name: 'Boutique Awa' },
+          { id: 'p2', meta_page_id: '200000000002', active: true, name: 'Salon Lyon' },
+        ]),
+      ),
+    );
+    const result = await run(connector, svc);
+    expect(result.page).toEqual({ name: 'Boutique Awa' });
+    expect(pageUpdate(svc)).toBeDefined();
+  });
+
+  it('EC-META-01 : un jeton refusé pendant la relecture des autres Pages marque la connexion « expired »', async () => {
+    const connector = new FakeMetaConnector();
+    connector.simulatePages([
+      { id: '200000000001', name: 'Boutique Awa', category: null },
+      { id: '200000000002', name: 'Salon Lyon', category: null },
+    ]);
+    connector.simulateLinksFailure(new AppError('meta_token_expired'));
+    const svc = new FakeClient().reply(
+      ...multiPageReplies(
+        ok([
+          { id: 'p1', meta_page_id: '200000000001', active: true, name: 'Boutique Awa' },
+          { id: 'p2', meta_page_id: '200000000002', active: true, name: 'Salon Lyon' },
+        ]),
+      ),
+      ok(null),
+    );
+    await expect(run(connector, svc)).rejects.toMatchObject({ code: 'meta_token_expired' });
+    expect(
+      svc.calls.some(
+        (c) =>
+          c.target === 'meta_connections' &&
+          c.ops.some((op) => op[0] === 'update' && JSON.stringify(op[1]).includes('expired')),
+      ),
+    ).toBe(true);
   });
 });

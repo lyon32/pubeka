@@ -15,6 +15,7 @@ export type MetaAccountConnector = Pick<
   | 'listPages'
   | 'listGrantedPermissions'
   | 'healthCheck'
+  | 'readPagesLinks'
 >;
 
 export interface MetaDeps {

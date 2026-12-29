@@ -220,10 +220,33 @@ describe('syncMetaAssets : Pages', () => {
     const [, rows, options] = pages[0]?.ops.find((op) => op[0] === 'upsert') ?? [];
     expect(options).toEqual({ onConflict: 'workspace_id,meta_page_id' });
     expect(rows).toEqual([
-      { workspace_id: WS, meta_page_id: '200000000001', name: 'Page 1' },
-      { workspace_id: WS, meta_page_id: '200000000002', name: 'Page 2' },
+      { workspace_id: WS, meta_page_id: '200000000001', name: 'Page 1', can_advertise: null },
+      { workspace_id: WS, meta_page_id: '200000000002', name: 'Page 2', can_advertise: null },
     ]);
     expect(targets(svc)).not.toContain('rpc:set_page_active');
+  });
+
+  it('EC-META-06 : le droit de publicité que Meta dit est enregistré (vrai, faux) ; absent = inconnu (null)', async () => {
+    const svc = noAccounts().reply(ok(null), ok([]));
+    await syncMetaAssets(
+      svc.asService(),
+      input(
+        [],
+        [
+          { ...page(1), canAdvertise: true },
+          { ...page(2), canAdvertise: false },
+          { ...page(3), canAdvertise: null },
+          page(4),
+        ],
+        3,
+      ),
+    );
+    const upsert = svc.calls
+      .filter((c) => c.target === 'pages')[0]
+      ?.ops.find((op) => op[0] === 'upsert');
+    expect(
+      (upsert?.[1] as { can_advertise: boolean | null }[]).map((r) => r.can_advertise),
+    ).toEqual([true, false, null, null]);
   });
 
   it('EC-META-03 : une Page active qui n’est plus renvoyée par Meta est désactivée ET marquée perdue, jamais supprimée', async () => {

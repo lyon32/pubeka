@@ -95,4 +95,57 @@ describe('buildHealthItems', () => {
       guide_slug: GUIDE_SLUGS.page,
     });
   });
+
+  it('EC-META-07/08 : une lecture sans réponse est « inconnue » (ni vert ni rouge, sans guide), jamais « manquante »', () => {
+    const checks = allOk.map((i): HealthCheckItem =>
+      ['payment_method', 'instagram', 'whatsapp'].includes(i.key) ? { ...i, status: 'unknown' } : i,
+    );
+    const items = buildHealthItems({ hasAdAccount: true, hasPage: true, checks });
+    for (const key of ['payment_method', 'instagram', 'whatsapp'] as const) {
+      const line = items.find((i) => i.key === key);
+      expect(line).toMatchObject({ key, ok: false, unknown: true });
+      expect(line?.guide_slug).toBeUndefined();
+    }
+  });
+
+  it('EC-META-08 : un compte personnel sans portefeuille est utilisable : ligne verte, note « compte personnel », rien ne bloque', () => {
+    const checks: HealthCheckItem[] = [
+      ...allOk,
+      { key: 'business_portfolio', status: 'ok', detail: { personal: true } },
+    ];
+    const items = buildHealthItems({ hasAdAccount: true, hasPage: true, checks });
+    expect(items.find((i) => i.key === 'business_portfolio')).toEqual({
+      key: 'business_portfolio',
+      ok: true,
+      note: 'personal_account',
+    });
+    expect(items.filter((i) => !i.ok)).toEqual([]);
+  });
+
+  it('EC-META-08 : un portefeuille illisible est « inconnu » ; un compte inutilisable n’efface pas ce que Meta dit du portefeuille', () => {
+    const unusable = allOk.map((i): HealthCheckItem =>
+      i.key === 'ad_account' ? { ...i, status: 'warning' } : i,
+    );
+    const inPortfolio = buildHealthItems({
+      hasAdAccount: true,
+      hasPage: true,
+      checks: [
+        ...unusable,
+        { key: 'business_portfolio', status: 'ok', detail: { personal: false } },
+      ],
+    });
+    expect(inPortfolio.find((i) => i.key === 'business_portfolio')).toEqual({
+      key: 'business_portfolio',
+      ok: true,
+    });
+    const unreadable = buildHealthItems({
+      hasAdAccount: true,
+      hasPage: true,
+      checks: [...allOk, { key: 'business_portfolio', status: 'unknown' }],
+    });
+    expect(unreadable.find((i) => i.key === 'business_portfolio')).toMatchObject({
+      ok: false,
+      unknown: true,
+    });
+  });
 });

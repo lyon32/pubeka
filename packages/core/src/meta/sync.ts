@@ -186,6 +186,8 @@ async function syncPages(svc: ServiceClient, input: SyncInput): Promise<void> {
           workspace_id: workspaceId,
           meta_page_id: p.id,
           name: p.name.slice(0, 200),
+          // Droit de publicité tel que Meta le dit ; `tasks` absent = inconnu (null), jamais « sans droit ».
+          can_advertise: p.canAdvertise ?? null,
         })),
         { onConflict: 'workspace_id,meta_page_id' },
       ),
