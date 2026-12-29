@@ -643,6 +643,36 @@ const PAGES = {
 };
 
 describe('PagesPanel', () => {
+  it('APPFLOW §2.1 : l’état d’une Page a les mêmes mots que le menu « Page »', async () => {
+    const page = (id: string, name: string, over: Record<string, unknown>) => ({
+      id,
+      meta_page_id: `30000000000${id}`,
+      name,
+      active: false,
+      lost: false,
+      out_of_plan: false,
+      ...over,
+    });
+    stubApi({
+      'GET /pages': json({
+        data: [
+          page('1', 'Active', { active: true }),
+          page('2', 'Perdue', { lost: true }),
+          page('3', 'Trop', { out_of_plan: true }),
+          page('4', 'Libre', {}),
+        ],
+        quotas: { pages_active: 1, pages_limit: 1 },
+      }),
+    });
+    wrap(<PagesPanel workspaceId={WS} role="owner" />);
+    await screen.findByText('Perdue');
+    expect(screen.getAllByText('Page perdue chez Meta').length).toBeGreaterThan(0);
+    expect(screen.getByText('Hors de ta formule')).toBeTruthy();
+    expect(screen.getByText('Pas activée')).toBeTruthy();
+    expect(screen.queryByText('Inactive')).toBeNull();
+    expect(screen.getByText('Active', { selector: 'span' })).toBeTruthy();
+  });
+
   it('TR-PLA-08 : liste les Pages et la limite de la formule, sans verrou de période', async () => {
     stubApi({ 'GET /pages': json(PAGES) });
     wrap(<PagesPanel workspaceId={WS} role="owner" />);

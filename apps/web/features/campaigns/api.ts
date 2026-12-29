@@ -219,11 +219,12 @@ export function useOverview(
   ws: string | null,
   range: 'week' | 'month',
   scope: 'page' | 'space' = 'page',
+  enabled = true,
 ) {
   const choice = usePageChoice(ws);
   const pageId = scope === 'page' ? choice.filterId : null;
   const pageKey = pageId ?? 'all';
-  const ready = scope === 'space' || choice.status === 'ready';
+  const ready = enabled && (scope === 'space' || choice.status === 'ready');
   const query = new URLSearchParams({ range });
   if (pageId !== null) query.set('page_id', pageId);
   return useQuery({

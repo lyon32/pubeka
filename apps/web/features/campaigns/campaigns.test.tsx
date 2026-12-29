@@ -515,7 +515,7 @@ describe('Bandeau du haut (PRD §10.1)', () => {
     expect(screen.getByText(/≈\s?60,00\s?\$/)).toBeTruthy();
   });
 
-  it('sans activité (que des brouillons) ou tant que ça charge : l’appel à l’action, jamais un faux zéro', async () => {
+  it('sans activité nulle part (que des brouillons) : l’appel à l’action, une fois la lecture connue', async () => {
     stubApi(
       ROUTES({
         'GET /w/overview?range=week': json(
@@ -524,11 +524,72 @@ describe('Bandeau du haut (PRD §10.1)', () => {
       }),
     );
     mount(<TopBanner />);
-    expect(screen.getByText('Ta première campagne t’attend')).toBeTruthy();
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: 'Créer une campagne' })).toBeTruthy();
-    });
+    expect(await screen.findByRole('link', { name: 'Créer une campagne' })).toBeTruthy();
     expect(screen.queryByText('Campagnes actives')).toBeNull();
+  });
+
+  it('tant que ça charge : ni l’appel à l’action ni de chiffres (jamais une phrase qui apparaît puis disparaît)', () => {
+    stubApi({ 'GET /w/pages': () => new Response(null, { status: 404 }) });
+    mount(<TopBanner />);
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
+    expect(screen.queryByText('Campagnes actives')).toBeNull();
+  });
+
+  it('erreur de lecture : aucune phrase fausse', async () => {
+    const calls = stubApi(ROUTES({ 'GET /w/overview?range=week': json({}, 500) }));
+    mount(<TopBanner />);
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
+    expect(screen.queryByText('Campagnes actives')).toBeNull();
+  });
+
+  it('Page sans campagne alors qu’une autre Page en a : aucun bandeau (jamais « Ta première campagne t’attend »)', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+      'GET /w/overview?range=week': json(overview()),
+    });
+    mount(<TopBanner />);
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
+    expect(screen.queryByText('Campagnes actives')).toBeNull();
+  });
+
+  it('Page sans campagne et espace vraiment vide : l’appel à l’action', async () => {
+    window.localStorage.clear();
+    stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: emptyOverview(),
+      'GET /w/overview?range=week': emptyOverview(),
+    });
+    mount(<TopBanner />);
+    expect(await screen.findByText('Ta première campagne t’attend')).toBeTruthy();
+  });
+
+  it('changer de Page : la phrase n’apparaît pas pendant la lecture de l’espace', async () => {
+    window.localStorage.clear();
+    const calls = stubApi({
+      'GET /w/pages': twoPages(),
+      [`GET /w/overview?range=week&page_id=${PAGE_A}`]: json(overview()),
+      [`GET /w/overview?range=week&page_id=${PAGE_B}`]: emptyOverview(),
+      'GET /w/overview?range=week': json(overview()),
+    });
+    mount(<TopBanner />);
+    await screen.findByText('Campagnes actives');
+    act(() => {
+      usePageStore.getState().choose(`u1:${WS}`, PAGE_B);
+    });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/w/overview?range=week')).toBe(true);
+    });
+    expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
   });
 
   it('en anglais', async () => {

@@ -20,6 +20,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ApiError, isPageLost } from '../../lib/api';
 import { ChoiceList } from '../billing/choice-list';
 import { toggleId } from '../billing/keep-model';
+import { pageAvailability } from '../shell/page-choice';
 import { useRenewalMessage, useWorkspaceWritable } from '../shell/use-writable';
 import {
   useLiveAdsOf,
@@ -207,6 +208,9 @@ function PageRow({
   const t = useTranslations('meta.pages');
   const writable = useWorkspaceWritable();
   const canEdit = (role === 'owner' || role === 'editor') && writable;
+  // Mêmes états, mêmes mots que le menu « Page » (APPFLOW §2.1).
+  const reason = useTranslations('shell.page_selector.reason');
+  const state = pageAvailability(page);
   return (
     <li className="flex flex-col gap-4 px-4 py-4 sm:px-6">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
@@ -228,13 +232,7 @@ function PageRow({
             page.active ? 'border-focus border-2' : 'border-line text-muted',
           )}
         >
-          {page.lost
-            ? t('state_lost')
-            : page.out_of_plan
-              ? t('state_out_of_plan')
-              : page.active
-                ? t('active')
-                : t('inactive')}
+          {state === 'available' ? t('active') : reason(state)}
         </span>
       </div>
       {page.lost ? (

@@ -880,7 +880,6 @@
       "count": "{active} sur {limit, plural, one {# Page active} other {# Pages actives}}",
       "limit_reached": "Tu es au maximum de ta formule. Change de Page active, ou passe à la formule supérieure.",
       "active": "Active",
-      "inactive": "Inactive",
       "instagram_linked": "Instagram lié",
       "instagram_missing": "Pas d’Instagram",
       "whatsapp_linked": "WhatsApp lié",
@@ -933,8 +932,6 @@
         "pending": "Pubeka n’a pas encore pu mettre en pause les publicités des Pages que tu as quittées. Il continue d’essayer : regarde leur état dans tes campagnes."
       },
       "change_open": "Changer de Page active",
-      "state_lost": "Page perdue chez Meta",
-      "state_out_of_plan": "Hors de ta formule",
       "reconnect": "Reconnecter Meta"
     },
     "brand": {

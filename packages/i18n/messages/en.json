@@ -880,7 +880,6 @@
       "count": "{active} of {limit, plural, one {# active Page} other {# active Pages}}",
       "limit_reached": "You are at the maximum of your plan. Switch your active Page, or move to the next plan.",
       "active": "Active",
-      "inactive": "Inactive",
       "instagram_linked": "Instagram linked",
       "instagram_missing": "No Instagram",
       "whatsapp_linked": "WhatsApp linked",
@@ -933,8 +932,6 @@
         "pending": "Pubeka has not been able to pause the ads of the Pages you left yet. It keeps trying: check their status in your campaigns."
       },
       "change_open": "Switch active Page",
-      "state_lost": "Page lost at Meta",
-      "state_out_of_plan": "Outside your plan",
       "reconnect": "Reconnect Meta"
     },
     "brand": {
