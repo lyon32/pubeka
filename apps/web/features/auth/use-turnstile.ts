@@ -110,8 +110,8 @@ export function useTurnstile(siteKey: string | undefined): Captcha {
     if (container === null) return;
     const apply = (): void => {
       const idle = container.getBoundingClientRect().height === 0;
-      container.style.position = idle ? 'absolute' : '';
-      container.style.insetInline = idle ? '0' : '';
+      container.style.setProperty('position', idle ? 'absolute' : 'static');
+      container.style.setProperty('inset-inline', idle ? '0' : 'auto');
     };
     apply();
     const observer = new ResizeObserver(apply);
