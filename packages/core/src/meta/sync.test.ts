@@ -242,7 +242,7 @@ describe('syncMetaAssets : Pages', () => {
       ),
     );
     const upsert = svc.calls
-      .filter((c) => c.target === 'pages')[0]
+      .find((c) => c.target === 'pages')
       ?.ops.find((op) => op[0] === 'upsert');
     expect(
       (upsert?.[1] as { can_advertise: boolean | null }[]).map((r) => r.can_advertise),

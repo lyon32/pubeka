@@ -99,7 +99,7 @@ export function buildHealthItems(args: {
     'business_portfolio',
     portfolioOk,
     waiting('business_portfolio'),
-    portfolio !== undefined && portfolio.status === 'unknown',
+    portfolio?.status === 'unknown',
   );
   const items: HealthItem[] = [
     portfolioOk && portfolio?.detail?.personal === true && !waiting('business_portfolio')
