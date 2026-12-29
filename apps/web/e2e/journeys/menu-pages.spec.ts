@@ -202,3 +202,27 @@ test('APPFLOW §2.1 : avant de payer une formule plus petite, une Page perdue ch
   await shoot(page, 'menu-8-avant-paiement', info, { dialog: true });
   expect(errors).toEqual([]);
 });
+
+test('APPFLOW §2.1 : aucune Page active parmi plusieurs : le texte du menu est lisible en entier', async ({
+  page,
+}, info) => {
+  const errors = watchConsole(page);
+  const { workspaceId } = await newOwner(page);
+  await setSubscription(workspaceId, {
+    plan: 'pro',
+    status: 'active',
+    startedDaysAgo: 2,
+    endsInDays: 28,
+  });
+  await seedPage(workspaceId, 'Boutique Awa', false);
+  await seedPage(workspaceId, 'Salon Awa', false);
+  await page.goto('/');
+  const trigger = menu(page);
+  await expect(trigger).toContainText('Aucune Page active', { timeout: 20_000 });
+  // Rien n'est coupé : le texte tient dans sa boîte (aucune ellipse).
+  const label = trigger.getByText('Aucune Page active');
+  const clipped = await label.evaluate((element) => element.scrollWidth > element.clientWidth);
+  expect(clipped).toBe(false);
+  await shoot(page, 'menu-9-aucune-active', info);
+  expect(errors).toEqual([]);
+});

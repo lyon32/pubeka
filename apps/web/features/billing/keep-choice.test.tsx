@@ -288,13 +288,13 @@ describe('fenêtre « Avant de payer » : choix des Pages et de l’équipe', ()
     expect(alert.textContent).toContain('n’est plus accessible chez Meta');
     // La fenêtre reste ouverte, [Payer] est là mais inactif tant que le choix est incomplet.
     await waitFor(() => {
-      expect(
-        (within(dialog).getByRole('radio', { name: /Page 3/ }) as HTMLInputElement).disabled,
-      ).toBe(true);
+      expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /Page 3/ }).disabled).toBe(
+        true,
+      );
     });
-    expect(
-      (within(dialog).getByRole('radio', { name: /Page 3/ }) as HTMLInputElement).checked,
-    ).toBe(false);
+    expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /Page 3/ }).checked).toBe(
+      false,
+    );
     expect(within(dialog).getByText('Page perdue chez Meta')).toBeTruthy();
     expect(within(dialog).getByText('0 sur 1 choisie')).toBeTruthy();
     expect(payButton(dialog).hasAttribute('disabled')).toBe(true);

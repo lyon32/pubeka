@@ -57,7 +57,7 @@ export function ListMenu({
         )}
       >
         {selected === undefined ? (
-          <span className="text-muted flex-1 truncate font-semibold">{emptyLabel}</span>
+          <span className="text-muted min-w-0 flex-1 py-1.5 font-semibold">{emptyLabel}</span>
         ) : (
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold" title={selected.label}>

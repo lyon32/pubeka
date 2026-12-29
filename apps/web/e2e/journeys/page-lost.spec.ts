@@ -446,7 +446,7 @@ test('EC-META-03 : reprendre une publicité dont la Page est perdue après le ch
   expect(errors).toEqual([]);
 });
 
-test('EC-META-03 : payer avec une Page gardée perdue après l’ouverture de la fenêtre : 409 clair, liste relue, aucun paiement créé', async ({
+test('EC-META-03 : payer avec une Page gardée perdue après l’ouverture de la fenêtre : 409 clair, liste relue dans la fenêtre, puis un nouveau clic crée un seul paiement', async ({
   page,
 }, info) => {
   const errors = watchConsole(page, [
@@ -487,20 +487,21 @@ test('EC-META-03 : payer avec une Page gardée perdue après l’ouverture de la
     .getByRole('alert')
     .filter({ hasText: /Une des Pages n’est plus accessible chez Meta/ });
   await expect(refusal).toBeVisible({ timeout: 30_000 });
-  // Le refus ferme le paiement dans cette fenêtre (il ne reste que « Fermer »), mais rien n'est parti : ni paiement, ni session SasPay.
-  await expect(pay).toHaveCount(0);
-  await shoot(page, 'perdue-10-payer', info, { dialog: true });
+  // La fenêtre reste ouverte : la liste est relue sur place. Le message a le focus (annoncé), « Payer » est toujours là.
+  await expect(pay).toBeVisible();
+  await expect(refusal).toBeFocused();
   // Aucun paiement, aucune session SasPay : la ligne n'existe pas.
   expect(await rows(`payments?workspace_id=eq.${workspaceId}&select=id`)).toEqual([]);
   await expect(page).not.toHaveURL(/pay\.saspay\.test/);
-  // Le client ferme puis rouvre : la Page perdue ne compte plus, plus rien à choisir, [Payer] est de nouveau possible.
-  await dialog.getByRole('button', { name: 'Fermer' }).first().click();
-  await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Payer Starter' }).click();
-  const reopened = page.getByRole('dialog', { name: 'Avant de payer' });
-  await expect(reopened.getByRole('button', { name: 'Payer', exact: true })).toBeEnabled({
+  // La Page perdue ne compte plus : il ne reste qu'une Page vivante pour une formule d'une Page, le choix disparaît et [Payer] redevient possible.
+  await expect(dialog.getByRole('heading', { name: 'Choisis ce que tu gardes' })).toHaveCount(0, {
     timeout: 20_000,
   });
-  expect(await rows(`payments?workspace_id=eq.${workspaceId}&select=id`)).toEqual([]);
+  await expect(pay).toBeEnabled();
+  await shoot(page, 'perdue-10-payer', info, { dialog: true });
+  // Un nouveau clic est une NOUVELLE demande, sans fermer : un seul paiement est créé et le navigateur part chez SasPay.
+  await pay.click();
+  await expect(page).toHaveURL(/pay\.saspay\.test/, { timeout: 30_000 });
+  expect(await rows(`payments?workspace_id=eq.${workspaceId}&select=id`)).toHaveLength(1);
   expect(errors).toEqual([]);
 });
