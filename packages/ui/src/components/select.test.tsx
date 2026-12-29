@@ -112,6 +112,12 @@ describe('Select, usage normal', () => {
     ];
     render(<Select label="Compte" value="b" options={accounts} />);
     expect(selectedText('Compte')).toBe('Lyonact_222 · USD');
+    // Lecteur d'écran : le nom de chaque option contient aussi sa ligne secondaire.
+    expect(openSelect('Compte').map((o) => o.getAttribute('aria-label'))).toEqual([
+      'lyon, act_111 · XAF',
+      'Lyon, act_222 · USD',
+    ]);
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
     expect(optionTexts('Compte')).toEqual(['lyonact_111 · XAF', 'Lyonact_222 · USD']);
   });
 

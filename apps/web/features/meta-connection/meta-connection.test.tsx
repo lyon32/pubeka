@@ -362,6 +362,12 @@ describe('ConnectionPanel', () => {
         }),
       );
       expect(await screen.findByText('Compte vérifié : Lyon (act_100000000002)')).toBeTruthy();
+      // La liste des comptes est relue après le bilan : « moyen de paiement » de la carte suit le bilan, pas l'ancien état.
+      await waitFor(() => {
+        expect(
+          calls.filter((c) => c.method === 'GET' && c.path === '/ad-accounts').length,
+        ).toBeGreaterThanOrEqual(3);
+      });
       expect(calls.some((c) => c.method === 'POST' && c.path === '/ad-accounts/a2/activate')).toBe(
         true,
       );

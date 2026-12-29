@@ -94,7 +94,7 @@ export function Select({
             aria-describedby={error ? errorId : undefined}
             aria-disabled={safe['aria-disabled']}
             disabled={safe.disabled}
-            className="text-ink flex h-full min-w-0 flex-1 items-center gap-2 rounded-md bg-transparent px-4 text-left text-base outline-none disabled:opacity-60"
+            className="text-ink flex h-full min-w-0 flex-1 items-center gap-2 rounded-md bg-transparent px-4 text-left text-base outline-none disabled:opacity-60 [&>span:first-child]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:truncate"
             onFocus={safe.onFocus}
             onBlur={safe.onBlur}
             onClick={safe.onClick}
@@ -106,19 +106,17 @@ export function Select({
               if (safe.soft) event.preventDefault();
             }}
           >
-            <SelectPrimitive.Value
-              placeholder={placeholder ?? ''}
-              className="flex min-w-0 flex-1 items-baseline gap-2"
-            >
+            {/* Radix ignore `className` sur Value : la mise en page est sur le span intérieur, et le span de Radix peut rétrécir. */}
+            <SelectPrimitive.Value placeholder={placeholder ?? ''}>
               {selected === undefined ? null : (
-                <>
+                <span className="flex min-w-0 items-baseline gap-2">
                   <span className="truncate">{selected.label}</span>
                   {selected.description === undefined ? null : (
-                    <span className="text-meta text-muted min-w-0 flex-[0_1_auto] truncate">
+                    <span className="text-meta text-muted min-w-0 truncate">
                       {selected.description}
                     </span>
                   )}
-                </>
+                </span>
               )}
             </SelectPrimitive.Value>
             <SelectPrimitive.Icon asChild>
@@ -128,11 +126,12 @@ export function Select({
           <SelectPrimitive.Portal>
             <SelectPrimitive.Content
               position="popper"
+              tabIndex={0}
               sideOffset={6}
               collisionPadding={12}
-              className="border-line bg-panel text-ink shadow-float z-[60] max-h-[min(20rem,var(--radix-select-content-available-height))] w-(--radix-select-trigger-width) min-w-48 overflow-hidden rounded-md border"
+              className="border-line bg-panel text-ink shadow-float z-[60] max-h-[min(20rem,var(--radix-select-content-available-height))] w-(--radix-select-trigger-width) min-w-48 overflow-y-auto rounded-md border outline-none"
             >
-              <SelectPrimitive.Viewport className="p-1">
+              <SelectPrimitive.Viewport className="p-1" style={{ overflow: 'visible' }}>
                 {clearable === true && placeholder !== undefined ? (
                   <Item option={{ value: '', label: placeholder }} muted />
                 ) : null}
@@ -158,13 +157,18 @@ function Item({ option, muted }: { option: SelectOption; muted?: boolean }): Rea
     <SelectPrimitive.Item
       value={toInner(option.value)}
       textValue={option.label}
+      // Radix nomme l'option par son seul libellé : « lyon » et « Lyon » se liraient pareil. La ligne secondaire fait partie du nom.
+      aria-labelledby={undefined}
+      aria-label={
+        option.description === undefined ? option.label : `${option.label}, ${option.description}`
+      }
       {...(option.disabled === undefined ? {} : { disabled: option.disabled })}
       // Entrée ou Espace tenue : une activation par appui, sinon la liste se rouvre et rechange la valeur en boucle.
       onKeyDown={(event) => {
         if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
       }}
       className={cn(
-        'data-[highlighted]:bg-line flex min-h-11 cursor-pointer items-center gap-3 rounded-sm py-1.5 pr-2 pl-3 outline-none select-none',
+        'data-[highlighted]:bg-bg flex min-h-11 cursor-pointer items-center gap-3 rounded-sm py-1.5 pr-2 pl-3 outline-none select-none data-[highlighted]:shadow-[inset_3px_0_0_var(--color-focus)]',
         'data-[disabled]:text-muted data-[disabled]:cursor-not-allowed',
         muted ? 'text-muted' : null,
       )}
