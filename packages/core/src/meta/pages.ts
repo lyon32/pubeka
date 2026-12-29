@@ -19,6 +19,10 @@ export interface PageView {
   whatsapp_linked: boolean;
   ad_language: 'fr' | 'en';
   ad_address: 'vous' | 'tu';
+  /** Perdue chez Meta (droits perdus, retirée du portefeuille) : affichée, grisée, jamais choisie ni activée. */
+  lost: boolean;
+  /** Hors de la formule : non active (limite de la formule), et pas perdue. Une seule des deux raisons est vraie à la fois. */
+  out_of_plan: boolean;
 }
 
 export interface PagesView {
@@ -41,10 +45,11 @@ interface PageRow {
   whatsapp_linked: boolean;
   ad_language: string;
   ad_address: string;
+  lost_at: string | null;
 }
 
 const PAGE_COLUMNS =
-  'id, meta_page_id, name, active, instagram_account_id, whatsapp_linked, ad_language, ad_address';
+  'id, meta_page_id, name, active, instagram_account_id, whatsapp_linked, ad_language, ad_address, lost_at';
 
 /** Formule supérieure à proposer quand la limite est atteinte ; `null` pour la plus haute. */
 export function upgradeTarget(plan: PlanCode): PlanCode | null {
@@ -52,6 +57,7 @@ export function upgradeTarget(plan: PlanCode): PlanCode | null {
 }
 
 function toView(row: PageRow): PageView {
+  const lost = typeof row.lost_at === 'string';
   return {
     id: row.id,
     meta_page_id: row.meta_page_id,
@@ -61,7 +67,14 @@ function toView(row: PageRow): PageView {
     whatsapp_linked: row.whatsapp_linked,
     ad_language: row.ad_language === 'en' ? 'en' : 'fr',
     ad_address: row.ad_address === 'tu' ? 'tu' : 'vous',
+    lost,
+    out_of_plan: !row.active && !lost,
   };
+}
+
+/** Une Page perdue chez Meta ne se choisit ni ne s'active nulle part (EC-META-03) : 409 `conflict`, `meta.reason: page_lost`. */
+export function pageLost(): AppError {
+  return new AppError('conflict', { meta: { reason: 'page_lost' } });
 }
 
 /** `GET {ws}/pages` : tout membre voit les Pages (jamais le jeton de Page). */
@@ -130,6 +143,7 @@ export async function updatePage(
       }),
     );
     if (outcome === 'limit') throw pageLimitReached(plan);
+    if (outcome === 'lost') throw pageLost();
   }
 
   const settings = {
@@ -170,13 +184,13 @@ export async function replaceActivePages(
   assertWritable(ctx);
   const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
   if (new Set(pageIds).size > plan.maxPages) throw pageLimitReached(plan);
-  const deactivated = unwrap(
-    await ctx.svc.rpc('replace_active_pages', {
-      ws: ctx.workspace.id,
-      p_page_ids: [...pageIds],
-      p_max_pages: plan.maxPages,
-    }),
-  ).map((row) => row.deactivated_page_id);
+  const replaced = await ctx.svc.rpc('replace_active_pages', {
+    ws: ctx.workspace.id,
+    p_page_ids: [...pageIds],
+    p_max_pages: plan.maxPages,
+  });
+  if (replaced.error?.code === 'PL001') throw pageLost();
+  const deactivated = unwrap(replaced).map((row) => row.deactivated_page_id);
   const pause = await pauseInactivePageCampaigns(ctx, deps, ctx.workspace.id);
   return { ...(await listPages(ctx)), deactivated_page_ids: deactivated, pause };
 }

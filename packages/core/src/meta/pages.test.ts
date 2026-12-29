@@ -15,6 +15,7 @@ const PAGE = (over: Record<string, unknown> = {}) => ({
   whatsapp_linked: false,
   ad_language: 'fr',
   ad_address: 'vous',
+  lost_at: null,
   ...over,
 });
 const PRO_PLAN = [
@@ -59,16 +60,38 @@ describe('listPages', () => {
         whatsapp_linked: true,
         ad_language: 'en',
         ad_address: 'tu',
+        lost: false,
+        out_of_plan: false,
       },
       expect.objectContaining({
         id: 'p2',
         name: '200000000002',
         active: false,
+        lost: false,
+        out_of_plan: true,
       }),
     ]);
     expect(db.calls[0]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
     expect(db.calls).toHaveLength(1);
     expect(result.data[0]).not.toHaveProperty('locked_for_period');
+  });
+
+  it('EC-META-03 : une Page perdue chez Meta est rendue perdue, jamais « hors formule » (une seule raison à afficher)', async () => {
+    const db = new FakeClient().reply(
+      ok([
+        PAGE({ id: 'p1', active: false, lost_at: '2026-12-20T00:00:00Z' }),
+        PAGE({ id: 'p2', active: false }),
+        PAGE({ id: 'p3', active: true }),
+      ]),
+    );
+    const svc = new FakeClient().reply(...PRO_PLAN);
+    const result = await listPages(memberCtx(db, svc, 'viewer'));
+    expect(result.data.map((p) => [p.id, p.lost, p.out_of_plan])).toEqual([
+      ['p1', true, false],
+      ['p2', false, true],
+      ['p3', false, false],
+    ]);
+    expect(result.quotas).toEqual({ pages_active: 1, pages_limit: 3 });
   });
 
   it('sans abonnement : limite de Starter', async () => {
@@ -104,6 +127,15 @@ describe('updatePage', () => {
       code: 'page_limit_reached',
       opts: { meta: { pages_limit: 1, upgrade_to: 'pro' } },
     });
+    expect(db.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
+  });
+
+  it('EC-META-03 : activer une Page perdue chez Meta → 409 conflict page_lost, rien d’autre n’est écrit', async () => {
+    const db = dbWith(ok([]));
+    const svc = new FakeClient().reply(...PRO_PLAN, ok('lost'));
+    await expect(
+      updatePage(memberCtx(db, svc), 'p1', { active: true, ad_language: 'en' }),
+    ).rejects.toMatchObject({ code: 'conflict', opts: { meta: { reason: 'page_lost' } } });
     expect(db.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
   });
 
@@ -225,6 +257,17 @@ describe('EC-CAMP-03, TR-PLA-08 : remplacer les Pages actives d’un coup', () =
       opts: { meta: { pages_limit: 3, upgrade_to: 'business' } },
     });
     expect(svc.calls.some((c) => c.target === 'rpc:replace_active_pages')).toBe(false);
+  });
+
+  it('EC-META-03 : une Page perdue chez Meta dans la liste → 409 conflict page_lost, rien ne change, aucune pause', async () => {
+    const svc = new FakeClient().reply(...PRO_PLAN, {
+      data: null,
+      error: { code: 'PL001', message: 'Page perdue chez Meta' },
+    });
+    await expect(
+      replaceActivePages(memberCtx(new FakeClient(), svc), [P1], deps),
+    ).rejects.toMatchObject({ code: 'conflict', opts: { meta: { reason: 'page_lost' } } });
+    expect(svc.calls.some((c) => c.target === 'pages' || c.target === 'campaigns')).toBe(false);
   });
 
   it('une Page d’un autre espace → not_found, rien ne change, aucune pause', async () => {

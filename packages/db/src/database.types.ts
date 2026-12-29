@@ -1521,6 +1521,7 @@ export type Database = {
           ad_language: string;
           id: string;
           instagram_account_id: string | null;
+          lost_at: string | null;
           meta_page_id: string;
           name: string | null;
           pixel_ids: string[];
@@ -1534,6 +1535,7 @@ export type Database = {
           ad_language?: string;
           id?: string;
           instagram_account_id?: string | null;
+          lost_at?: string | null;
           meta_page_id: string;
           name?: string | null;
           pixel_ids?: string[];
@@ -1547,6 +1549,7 @@ export type Database = {
           ad_language?: string;
           id?: string;
           instagram_account_id?: string | null;
+          lost_at?: string | null;
           meta_page_id?: string;
           name?: string | null;
           pixel_ids?: string[];

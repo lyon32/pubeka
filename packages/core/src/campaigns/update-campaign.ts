@@ -149,15 +149,16 @@ export async function updateCampaign(
   if (row.status !== 'draft' && row.page_id !== null) {
     const page = await ctx.db
       .from('pages')
-      .select('active')
+      .select('active, lost_at')
       .eq('workspace_id', ctx.workspace.id)
       .eq('id', row.page_id)
       .maybeSingle();
     if (page.error !== null) throw new AppError('internal_error', { cause: page.error });
-    if (page.data?.active === false)
+    const lost = typeof page.data?.lost_at === 'string';
+    if (page.data !== null && (page.data.active === false || lost))
       await assertPageInPlan(
         { svc: ctx.svc, workspaceId: ctx.workspace.id },
-        page.data,
+        { active: page.data.active, lost },
         row.page_id,
       );
   }

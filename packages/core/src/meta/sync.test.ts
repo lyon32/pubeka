@@ -22,12 +22,20 @@ const page = (n: number): PlatformPage => ({
   name: `Page ${String(n)}`,
   category: null,
 });
-const input = (accounts: PlatformAdAccount[], pages: PlatformPage[], maxPages = 1) => ({
+const NOW = new Date('2026-12-29T10:00:00.000Z');
+const input = (
+  accounts: PlatformAdAccount[],
+  pages: PlatformPage[],
+  maxPages = 1,
+  pagesComplete = true,
+) => ({
   workspaceId: WS,
   connectionId: CONN,
   accounts,
   pages,
   maxPages,
+  pagesComplete,
+  now: NOW,
 });
 const targets = (svc: FakeClient): string[] => svc.calls.map((c) => c.target);
 
@@ -167,21 +175,79 @@ describe('syncMetaAssets : Pages', () => {
     expect(targets(svc)).not.toContain('rpc:set_page_active');
   });
 
-  it('EC-META-03 : une Page active qui n’est plus renvoyée par Meta est désactivée, jamais supprimée', async () => {
+  it('EC-META-03 : une Page active qui n’est plus renvoyée par Meta est désactivée ET marquée perdue, jamais supprimée', async () => {
     const svc = noAccounts().reply(
       ok(null),
       ok([
-        { id: 'p1', meta_page_id: '200000000001', active: true },
-        { id: 'lost', meta_page_id: '200000000099', active: true },
-        { id: 'idle', meta_page_id: '200000000098', active: false },
+        { id: 'p1', meta_page_id: '200000000001', active: true, lost_at: null },
+        { id: 'lost', meta_page_id: '200000000099', active: true, lost_at: null },
+        { id: 'idle', meta_page_id: '200000000098', active: false, lost_at: null },
       ]),
       ok(null),
     );
     await syncMetaAssets(svc.asService(), input([], [page(1), page(2)], 3));
     const update = svc.calls.find((c) => c.ops.some((op) => op[0] === 'update'));
-    expect(update?.ops).toContainEqual(['update', { active: false }]);
-    expect(update?.ops).toContainEqual(['in', 'id', ['lost']]);
+    expect(update?.ops).toContainEqual([
+      'update',
+      { active: false, lost_at: '2026-12-29T10:00:00.000Z' },
+    ]);
+    expect(update?.ops).toContainEqual(['in', 'id', ['lost', 'idle']]);
     expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'delete'))).toBe(false);
+  });
+
+  it('EC-META-03 : une Page déjà marquée perdue n’est pas remarquée (la date de la perte reste celle de la première fois)', async () => {
+    const svc = noAccounts().reply(
+      ok(null),
+      ok([
+        { id: 'p1', meta_page_id: '200000000001', active: true, lost_at: null },
+        {
+          id: 'gone',
+          meta_page_id: '200000000099',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+      ]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1)], 3));
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
+  });
+
+  it('EC-META-03 : une Page perdue que Meta renvoie de nouveau redevient normale (lost_at vidé), son état actif ne change pas', async () => {
+    const svc = noAccounts().reply(
+      ok(null),
+      ok([
+        {
+          id: 'back',
+          meta_page_id: '200000000001',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+        { id: 'p2', meta_page_id: '200000000002', active: true, lost_at: null },
+      ]),
+      ok(null),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1), page(2)], 3));
+    const update = svc.calls.find((c) => c.ops.some((op) => op[0] === 'update'));
+    expect(update?.ops).toContainEqual(['update', { lost_at: null }]);
+    expect(update?.ops).toContainEqual(['in', 'id', ['back']]);
+  });
+
+  it('EC-META-03 : une liste de Pages non garantie complète ne marque, ne désactive et ne rétablit aucune Page', async () => {
+    const svc = noAccounts().reply(
+      ok(null),
+      ok([
+        { id: 'p1', meta_page_id: '200000000001', active: true, lost_at: null },
+        { id: 'p9', meta_page_id: '200000000009', active: true, lost_at: null },
+        {
+          id: 'back',
+          meta_page_id: '200000000002',
+          active: false,
+          lost_at: '2026-12-01T00:00:00Z',
+        },
+      ]),
+    );
+    await syncMetaAssets(svc.asService(), input([], [page(1), page(2)], 3, false));
+    expect(svc.calls.some((c) => c.ops.some((op) => op[0] === 'update'))).toBe(false);
   });
 
   it('active d’office l’unique Page quand aucune n’est active et que la formule le permet', async () => {

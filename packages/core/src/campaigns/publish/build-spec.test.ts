@@ -38,6 +38,7 @@ function input(
       instagramAccountId: null,
       whatsappLinked: true,
       whatsappNumber: '+237650198196',
+      lost: false,
       pixelIds: ['123456789012'],
     },
     adAccount: {

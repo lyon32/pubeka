@@ -136,6 +136,8 @@ export async function runMetaHealthCheck(
       accounts,
       pages,
       maxPages: plan.maxPages,
+      pagesComplete: true, // le connecteur rend toute la liste ou échoue (jamais de liste partielle)
+      now: ctx.now(),
     });
 
     const adRows = unwrap(

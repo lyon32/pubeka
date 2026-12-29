@@ -13,6 +13,8 @@ export interface PageInfo {
   metaPageId: string;
   name: string | null;
   active: boolean;
+  /** Perdue chez Meta (EC-META-03) : ne publie, ne reprend et ne se modifie plus. */
+  lost: boolean;
   instagramAccountId: string | null;
   whatsappLinked: boolean;
   whatsappNumber: string | null;
@@ -96,7 +98,7 @@ async function loadPage(
   const found = await reader
     .from('pages')
     .select(
-      'id, meta_page_id, name, active, instagram_account_id, whatsapp_linked, whatsapp_number, pixel_ids',
+      'id, meta_page_id, name, active, lost_at, instagram_account_id, whatsapp_linked, whatsapp_number, pixel_ids',
     )
     .eq('workspace_id', workspaceId)
     .eq('id', pageId)
@@ -109,6 +111,7 @@ async function loadPage(
     metaPageId: row.meta_page_id,
     name: row.name,
     active: row.active,
+    lost: typeof row.lost_at === 'string',
     instagramAccountId: row.instagram_account_id,
     whatsappLinked: row.whatsapp_linked,
     whatsappNumber: row.whatsapp_number,

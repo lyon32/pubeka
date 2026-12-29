@@ -14,6 +14,12 @@ export interface SyncInput {
   pages: readonly PlatformPage[];
   /** Limite de Pages de la formule : sert à activer d'office l'unique Page d'un compte. */
   maxPages: number;
+  /**
+   * La liste des Pages est COMPLÈTE (le connecteur suit toute la pagination ou échoue). Seule une liste complète permet de dire qu'une
+   * Page est perdue ; jamais sur une erreur, un jeton expiré ou une liste partielle (EC-META-03).
+   */
+  pagesComplete: boolean;
+  now: Date;
 }
 
 /** Un seul compte ou une seule Page : on la choisit pour le client (il pourra changer). */
@@ -121,23 +127,42 @@ async function syncPages(svc: ServiceClient, input: SyncInput): Promise<void> {
     );
   }
 
-  // Page retirée du portefeuille ou droits perdus (EC-META-03) : désactivée, campagnes conservées.
+  // Page retirée du portefeuille ou droits perdus (EC-META-03), liste complète : marquée perdue (affichée, grisée, jamais choisie) et
+  // désactivée (elle libère sa place ; ses pubs sont mises en pause par la tâche). Campagnes conservées. Retrouvée : redevient normale.
   const rows = unwrap(
-    await svc.from('pages').select('id, meta_page_id, active').eq('workspace_id', workspaceId),
+    await svc
+      .from('pages')
+      .select('id, meta_page_id, active, lost_at')
+      .eq('workspace_id', workspaceId),
   );
   const listedIds = new Set(listed.map((p) => p.id));
-  const lost = rows.filter((p) => p.active && !listedIds.has(p.meta_page_id)).map((p) => p.id);
-  if (lost.length > 0) {
+  const missing = input.pagesComplete ? rows.filter((p) => !listedIds.has(p.meta_page_id)) : [];
+  const newlyLost = missing.filter((p) => typeof p.lost_at !== 'string').map((p) => p.id);
+  if (newlyLost.length > 0) {
     check(
       await svc
         .from('pages')
-        .update({ active: false })
+        .update({ active: false, lost_at: input.now.toISOString() })
         .eq('workspace_id', workspaceId)
-        .in('id', lost),
+        .in('id', newlyLost),
+    );
+  }
+  const back = input.pagesComplete
+    ? rows
+        .filter((p) => typeof p.lost_at === 'string' && listedIds.has(p.meta_page_id))
+        .map((p) => p.id)
+    : [];
+  if (back.length > 0) {
+    check(
+      await svc
+        .from('pages')
+        .update({ lost_at: null })
+        .eq('workspace_id', workspaceId)
+        .in('id', back),
     );
   }
 
-  const stillActive = rows.some((p) => p.active && !lost.includes(p.id));
+  const stillActive = rows.some((p) => p.active && !newlyLost.includes(p.id));
   const only = onlyOne(listed);
   if (!stillActive && only !== undefined && input.maxPages >= 1) {
     const row = rows.find((p) => p.meta_page_id === only.id);

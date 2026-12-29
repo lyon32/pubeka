@@ -96,22 +96,49 @@ export function pageTokenOrUser(
   return page?.accessToken ?? userToken;
 }
 
-/** Pages du jeton, avec leur jeton propre quand Meta le fournit. */
+/** Pages lues par requête, et nombre maximal de requêtes (2 000 Pages) : au-delà, la liste est refusée plutôt que rendue partielle. */
+const PAGES_PER_REQUEST = 100;
+const MAX_PAGES_REQUESTS = 20;
+const pagesEnvelope = z.looseObject({
+  data: z.array(pageSchema).optional(),
+  paging: z.looseObject({ next: z.string().optional() }).optional(),
+});
+
+/**
+ * Pages du jeton, avec leur jeton propre quand Meta le fournit. La liste est COMPLÈTE ou la lecture échoue : `paging.next` est suivi
+ * jusqu'à sa disparition (https://developers.facebook.com/docs/graph-api/results). Une liste partielle ferait croire qu'une Page est
+ * perdue (EC-META-03).
+ */
 export async function getUserPages(graph: GraphClient, accessToken: string): Promise<MetaPage[]> {
-  try {
-    const raw = await graph.get('me/accounts', {
-      fields: 'id,name,access_token,category,tasks',
-      access_token: accessToken,
-    });
-    return (dataOf(pageSchema).parse(raw).data ?? []).map((p) => ({
-      id: p.id,
-      name: p.name ?? p.id,
-      category: p.category ?? null,
-      accessToken: typeof p.access_token === 'string' ? p.access_token : null,
-    }));
-  } catch (error) {
-    throw new MetaOperationError('Impossible de récupérer les pages Facebook', error);
+  const pages: MetaPage[] = [];
+  let next: string | undefined;
+  for (let request = 0; request < MAX_PAGES_REQUESTS; request += 1) {
+    let parsed: z.infer<typeof pagesEnvelope>;
+    try {
+      const raw =
+        next === undefined
+          ? await graph.get('me/accounts', {
+              fields: 'id,name,access_token,category,tasks',
+              limit: PAGES_PER_REQUEST,
+              access_token: accessToken,
+            })
+          : await graph.get(next);
+      parsed = pagesEnvelope.parse(raw);
+    } catch (error) {
+      throw new MetaOperationError('Impossible de récupérer les pages Facebook', error);
+    }
+    for (const p of parsed.data ?? []) {
+      pages.push({
+        id: p.id,
+        name: p.name ?? p.id,
+        category: p.category ?? null,
+        accessToken: typeof p.access_token === 'string' ? p.access_token : null,
+      });
+    }
+    next = parsed.paging?.next;
+    if (next === undefined) return pages;
   }
+  throw new MetaOperationError('Liste des pages Facebook incomplète (trop de pages)');
 }
 
 // ═══ Ensembles de données (pixels) ══════════════════════════════════════════════════════════════════════════

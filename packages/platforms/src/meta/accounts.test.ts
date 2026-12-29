@@ -222,6 +222,29 @@ describe('Pages et permissions', () => {
     expect(graph.calls[0]?.params.fields).toMatch(/access_token/);
   });
 
+  it('EC-META-03 : suit la pagination de me/accounts jusqu’au bout (la liste rendue est complète)', async () => {
+    const graph = new FakeGraph((call) =>
+      call.params.after === undefined && call.path === 'me/accounts'
+        ? {
+            data: [{ id: 'P1' }],
+            paging: { next: 'https://graph.facebook.com/v23.0/me/accounts?after=C1&limit=100' },
+          }
+        : { data: [{ id: 'P2' }] },
+    );
+    const pages = await getUserPages(graph.client(), 'jeton');
+    expect(pages.map((p) => p.id)).toEqual(['P1', 'P2']);
+    expect(graph.calls).toHaveLength(2);
+    expect(graph.calls[0]?.params.limit).toBe('100');
+  });
+
+  it('EC-META-03 : une liste dont la fin n’est jamais atteinte est refusée, jamais rendue partielle', async () => {
+    const graph = new FakeGraph(() => ({
+      data: [{ id: 'P1' }],
+      paging: { next: 'https://graph.facebook.com/v23.0/me/accounts?after=C1' },
+    }));
+    await expect(getUserPages(graph.client(), 'jeton')).rejects.toThrow(/incompl/i);
+  });
+
   it('utilise le jeton de la Page quand il existe, sinon celui de l’utilisateur (repli d’AdFacile)', () => {
     expect(pageTokenOrUser({ accessToken: 'PAGE' }, 'USER')).toBe('PAGE');
     expect(pageTokenOrUser({ accessToken: null }, 'USER')).toBe('USER');

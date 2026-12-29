@@ -1098,8 +1098,10 @@ RLS : activée · 1 politique(s)
 | Index | Définition |
 |---|---|
 | campaigns_analysis_id_idx | `public.campaigns USING btree (analysis_id)` |
+| campaigns_draft_nopage_idx | `public.campaigns USING btree (workspace_id, created_at DESC, id DESC) WHERE ((page_id IS NULL) AND (status = 'draft'::campaign_status))` |
 | campaigns_live_idx | `public.campaigns USING btree (workspace_id) WHERE ((status = ANY (ARRAY['in_review'::campaign_status, 'active'::campaign_status, 'error'::campaign_status])) AND (meta_campaign_id IS NOT NULL))` |
 | campaigns_meta_campaign_id_idx | `public.campaigns USING btree (meta_campaign_id)` |
+| campaigns_page_created_idx | `public.campaigns USING btree (workspace_id, page_id, created_at DESC, id DESC)` |
 | campaigns_pause_reason_idx | `public.campaigns USING btree (workspace_id) WHERE (pause_reason IS NOT NULL)` |
 | campaigns_publish_key_idx | `public.campaigns USING btree (workspace_id, publish_idempotency_key) WHERE (publish_idempotency_key IS NOT NULL)` |
 | campaigns_publish_ref_uniq | `UNIQUE public.campaigns USING btree (workspace_id, publish_ref) WHERE (publish_ref IS NOT NULL)` |
@@ -1593,6 +1595,7 @@ RLS : activée · 1 politique(s)
 | ad_language | text | non | 'fr'::text |
 | ad_address | text | non | 'vous'::text |
 | active | boolean | non | false |
+| lost_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
