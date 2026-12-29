@@ -1,12 +1,14 @@
+'use client';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
+import { useFocusSafeDisabled } from '../lib/use-focus-safe-disabled';
 
 // DS §5 : principal (Lime, un seul par écran), secondaire (inversé), discret (bordure).
 // Hauteur 44 px sur téléphone, 48 px au-delà ; cible tactile ≥ 44 px (TR-ACC-03).
 export const buttonVariants = cva(
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 py-2 text-center text-base font-bold transition-colors motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0',
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 py-2 text-center text-base font-bold transition-colors motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -27,7 +29,37 @@ export const buttonVariants = cva(
 export type ButtonProps = ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & { asChild?: boolean };
 
-export function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+/**
+ * Un bouton focalisé qui se désactive pendant une action en attente reste focalisable en `aria-disabled` et ne fait rien (clic, Entrée,
+ * Espace, envoi du formulaire) : voir `useFocusSafeDisabled`. `asChild` (lien, ou bouton d'un parent comme DialogClose) : l'enfant garde
+ * ses propres gestionnaires, que Slot appelle avant les nôtres ; on n'y neutralise rien et `disabled` est transmis tel quel.
+ */
+export function Button({
+  className,
+  variant,
+  size,
+  asChild = false,
+  disabled,
+  onClick,
+  onFocus,
+  onBlur,
+  ...props
+}: ButtonProps) {
   const Comp = asChild ? Slot.Root : 'button';
-  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+  const safe = useFocusSafeDisabled<HTMLButtonElement>(disabled, { onClick, onFocus, onBlur });
+  return (
+    <Comp
+      className={cn(buttonVariants({ variant, size }), className)}
+      {...props}
+      {...(asChild
+        ? { disabled, 'aria-disabled': props['aria-disabled'], onClick, onFocus, onBlur }
+        : {
+            disabled: safe.disabled,
+            'aria-disabled': safe['aria-disabled'] ?? props['aria-disabled'],
+            onClick: safe.onClick,
+            onFocus: safe.onFocus,
+            onBlur: safe.onBlur,
+          })}
+    />
+  );
 }

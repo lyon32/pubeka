@@ -1,6 +1,6 @@
 // Liste déroulante native à étiquette encastrée (DS §5, même apparence que `Field`). Le
 // contrôle natif garde le clavier, le lecteur d'écran et le sélecteur du téléphone.
-import { cn } from '@pubeka/ui';
+import { cn, useFocusSafeDisabled } from '@pubeka/ui';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 
 export type SelectFieldProps = Omit<ComponentProps<'select'>, 'id'> & {
@@ -16,9 +16,15 @@ export function SelectField({
   options,
   placeholder,
   className,
+  disabled,
+  onChange,
+  onFocus,
+  onBlur,
   ...props
 }: SelectFieldProps): ReactNode {
   const id = useId();
+  // Désactivé pendant une action en attente : la liste garde le focus (`aria-disabled`, TR-ACC-01) sans rien changer ni s'ouvrir.
+  const safe = useFocusSafeDisabled<HTMLSelectElement>(disabled, { onFocus, onBlur });
   const errorId = `${id}-error`;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
@@ -40,6 +46,19 @@ export function SelectField({
           aria-describedby={error ? errorId : undefined}
           className="text-ink h-full min-w-0 flex-1 rounded-md bg-transparent px-4 text-base outline-none"
           {...props}
+          disabled={safe.disabled}
+          aria-disabled={safe['aria-disabled']}
+          onFocus={safe.onFocus}
+          onBlur={safe.onBlur}
+          onMouseDown={(event) => {
+            if (safe.soft) event.preventDefault();
+          }}
+          onKeyDown={(event) => {
+            if (safe.soft && event.key !== 'Tab') event.preventDefault();
+          }}
+          onChange={(event) => {
+            if (!safe.soft) onChange?.(event);
+          }}
         >
           {placeholder === undefined ? null : <option value="">{placeholder}</option>}
           {options.map((option) => (

@@ -1,7 +1,7 @@
 'use client';
 // Dépôt d'image du panneau « Créer un visuel » : un vrai bouton (le champ natif reste caché mais joignable au clavier),
 // l'aperçu de la photo, son nom, « Remplacer » et « Retirer », l'envoi en cours et l'erreur qui dit quoi faire.
-import { cn } from '@pubeka/ui';
+import { cn, useFocusSafeDisabled } from '@pubeka/ui';
 import { ImagePlus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type DragEvent, type ReactNode } from 'react';
@@ -26,6 +26,37 @@ export const isAcceptedType = (type: string): boolean =>
 export function formatSize(bytes: number): string {
   if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} Mo`;
   return `${String(Math.max(1, Math.round(bytes / 1000)))} Ko`;
+}
+
+/** Le champ de fichier caché. Pendant l'envoi il garde le focus (`aria-disabled`, TR-ACC-01) mais n'ouvre plus le sélecteur et ne prend rien. */
+function FilePicker({
+  disabled,
+  onFile,
+  label,
+}: {
+  disabled: boolean;
+  onFile: (file: File) => void;
+  label?: string;
+}): ReactNode {
+  const safe = useFocusSafeDisabled<HTMLInputElement>(disabled);
+  return (
+    <input
+      type="file"
+      accept={ACCEPTED_TYPES.join(',')}
+      disabled={safe.disabled}
+      aria-disabled={safe['aria-disabled']}
+      aria-label={label}
+      className="sr-only"
+      onClick={safe.onClick}
+      onFocus={safe.onFocus}
+      onBlur={safe.onBlur}
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (file !== undefined && !safe.soft) onFile(file);
+      }}
+    />
+  );
 }
 
 const pickClass =
@@ -72,17 +103,7 @@ export function AddFile({
         className,
       )}
     >
-      <input
-        type="file"
-        accept={ACCEPTED_TYPES.join(',')}
-        disabled={disabled}
-        className="sr-only"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (file !== undefined) onPick(file);
-        }}
-      />
+      <FilePicker disabled={disabled === true} onFile={onPick} />
       <ImagePlus aria-hidden="true" className="text-muted size-7" />
       <span className="font-bold">{title}</span>
       <span className="text-meta text-muted">
@@ -127,17 +148,10 @@ export function CampaignPhoto({
               disabled === true ? 'pointer-events-none opacity-50' : null,
             )}
           >
-            <input
-              type="file"
-              accept={ACCEPTED_TYPES.join(',')}
-              disabled={disabled}
-              aria-label={t('file_replace_label', { name: t('photo_campaign') })}
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file !== undefined) onReplace(file);
-              }}
+            <FilePicker
+              disabled={disabled === true}
+              onFile={onReplace}
+              label={t('file_replace_label', { name: t('photo_campaign') })}
             />
             {t('file_replace')}
           </label>
@@ -231,17 +245,10 @@ export function FileCard({
               busy || disabled === true ? 'pointer-events-none opacity-50' : null,
             )}
           >
-            <input
-              type="file"
-              accept={ACCEPTED_TYPES.join(',')}
+            <FilePicker
               disabled={busy || disabled === true}
-              aria-label={t('file_replace_label', { name })}
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file !== undefined) onReplace(file);
-              }}
+              onFile={onReplace}
+              label={t('file_replace_label', { name })}
             />
             {t('file_replace')}
           </label>
