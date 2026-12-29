@@ -102,6 +102,7 @@ describe('getReachEstimate', () => {
 
   it('Meta pas relié : « unavailable » (not_connected), sans appel', async () => {
     const { w, fake, deps } = setup({ draft: { ad_account_id: null } });
+    w.db.rows('ad_accounts').length = 0;
     fake.simulateEstimate({ lowerBound: 1, upperBound: 2 });
     expect(await getReachEstimate(w.ctx, w.campaignId, deps)).toMatchObject({
       reason: 'not_connected',

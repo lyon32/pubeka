@@ -319,18 +319,43 @@ export async function loadPhotos(
   });
 }
 
+/**
+ * Compte publicitaire d'une campagne : celui qu'elle porte ; à défaut, le compte ACTIF de l'espace, mais seulement tant que rien
+ * n'existe chez Meta (brouillon, ou erreur sans `meta_campaign_id`). Une campagne déjà créée chez Meta ne change JAMAIS de compte.
+ * Un brouillon qui porte déjà un compte le garde, même si un autre est devenu actif (décision de la personne).
+ */
+export async function resolveAdAccountId(
+  reader: DbClient,
+  workspaceId: string,
+  row: Pick<CampaignRow, 'ad_account_id'> & { status?: string; meta_campaign_id?: string | null },
+): Promise<string | null> {
+  if (row.ad_account_id !== null) return row.ad_account_id;
+  const neverAtMeta =
+    row.status === 'draft' || (row.status === 'error' && row.meta_campaign_id === null);
+  if (!neverAtMeta) return null;
+  const active = await reader
+    .from('ad_accounts')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .eq('is_active', true)
+    .maybeSingle();
+  if (active.error !== null) throw db(active.error);
+  return active.data?.id ?? null;
+}
+
 export async function loadPublishInputs(
   reader: DbClient,
   workspaceId: string,
   row: Pick<
     CampaignRow,
     'page_id' | 'ad_account_id' | 'analysis_id' | 'visual_source_id' | 'visual_id'
-  >,
+  > & { status?: string; meta_campaign_id?: string | null },
   now: Date,
 ): Promise<PublishInputs> {
+  const adAccountId = await resolveAdAccountId(reader, workspaceId, row);
   const [page, adAccount, businessAndSources] = await Promise.all([
     loadPage(reader, workspaceId, row.page_id),
-    loadAdAccount(reader, workspaceId, row.ad_account_id),
+    loadAdAccount(reader, workspaceId, adAccountId),
     loadBusiness(reader, workspaceId, row.analysis_id),
   ]);
   const connection =

@@ -20,6 +20,8 @@ import {
   type RunPublicationDeps,
 } from './run-publication';
 import {
+  AD_ROW,
+  CONN,
   KEY_A,
   META_AD_ACCOUNT,
   PHOTO_PATH,
@@ -164,6 +166,45 @@ describe('runPublication — succès', () => {
     });
     expect((await t.run()).outcome).toBe('accepted');
     expect([...t.fake.campaigns.values()][0]?.spec.account).toEqual({ code: 'EUR', perUsd: 0.9 });
+  });
+
+  it('deux comptes, brouillon sans compte, un compte choisi ensuite : Meta reçoit le BON compte, écrit sur la campagne', async () => {
+    const w = publishWorld({ draft: { ad_account_id: null } });
+    // Le deuxième compte existe, mais le choisi (actif) est le premier.
+    w.db.rows('ad_accounts').push({
+      id: 'ad2',
+      workspace_id: W,
+      is_active: false,
+      name: 'Autre compte',
+      meta_ad_account_id: 'act_999',
+      currency: 'EUR',
+      has_payment_method: true,
+      meta_connection_id: CONN,
+    });
+    await publishCampaign(
+      w.ctx,
+      w.campaignId,
+      { idempotencyKey: KEY_A, acceptLiability: true },
+      w.deps,
+    );
+    expect(rowOf(w.db, w.campaignId).ad_account_id).toBe(AD_ROW);
+    const fake = new FakeMetaConnector();
+    const svcCtx: ServiceCtx = { requestId: 'req_TASK', svc: w.db.asService(), now: () => NOW };
+    const outcome = await runPublication(
+      svcCtx,
+      { campaignId: w.campaignId, workspaceId: W },
+      {
+        connector: fake,
+        loadToken: () => Promise.resolve(TOKEN),
+        metaPublishEnabled: () => true,
+        beforeSpend: w.hooks.beforeSpend,
+        afterAccepted: w.hooks.afterAccepted,
+        release: w.hooks.release,
+      },
+    );
+    expect(outcome.outcome).toBe('accepted');
+    expect([...fake.campaigns.values()][0]?.spec.adAccountId).toBe(META_AD_ACCOUNT);
+    expect(rowOf(w.db, w.campaignId).ad_account_id).toBe(AD_ROW);
   });
 
   it('le jeton ne sort jamais : ni dans la ligne de la campagne, ni dans l’historique', async () => {

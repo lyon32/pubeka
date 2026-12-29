@@ -360,6 +360,11 @@ export async function publishCampaign(
         publish_phase: 'none',
         publish_started_at: ctx.now().toISOString(),
         publish_error: null,
+        // Le compte vu à l'écran est écrit sur la campagne, dans la MÊME écriture gardée (statut + version) : la tâche, les
+        // statistiques et la pause utilisent ce compte. Aucun autre compte n'est jamais remplacé.
+        ...(row.ad_account_id === null && inputs.adAccount !== null
+          ? { ad_account_id: inputs.adAccount.id }
+          : {}),
         quota_state: holding ? 'held' : row.quota_state,
         ...(input.copy === undefined ? {} : { copy: input.copy }),
       },

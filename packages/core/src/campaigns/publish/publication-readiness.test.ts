@@ -4,7 +4,19 @@ import { AppError } from '@pubeka/contracts';
 import { describe, expect, it } from 'vitest';
 import { W, PAGE } from '../campaigns.test-helper';
 import { getPublicationReadiness } from './publication-readiness';
-import { PHOTO_PATH, publishWorld, rowOf } from './publish.test-helper';
+import { CONN, PHOTO_PATH, publishWorld, rowOf } from './publish.test-helper';
+
+/** Un second compte publicitaire de l'espace, NON choisi. */
+const otherAccount = () => ({
+  id: 'ad2',
+  workspace_id: W,
+  is_active: false,
+  name: 'Autre compte',
+  meta_ad_account_id: 'act_2',
+  currency: 'EUR',
+  has_payment_method: true,
+  meta_connection_id: CONN,
+});
 
 describe('getPublicationReadiness', () => {
   it('un espace prêt : photo signée 15 minutes, clause à accepter, Meta prêt, Page active', async () => {
@@ -81,6 +93,7 @@ describe('getPublicationReadiness', () => {
 
   it('état de Meta : aucune connexion, expirée, moyen de paiement manquant ou inconnu', async () => {
     const none = publishWorld({ draft: { ad_account_id: null } });
+    none.db.rows('ad_accounts').length = 0;
     expect((await getPublicationReadiness(none.ctx, none.campaignId)).meta).toEqual({
       connection: 'none',
       ad_account: null,
@@ -116,6 +129,33 @@ describe('getPublicationReadiness', () => {
     });
     w.db.rows('ad_accounts').length = 0;
     expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.choose_ad_account).toBe(false);
+  });
+
+  it('brouillon sans compte, un compte devenu actif depuis : l’écran montre CE compte, pas « Choisis ton compte »', async () => {
+    const w = publishWorld({ draft: { ad_account_id: null } });
+    w.db.rows('ad_accounts').push(otherAccount());
+    expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta).toMatchObject({
+      ad_account: { name: 'Compte de test', currency: 'USD' },
+      choose_ad_account: false,
+      connection: 'ok',
+    });
+  });
+
+  it('brouillon qui a DÉJÀ un compte différent du compte actif : il garde le sien (décision de la personne)', async () => {
+    const w = publishWorld({ draft: { ad_account_id: 'ad2' } });
+    w.db.rows('ad_accounts').push(otherAccount());
+    expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.ad_account?.name).toBe(
+      'Autre compte',
+    );
+  });
+
+  it('campagne déjà créée chez Meta, sans compte enregistré : elle ne prend JAMAIS le compte actif', async () => {
+    for (const status of ['error', 'in_review', 'active', 'paused']) {
+      const w = publishWorld({
+        draft: { ad_account_id: null, status, meta_campaign_id: 'm1' },
+      });
+      expect((await getPublicationReadiness(w.ctx, w.campaignId)).meta.ad_account).toBeNull();
+    }
   });
 
   it('monnaie du compte : acceptée par Meta (liste officielle), refusée (franc CFA), inconnue', async () => {
