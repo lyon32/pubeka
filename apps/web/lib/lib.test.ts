@@ -14,9 +14,9 @@ function hangingFetch(): ReturnType<typeof vi.fn> {
   const mock = vi.fn(
     (_url: string, init: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
-        init.signal?.addEventListener('abort', () =>
-          reject(new DOMException('annulé', 'AbortError')),
-        );
+        init.signal?.addEventListener('abort', () => {
+          reject(new DOMException('annulé', 'AbortError'));
+        });
       }),
   );
   vi.stubGlobal('fetch', mock);

@@ -84,9 +84,7 @@ export async function apiFetch<S extends z.ZodType>(
   }
   // Délai propre (minuteur simple, testable à l'horloge simulée) combiné au signal de l'appelant : son annulation reste une annulation.
   const timeout = new AbortController();
-  let timedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
     timeout.abort();
   }, API_TIMEOUT_MS);
   request.signal =
@@ -98,7 +96,7 @@ export async function apiFetch<S extends z.ZodType>(
     if (!response.ok) throw new ApiError(response.status, isProblem(payload) ? payload : null);
     return schema.parse(payload);
   } catch (error) {
-    if (timedOut && init.signal?.aborted !== true) {
+    if (timeout.signal.aborted && init.signal?.aborted !== true) {
       throw new ApiTimeoutError((init.method ?? 'GET') !== 'GET');
     }
     throw error;

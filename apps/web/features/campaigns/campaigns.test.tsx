@@ -660,7 +660,9 @@ describe('Page de campagne — en-tête et actions (APPFLOW §11.1-11.2)', () =>
         if (init?.method !== 'POST' || !url.endsWith('/resume')) return answering(url, init);
         calls.push({ method: 'POST', path: '/c/resume', body: undefined });
         return new Promise<Response>((_resolve, reject) => {
-          init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+          init.signal?.addEventListener('abort', () => {
+            reject(new DOMException('', 'AbortError'));
+          });
         });
       }),
     );
