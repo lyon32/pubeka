@@ -29,6 +29,10 @@ export type CheckoutReason = (typeof CHECKOUT_REASONS)[number];
 export type CheckoutErrorKind =
   | CheckoutReason
   | 'conflict'
+  /** 402 : l'espace a plus de Pages ou de membres que la formule visée, et aucun choix n'est arrivé (données périmées). */
+  | 'choice_required'
+  /** 400 : le choix envoyé n'est plus valable (une Page ou une personne a changé). */
+  | 'choice_invalid'
   | 'provider'
   | 'network'
   | 'link'
@@ -47,6 +51,17 @@ export function checkoutErrorKind(error: unknown): CheckoutErrorKind {
   if (error instanceof UnsafeCheckoutUrlError) return 'link';
   if (!(error instanceof ApiError)) return 'network';
   if (error.code === 'workspace_suspended') return 'suspended';
+  if (error.status === 402 && error.problem?.meta?.reason === 'choice_required') {
+    return 'choice_required';
+  }
+  if (
+    error.status === 400 &&
+    (error.problem?.errors ?? []).some(
+      (issue) => issue.field === 'keep_page_ids' || issue.field === 'keep_member_ids',
+    )
+  ) {
+    return 'choice_invalid';
+  }
   if (error.status === 409) return reasonOf(error) ?? 'conflict';
   if (error.status === 502) return 'provider';
   if (error.status === 403) return 'forbidden';

@@ -120,7 +120,8 @@ Légende : `||--||` exactement un · `||--o|` zéro ou un · `||--|{` un ou plus
 | Connexion Meta → comptes publicitaires | 1 – N | Compte changeable librement | `ad_accounts`, unique (espace, id Meta) |
 | Espace → Pages | 1 – N | 1 / 3 / 10 Pages actives selon la formule | `pages`, unique (espace, id Meta) |
 | Page → kit de marque | 1 – 0..1 | Logo, couleurs, ton des pubs | `brand_kits.page_id` (PK) |
-| Page → activations | 1 – N | Formule 1 Page : Page figée pour la période dès la 1re campagne | `page_activations` (espace, Page, période) |
+| Page → activations | 1 – N | Journal des Pages utilisées par période (la table existe encore ; **plus aucun verrou** depuis la migration 0035 : le client change de Page quand il veut) | `page_activations` (espace, Page, période) |
+| Paiement → choix | 1 – 1 | Pages et membres gardés choisis avant de payer, et résultat appliqué (migration 0035) | `payments.keep_page_ids`, `keep_member_ids`, `pages_outcome`, `members_outcome`, `deactivated_page_ids`, `removed_member_ids` |
 | Espace → campagnes | 1 – N | Quota décompté au clic sur Publier | `campaigns.workspace_id` |
 | Campagne → propositions | 1 – N | Toutes les versions IA gardées (« similaire à ») | unique (campagne, version) |
 | Campagne → pubs | 1 – N | 2 pubs en test A/B (variantes A et B) | `ads.campaign_id` |
@@ -1681,6 +1682,12 @@ RLS : activée · 2 politique(s)
 | receipt_sent_at | timestamp with time zone | oui |  |
 | alert_sent_at | timestamp with time zone | oui |  |
 | notice_attempted_at | timestamp with time zone | oui |  |
+| keep_page_ids | uuid[] | oui |  |
+| keep_member_ids | uuid[] | oui |  |
+| pages_outcome | text | oui |  |
+| members_outcome | text | oui |  |
+| deactivated_page_ids | uuid[] | oui |  |
+| removed_member_ids | uuid[] | oui |  |
 
 | Contrainte | Définition |
 |---|---|
@@ -1690,8 +1697,10 @@ RLS : activée · 2 politique(s)
 | Contrôle | `CHECK (((debited_xaf IS NULL) OR (debited_xaf >= 0)))` |
 | Contrôle | `CHECK ((fee_charge_mode = ANY (ARRAY['ADD_ON'::text, 'DEDUCTED'::text])))` |
 | Contrôle | `CHECK ((fees_xaf >= 0))` |
+| Contrôle | `CHECK ((members_outcome = ANY (ARRAY['not_needed'::text, 'applied'::text, 'choice_missing'::text])))` |
 | Contrôle | `CHECK ((char_length(method) <= 40))` |
 | Contrôle | `CHECK ((((purpose = 'credits'::payment_purpose) AND (credits_qty IS NOT NULL) AND (plan_code IS NULL)) OR ((purpose <> 'credits'::payment_purpose) AND (plan_code IS NOT NULL) AND (credits_qty IS NULL))))` |
+| Contrôle | `CHECK ((pages_outcome = ANY (ARRAY['not_needed'::text, 'applied'::text, 'choice_missing'::text])))` |
 | Contrôle | `CHECK ((provider = 'saspay'::text))` |
 | Contrôle | `CHECK ((char_length(review_reason) <= 300))` |
 | Clé étrangère | `FOREIGN KEY (from_plan_code) REFERENCES plans(code)` |

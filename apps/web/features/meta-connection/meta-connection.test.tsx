@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Écrans Meta : connexion, bilan de santé, Pages, kit de marque (APPFLOW §5, §6, §14).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@pubeka/i18n';
@@ -12,7 +12,7 @@ import { BrandFormSchema, toBrandKit, toFormValues, BrandKitPanel } from './bran
 import { ConnectionPanel, errorKey, readiness } from './connection-panel';
 import { toneOf } from './health-list';
 import { parseNotice } from './notice';
-import { PagesPanel, pageErrorKey } from './pages-panel';
+import { PagesPanel, pageErrorKey, pauseMessageKey } from './pages-panel';
 
 const WS = '44444444-4444-4444-8444-444444444444';
 
@@ -121,7 +121,8 @@ describe('fonctions pures', () => {
     expect(errorKey(e(503, 'provider_unavailable'))).toBe('unavailable');
     expect(errorKey(new Error('x'))).toBe('generic');
     expect(pageErrorKey(e(402, 'page_limit_reached'))).toBe('limit');
-    expect(pageErrorKey(e(409, 'conflict'))).toBe('locked');
+    expect(pageErrorKey(e(409, 'conflict'))).toBe('generic');
+    expect(pageErrorKey(e(404, 'not_found'))).toBe('stale');
     expect(pageErrorKey(e(403, 'workspace_read_only'))).toBe('read_only');
     expect(pageErrorKey(e(403, 'forbidden'))).toBe('forbidden');
     expect(pageErrorKey(new Error('x'))).toBe('generic');
@@ -281,6 +282,160 @@ describe('ConnectionPanel', () => {
     });
   });
 
+  it('TR-ACC-01 : déconnexion avec des publicités qui tournent : le focus entre dans la fenêtre, y reste quand « Déconnecter » se désactive, et revient au bouton après Échap', async () => {
+    stubApi({
+      'GET /meta/connections': json({ data: [CONNECTION] }),
+      'GET /ad-accounts': json(ACCOUNTS),
+      'GET /campaigns?status=active&limit=100': json({ data: [{ id: 'c0' }, { id: 'c1' }] }),
+      'GET /campaigns?status=in_review&limit=100': json({ data: [] }),
+      'GET /campaigns?status=error&limit=100': json({ data: [] }),
+    });
+    wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+    const opener = await screen.findByRole('button', { name: 'Déconnecter' });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog');
+    // Navigateur réel : un bouton qui se désactive perd le focus au profit de BODY. Le focus entre donc sur « Annuler » (jamais désactivé), pas sur « Déconnecter ».
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Annuler' }));
+    });
+    // Le décompte arrive : « Déconnecter » devient désactivé. Le focus ne doit pas tomber sur BODY avec lui.
+    expect(await within(dialog).findByText('2 publicités tournent encore')).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole('button', { name: 'Déconnecter' })
+        .at(-1)
+        ?.hasAttribute('disabled'),
+    ).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
+  });
+
+  it('déconnexion : des publicités tournent, la personne les met en pause d’abord, puis déconnecte', async () => {
+    let live = 3;
+    const calls = stubApi({
+      'GET /meta/connections': json({ data: [CONNECTION] }),
+      'GET /ad-accounts': json(ACCOUNTS),
+      'GET /campaigns?status=active&limit=100': () =>
+        Response.json({ data: Array.from({ length: live }, (_, n) => ({ id: `c${String(n)}` })) }),
+      'GET /campaigns?status=in_review&limit=100': json({ data: [] }),
+      'GET /campaigns?status=error&limit=100': json({ data: [] }),
+      'POST /campaigns/pause-all': () => {
+        live = 0;
+        return Response.json({ paused: 3, failed: [], rate_limited: false, more: false });
+      },
+      [`DELETE /meta/connections/${CONNECTION.id}`]: () => new Response(null, { status: 204 }),
+    });
+    wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Déconnecter' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('3 publicités tournent encore')).toBeTruthy();
+    // Déconnexion bloquée tant qu'elles tournent : rien n'est envoyé.
+    const disconnect = within(dialog).getAllByRole('button', { name: 'Déconnecter' }).at(-1);
+    expect(disconnect?.hasAttribute('disabled')).toBe(true);
+    expect(
+      within(dialog).getByRole('link', { name: 'Voir mes campagnes' }).getAttribute('href'),
+    ).toBe('/campagnes');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mettre mes publicités en pause' }));
+    expect(await within(dialog).findByText('3 publicités sont en pause.')).toBeTruthy();
+    // Plus rien ne tourne : le bouton de pause et le lien disparaissent, « Déconnecter » prend le focus.
+    await waitFor(() => {
+      expect(
+        within(dialog).queryByRole('button', { name: 'Mettre mes publicités en pause' }),
+      ).toBeNull();
+    });
+    expect(within(dialog).queryByRole('link', { name: 'Voir mes campagnes' })).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(dialog).getAllByRole('button', { name: 'Déconnecter' }).at(-1),
+      );
+    });
+    await waitFor(() => {
+      expect(
+        within(dialog)
+          .getAllByRole('button', { name: 'Déconnecter' })
+          .at(-1)
+          ?.hasAttribute('disabled'),
+      ).toBe(false);
+    });
+    fireEvent.click(
+      within(dialog).getAllByRole('button', { name: 'Déconnecter' }).at(-1) ?? document.body,
+    );
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
+    });
+  });
+
+  it('déconnexion refusée par le serveur (409 live_campaigns) : le nombre vient du serveur, la déconnexion reste bloquée', async () => {
+    stubApi({
+      'GET /meta/connections': json({ data: [CONNECTION] }),
+      'GET /ad-accounts': json(ACCOUNTS),
+      'GET /campaigns?status=active&limit=100': json({ data: [] }),
+      'GET /campaigns?status=in_review&limit=100': json({ data: [] }),
+      'GET /campaigns?status=error&limit=100': json({ data: [] }),
+      [`DELETE /meta/connections/${CONNECTION.id}`]: () =>
+        Response.json(
+          {
+            status: 409,
+            code: 'conflict',
+            title: 'c',
+            request_id: 'r',
+            meta: { reason: 'live_campaigns', live_campaigns: 5 },
+          },
+          { status: 409 },
+        ),
+    });
+    wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Déconnecter' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(
+      'Aucune publicité ne tourne en ce moment. Tu peux déconnecter Meta.',
+    );
+    fireEvent.click(
+      within(dialog).getAllByRole('button', { name: 'Déconnecter' }).at(-1) ?? document.body,
+    );
+    expect(await within(dialog).findByText('5 publicités tournent encore')).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole('button', { name: 'Déconnecter' })
+        .at(-1)
+        ?.hasAttribute('disabled'),
+    ).toBe(true);
+    // Une seule explication : pas de second message d'erreur en double hors de la fenêtre.
+    expect(screen.queryByText(/Meta ne répond pas/)).toBeNull();
+  });
+
+  it('connexion expirée : on déconnecte sans blocage, puis on dit que des publicités tournent encore chez Meta', async () => {
+    let connected = true;
+    stubApi({
+      'GET /meta/connections': () =>
+        Response.json({ data: connected ? [{ ...CONNECTION, status: 'expired' }] : [] }),
+      [`DELETE /meta/connections/${CONNECTION.id}`]: () => {
+        connected = false;
+        return Response.json({ live_campaigns_left: 2 });
+      },
+    });
+    wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Déconnecter' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(/Pubeka ne peut plus mettre tes publicités en pause/),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(dialog).getAllByRole('button', { name: 'Déconnecter' }).at(-1) ?? document.body,
+    );
+    expect(await screen.findByText('2 publicités tournent encore chez Meta')).toBeTruthy();
+    const link = screen.getByRole('link', { name: /Ouvrir le Gestionnaire de publicités de Meta/ });
+    expect(link.getAttribute('href')).toBe('https://adsmanager.facebook.com/');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
   it('connexion expirée : bandeau rouge, pas de bilan, [Reconnecter]', async () => {
     stubApi({
       'GET /meta/connections': json({ data: [{ ...CONNECTION, status: 'expired' }] }),
@@ -325,7 +480,6 @@ const PAGES = {
       meta_page_id: '200000000001',
       name: 'Boutique Awa',
       active: true,
-      locked_for_period: true,
       instagram_linked: true,
       whatsapp_linked: false,
       ad_language: 'fr',
@@ -344,52 +498,126 @@ const PAGES = {
 };
 
 describe('PagesPanel', () => {
-  it('liste les Pages avec la limite de la formule et le verrou de la période', async () => {
+  it('TR-PLA-08 : liste les Pages et la limite de la formule, sans verrou de période', async () => {
     stubApi({ 'GET /pages': json(PAGES) });
     wrap(<PagesPanel workspaceId={WS} role="owner" />);
-    expect(await screen.findByText('1 sur 1 Pages actives')).toBeTruthy();
-    expect(screen.getByText(/Ta formule est au maximum/)).toBeTruthy();
-    expect(screen.getByText(/Page verrouillée/)).toBeTruthy();
+    expect(await screen.findByText('1 sur 1 Page active')).toBeTruthy();
+    expect(screen.getByText(/Tu es au maximum de ta formule/)).toBeTruthy();
+    expect(screen.queryByText(/verrouillée/i)).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Changer de Page active' })).toBeTruthy();
+  });
+
+  it('EC-CAMP-03 : changer de Page quand on veut, la Page quittée a ses publicités avant la confirmation', async () => {
+    const calls = stubApi({
+      'GET /pages': json(PAGES),
+      'GET /campaigns?status=active&limit=100&page_id=p1': json({
+        data: [{ id: 'c1' }, { id: 'c2' }],
+      }),
+      'GET /campaigns?status=in_review&limit=100&page_id=p1': json({ data: [] }),
+      'GET /campaigns?status=error&limit=100&page_id=p1': json({ data: [] }),
+      'PUT /pages/active': json({
+        data: PAGES.data,
+        quotas: { pages_active: 1, pages_limit: 1 },
+        deactivated_page_ids: ['p1'],
+        pause: { paused: 2, pending: false },
+      }),
+    });
+    wrap(<PagesPanel workspaceId={WS} role="owner" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Changer de Page active' }));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Confirmer le changement' });
+    // Rien n'a changé : rien à confirmer.
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Awa Mode/ }));
     expect(
-      screen.getByText(
-        'Tu pourras changer de Page le mois prochain si tu as lancé une campagne avec celle-ci.',
-      ),
+      await within(dialog).findByText(/2 publicités de « Boutique Awa » seront mises en pause/),
     ).toBeTruthy();
-    // La Page verrouillée ne se désactive pas ; l'autre est en attente de place.
-    const switches = screen.getAllByRole('switch');
-    expect(switches).toHaveLength(2);
-    expect(switches[0]?.hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByText('1 sur 1 choisie')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ page_ids: ['p2'] });
+    });
+    expect(await screen.findByText('Tes Pages actives sont à jour.')).toBeTruthy();
+    expect(screen.getByText(/2 publicités sont en pause/)).toBeTruthy();
+  });
+
+  it('EC-CAMP-09 : une pause non confirmée n’est jamais annoncée comme faite', () => {
+    const none = { deactivated_page_ids: ['p1'] };
+    expect(pauseMessageKey({ ...none, pause: { paused: 0, pending: true } })).toBe('pending');
+    expect(pauseMessageKey({ ...none, pause: { paused: 1, pending: true } })).toBe('paused_more');
+    expect(pauseMessageKey({ ...none, pause: { paused: 3, pending: false } })).toBe('paused');
+    expect(pauseMessageKey({ ...none, pause: { paused: 0, pending: false } })).toBe('none');
+  });
+
+  it('EC-CAMP-03 : au-delà de la limite, on part de rien et on ne peut pas en choisir trop', async () => {
+    const three = {
+      data: [1, 2, 3].map((n) => ({
+        id: `q${String(n)}`,
+        meta_page_id: `30000000000${String(n)}`,
+        name: `Page ${String(n)}`,
+        active: true,
+      })),
+      quotas: { pages_active: 3, pages_limit: 2 },
+    };
+    stubApi({ 'GET /pages': json(three) });
+    wrap(<PagesPanel workspaceId={WS} role="owner" />);
+    expect(await screen.findByText(/Tu as 3 Pages actives, ta formule en permet 2/)).toBeTruthy();
+    // Au-dessus de la limite, ni « 3 sur 2 Pages actives » ni « Tu es au maximum » : l'avertissement dit déjà tout.
+    expect(screen.queryByText(/3 sur 2/)).toBeNull();
+    expect(screen.queryByText(/Tu es au maximum de ta formule/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Choisir mes Pages' }));
+    const dialog = await screen.findByRole('dialog');
+    const boxes = within(dialog).getAllByRole('checkbox');
+    expect(boxes.every((box) => !(box as HTMLInputElement).checked)).toBe(true);
+    expect(within(dialog).getByText('0 sur 2 choisie')).toBeTruthy();
+    fireEvent.click(boxes[0] ?? document.body);
+    fireEvent.click(boxes[1] ?? document.body);
+    expect(boxes[2]?.hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByText('2 sur 2 choisies')).toBeTruthy();
   });
 
   it('activer au-delà de la limite : le message de la formule s’affiche', async () => {
-    const calls = stubApi({
+    stubApi({
       'GET /pages': json(PAGES),
-      'PATCH /pages/p2': problem(402, 'page_limit_reached'),
+      'GET /campaigns?status=active&limit=100&page_id=p1': json({ data: [] }),
+      'GET /campaigns?status=in_review&limit=100&page_id=p1': json({ data: [] }),
+      'GET /campaigns?status=error&limit=100&page_id=p1': json({ data: [] }),
+      'PUT /pages/active': problem(402, 'page_limit_reached'),
     });
     wrap(<PagesPanel workspaceId={WS} role="owner" />);
-    await screen.findByText('Awa Mode');
-    fireEvent.click(screen.getAllByRole('switch')[1] ?? document.body);
+    fireEvent.click(await screen.findByRole('button', { name: 'Changer de Page active' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Awa Mode/ }));
+    // Le bouton attend la lecture des publicités de la Page quittée.
+    await waitFor(() => {
+      expect(
+        within(dialog)
+          .getByRole('button', { name: 'Confirmer le changement' })
+          .hasAttribute('disabled'),
+      ).toBe(false);
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmer le changement' }));
     expect(
-      await screen.findByText(/Ta formule ne permet pas d’activer plus de Pages/),
+      await within(dialog).findByText(/Ta formule ne permet pas autant de Pages actives/),
     ).toBeTruthy();
-    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ active: true });
   });
 
-  it('l’éditeur règle la langue et le ton des pubs, pas l’activation', async () => {
+  it('l’éditeur règle la langue et le ton des pubs, il ne change pas les Pages actives', async () => {
     const calls = stubApi({
       'GET /pages': json(PAGES),
       'PATCH /pages/p2': json({ ...PAGES.data[1], ad_address: 'vous' }),
     });
     wrap(<PagesPanel workspaceId={WS} role="editor" />);
     await screen.findByText('Awa Mode');
-    for (const toggle of screen.getAllByRole('switch'))
-      expect(toggle.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Changer de Page active' })).toBeNull();
     const tones = screen.getAllByLabelText('Ton des pubs');
     fireEvent.change(tones[1] ?? document.body, { target: { value: 'vous' } });
     await waitFor(() => {
       expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ ad_address: 'vous' });
     });
-    expect(screen.getByText(/Seul le propriétaire active ou désactive une Page/)).toBeTruthy();
+    expect(screen.getByText(/Seul le propriétaire choisit les Pages actives/)).toBeTruthy();
   });
 
   it('sans Page : invite à connecter Meta', async () => {

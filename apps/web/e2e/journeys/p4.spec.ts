@@ -28,26 +28,11 @@ import {
   type Owner,
   type Theme,
 } from './billing-kit';
+import { setAsideOldPayments } from './choice-kit';
 import { creditBalanceOf, grantCredits, serviceRest } from './support';
 
-// Le faux SasPay vit dans la MÉMOIRE du serveur : une session créée par un serveur précédent (autre lancement des parcours, même base
-// locale) lui est inconnue. Un webhook qui relit ces sessions-là recevrait « session inconnue » et répondrait 502, ce que SasPay ne
-// fait jamais. On met donc à l'écart, avant les tests, les paiements encore ouverts d'un serveur précédent (base locale seulement :
-// `serviceRest` refuse tout autre hôte). Sur une base neuve (la CI), il n'y en a aucun.
-test.beforeAll(async () => {
-  const response = await serviceRest(
-    'payments?status=in.(pending,expired,failed)&provider_checkout_id=not.is.null',
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status: 'manual',
-        review_reason: 'p4: session d’un serveur précédent',
-      }),
-    },
-  );
-  if (!response.ok)
-    throw new Error(`Paiements anciens non mis à l’écart (${String(response.status)}).`);
-});
+// Paiements d'un serveur précédent mis à l'écart (seulement ceux créés avant ce processus de test : voir `choice-kit.ts`).
+test.beforeAll(setAsideOldPayments);
 
 const OUTCOMES = resolve(process.cwd(), '../../test-results/saspay-outcomes');
 // Node ne résout pas `app.localhost` (le navigateur oui) : le webhook part vers 127.0.0.1 avec l'en-tête Host de l'application.
@@ -324,10 +309,21 @@ async function journey(
     await expect
       .poll(async () => (await lastPayment(owner.workspaceId)).status, { timeout: 20_000 })
       .toBe('succeeded');
+    // La page « Paiement confirmé » relit le serveur UNE fois (`router.refresh()`, requête `?payment=…&_rsc=…`). Quitter la page avant sa fin
+    // la coupe, et WebKit fait alors retomber le routeur de Next.js sur une navigation vers la page quittée : elle prend la place du
+    // `goto` suivant (« Navigation interrompue par une autre navigation »). On attend donc la fin de cette relecture.
+    const refreshed = page.waitForResponse(
+      (response) => {
+        const url = new URL(response.url());
+        return url.pathname === '/abonnement/verification' && url.searchParams.has('_rsc');
+      },
+      { timeout: 20_000 },
+    );
     await page.goto(verificationUrl(purchase));
     await expectHeading(page, 'Paiement confirmé');
     await expect(page.getByText(/5 crédits ont été ajoutés à ton solde/)).toBeVisible();
     expect(await creditBalanceOf(owner.workspaceId)).toBe(15);
+    await refreshed;
     await page.goto('/abonnement');
     await expect(
       page.getByRole('region', { name: 'Tes paiements' }).getByRole('listitem'),

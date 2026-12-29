@@ -13,6 +13,10 @@ export const PageUpdateSchema = z
     error: 'Au moins un champ est attendu',
   });
 
+export const PagesActiveReplaceSchema = z.strictObject({
+  page_ids: z.array(z.uuid()).min(1).max(10),
+});
+
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const PHONE = /^\+[1-9][0-9]{6,14}$/;
 

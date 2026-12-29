@@ -298,6 +298,29 @@ describe('acceptInvitation', () => {
     ]);
   });
 
+  it('EC-TEAM-07 : la base refuse l’ajout au-delà de la formule (23514) → 402 member_limit_reached, l’invitation est rendue (jamais une erreur interne)', async () => {
+    const svc = new FakeClient().reply(
+      invitation(),
+      ok({ status: 'active' }),
+      ok([]), // abonnement
+      ok(null), // pas encore membre
+      ok([{ id: INV }]), // réservation
+      PRO,
+      PLANS,
+      rows(1),
+      { data: null, error: { code: '23514', message: 'Limite de membres atteinte' } }, // insertion refusée par la base
+      ok(null), // invitation rendue
+    );
+    await expect(
+      acceptInvitation(inviteeCtx(view(new FakeClient()), svc), 'jeton', tokens),
+    ).rejects.toMatchObject({
+      code: 'member_limit_reached',
+      status: 402,
+      opts: { meta: { members_limit: 2 } },
+    });
+    expect(svc.calls[9]?.ops).toContainEqual(['update', { accepted_at: null }]);
+  });
+
   it('jeton inconnu → not_found', async () => {
     const svc = new FakeClient().reply(ok(null));
     await expect(

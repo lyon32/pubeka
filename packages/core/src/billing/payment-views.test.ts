@@ -36,8 +36,11 @@ const row = (n: number, over: Record<string, unknown> = {}) => ({
   created_at: `2026-10-${String(10 + n)}T10:00:00Z`,
   ...over,
 });
-const withDb = (db: FakeClient, role: 'owner' | 'editor' | 'viewer' = 'owner') =>
-  memberCtx(db, new FakeClient(), role);
+const withDb = (
+  db: FakeClient,
+  role: 'owner' | 'editor' | 'viewer' = 'owner',
+  svc: FakeClient = new FakeClient().reply(ok([])),
+) => memberCtx(db, svc, role);
 async function codeOf(promise: Promise<unknown>): Promise<AppError> {
   const error = await promise.catch((e: unknown) => e);
   if (!(error instanceof AppError)) throw new Error('AppError attendue');
@@ -125,5 +128,29 @@ describe('TR-SEC-05 : historique et lecture d’un paiement', () => {
       code: 'not_found',
     });
     expect(db.calls).toHaveLength(0);
+  });
+
+  it('EC-CAMP-09, EC-TEAM-07 : le résultat du choix (Pages, membres) est relu au nom du serveur, filtré par espace, pour les paiements réglés seulement', async () => {
+    const db = new FakeClient().reply(ok([row(2), row(1, { status: 'pending' })]));
+    const svc = new FakeClient().reply(
+      ok([{ id: ID(2), pages_outcome: 'choice_missing', members_outcome: 'applied' }]),
+    );
+    const [paid, pending] = (await listPayments(withDb(db, 'owner', svc), {}, codec)).data;
+    expect(paid).toMatchObject({ pages_status: 'choice_missing', members_status: 'applied' });
+    expect(pending).toMatchObject({ pages_status: null, members_status: null });
+    expect(svc.calls[0]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
+    expect(svc.calls[0]?.ops).toContainEqual(['in', 'id', [ID(2)]]);
+    // Jamais lu au nom du navigateur : la liste de colonnes du client ne contient pas ces colonnes.
+    const select = db.calls[0]?.ops.find(([op]) => op === 'select')?.[1];
+    expect(String(select)).not.toContain('outcome');
+  });
+
+  it('un paiement de crédits réglé : aucun résultat de choix (null)', async () => {
+    const db = new FakeClient().reply(ok([row(1, { purpose: 'credits', plan_code: null })]));
+    const svc = new FakeClient().reply(
+      ok([{ id: ID(1), pages_outcome: null, members_outcome: null }]),
+    );
+    const view = await getPayment(withDb(db, 'owner', svc), ID(1));
+    expect(view).toMatchObject({ pages_status: null, members_status: null });
   });
 });

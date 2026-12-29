@@ -1,5 +1,5 @@
 // Pages Facebook contre la pile Supabase locale et la fausse Meta : les 5 cas de chaque route
-// (API_SPEC §15), limite de la formule (TR-PLA-08), verrou de la période (APPFLOW §6.2).
+// (API_SPEC §15), limite de la formule (TR-PLA-08), changement de Page sans verrou de période (EC-CAMP-03, 28/12/2026).
 import { randomUUID } from 'node:crypto';
 import {
   describeRoute,
@@ -76,13 +76,12 @@ describeRoute('listPages', {
       );
       expect(res.status).toBe(200);
       const body = (await json(res)) as {
-        data: { id: string; active: boolean; locked_for_period: boolean; ad_address: string }[];
+        data: { id: string; active: boolean; ad_address: string }[];
         quotas: { pages_active: number; pages_limit: number };
       };
       expect(body.data).toHaveLength(2);
       expect(body.data.find((p) => p.id === first.id)).toMatchObject({
         active: true,
-        locked_for_period: false,
         ad_address: 'vous',
       });
       expect(body.quotas).toEqual({ pages_active: 1, pages_limit: 1 });
@@ -104,10 +103,8 @@ describeRoute('listPages', {
   forbiddenRole: na('tout membre voit les Pages (SECURITY_NOTES §2.3)'),
   invalidBody: na('GET sans corps'),
   extra: {
-    'APPFLOW §6.2 : une Page verrouillée pour la période est signalée': async () => {
+    'EC-CAMP-03 : plus de verrou de période, même après une campagne lancée avec la Page': async () => {
       const { s, first } = await connectedWith(0);
-      // Période relative à l'horloge réelle : des dates fixes finissent par sortir de la
-      // grâce et l'espace devient verrouillé (workspace_locked), ce qui casse le test.
       const day = 24 * 60 * 60 * 1000;
       const { data: sub } = await testServiceClient()
         .from('subscriptions')
@@ -132,8 +129,8 @@ describeRoute('listPages', {
         call('GET', `/workspaces/${s.workspace.id}/pages`, s.owner.headers),
         ws(s.workspace.id),
       );
-      const body = (await json(res)) as { data: { id: string; locked_for_period: boolean }[] };
-      expect(body.data.find((p) => p.id === first.id)?.locked_for_period).toBe(true);
+      const body = (await json(res)) as { data: Record<string, unknown>[] };
+      expect(body.data.find((p) => p.id === first.id)).not.toHaveProperty('locked_for_period');
     },
   },
 });
@@ -240,9 +237,9 @@ describeRoute('updatePage', {
       expect(res.status).toBe(402);
       expect((await json(res)).meta).toMatchObject({ pages_limit: 3, upgrade_to: 'business' });
     },
-    'APPFLOW §6.2 : une Page verrouillée pour la période ne se désactive pas (409, page_locked)':
+    'EC-CAMP-03 (remplacé le 28/12/2026) : une Page se quitte tout de suite, même après une campagne de la période (plus de 409 page_locked)':
       async () => {
-        const { s, first } = await connectedWith(0, 'pro');
+        const { s, first, others } = await connectedWith(1, 'pro');
         const { data: sub } = await testServiceClient()
           .from('subscriptions')
           .select('period_start')
@@ -257,14 +254,10 @@ describeRoute('updatePage', {
             first_campaign_at: new Date().toISOString(),
           });
         const res = await patch(s, s.owner, first.id, { active: false });
-        expect(res.status).toBe(409);
-        expect((await json(res)).meta).toMatchObject({ reason: 'page_locked' });
-        const row = await testServiceClient()
-          .from('pages')
-          .select('active')
-          .eq('id', first.id)
-          .single();
-        expect(row.data?.active).toBe(true);
+        expect(res.status).toBe(200);
+        expect(await json(res)).toMatchObject({ id: first.id, active: false });
+        const second = await patch(s, s.owner, others[0]?.id ?? '', { active: true });
+        expect(second.status).toBe(200);
       },
     'un espace en lecture seule refuse la modification (403 workspace_read_only)': async () => {
       const { s, first } = await connectedWith(0);

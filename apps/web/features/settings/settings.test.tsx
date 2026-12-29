@@ -229,6 +229,25 @@ describe('équipe', () => {
     expect(screen.queryByRole('button', { name: 'Retirer Awa' })).toBeNull();
   });
 
+  it('EC-TEAM-07 : équipe au-dessus de la formule, le propriétaire voit combien retirer et ce qui est bloqué', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json(members)));
+    wrap(<TeamPanel workspaceId="w1" isOwner membersLimit={1} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(
+      'Ton équipe compte 2 personnes, ta formule en permet 1. Retire 1 personne : tant que ce n’est pas fait, tu ne peux ni publier, ni modifier, ni reprendre une publicité.',
+    );
+    expect(screen.queryByText('2 sur 1 membre')).toBeNull();
+  });
+
+  it('équipe dans la formule ou autre rôle que propriétaire : aucun avertissement de limite', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json(members)));
+    wrap(<TeamPanel workspaceId="w1" isOwner={false} membersLimit={1} />);
+    await screen.findByText('moussa@example.test');
+    // Au-dessus de la limite, « 2 sur 1 membre » serait faux : pas de compteur.
+    expect(screen.queryByText('2 sur 1 membre')).toBeNull();
+    expect(screen.queryByText(/Retire 1 personne/)).toBeNull();
+  });
+
   it('un invité n’a ni formulaire ni boutons de retrait', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json(members)));
     wrap(<TeamPanel workspaceId="w1" isOwner={false} membersLimit={2} />);

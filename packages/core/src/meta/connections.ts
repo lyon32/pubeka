@@ -3,6 +3,7 @@
 // tous les membres voient les connexions, jamais le jeton.
 import { AppError, type ErrorCode } from '@pubeka/contracts';
 import { check, one, unwrap } from '@pubeka/db';
+import { LIVE_STATUSES } from '../campaigns/lock/pause-workspace';
 import type { PlatformAdAccount, PlatformPage } from '@pubeka/platforms';
 import type { Ctx, MemberCtx, MemberRole, WorkspaceAccess } from '../context';
 import { loadWorkspaceAccess } from '../workspaces/access';
@@ -193,14 +194,53 @@ export async function getMetaConnection(
   };
 }
 
+/** Publicités de l'espace publiées par cette connexion (via son compte publicitaire) qui peuvent encore diffuser, ou sont en cours de publication. */
+async function liveCampaignsOf(ctx: MemberCtx, connectionId: string): Promise<number> {
+  const accounts = unwrap(
+    await ctx.svc
+      .from('ad_accounts')
+      .select('id')
+      .eq('workspace_id', ctx.workspace.id)
+      .eq('meta_connection_id', connectionId),
+  );
+  if (accounts.length === 0) return 0;
+  const rows = unwrap(
+    await ctx.svc
+      .from('campaigns')
+      .select('status, meta_campaign_id')
+      .eq('workspace_id', ctx.workspace.id)
+      .in(
+        'ad_account_id',
+        accounts.map((account) => account.id),
+      )
+      .in('status', [...LIVE_STATUSES, 'publishing']),
+  );
+  // Comme la pause d'espace : une campagne en erreur sans identifiant chez Meta n'existe pas chez Meta.
+  return rows.filter((row) => row.status !== 'error' || row.meta_campaign_id !== null).length;
+}
+
 /**
- * `DELETE {ws}/meta/connections/{id}` : le jeton est effacé (avec la connexion) et les Pages sont
- * désactivées. Les campagnes déjà publiées restent actives chez Meta (EC-META-02).
+ * `DELETE {ws}/meta/connections/{id}` : le jeton est effacé (avec la connexion) et les Pages sont désactivées.
+ * Décision du 28/12/2026 : c'est le CLIENT qui met ses publicités en pause d'abord (`pause-all`), Pubeka ne le fait pas à sa place. Tant
+ * qu'une publicité de cette connexion peut encore diffuser (ou se publie), refus `conflict` / `live_campaigns` avec leur nombre, rien n'est
+ * effacé. Connexion déjà expirée ou retirée dans Facebook : Pubeka ne peut plus rien mettre en pause, le refus enfermerait le client : la
+ * déconnexion passe et rend `live_campaigns_left` (l'écran renvoie vers le Gestionnaire de publicités de Meta).
+ * Garanti : une publicité vue vivante ou en cours de publication au moment du contrôle bloque. Non garanti : une publication acceptée dans
+ * l'intervalle entre le contrôle et l'effacement (quelques millisecondes ; sa tâche échoue faute de connexion si elle n'a pas encore
+ * appelé Meta).
  */
-export async function disconnectMeta(ctx: MemberCtx, connectionId: string): Promise<void> {
+export async function disconnectMeta(
+  ctx: MemberCtx,
+  connectionId: string,
+): Promise<{ live_campaigns_left: number }> {
   assertRole(ctx, ['owner']);
   assertWritable(ctx);
-  await getMetaConnection(ctx, connectionId);
+  const connection = await getMetaConnection(ctx, connectionId);
+  const live = await liveCampaignsOf(ctx, connectionId);
+  const unusable = connection.status === 'expired' || connection.status === 'revoked';
+  if (live > 0 && !unusable) {
+    throw new AppError('conflict', { meta: { reason: 'live_campaigns', live_campaigns: live } });
+  }
   check(
     await ctx.svc
       .from('meta_connections')
@@ -215,6 +255,7 @@ export async function disconnectMeta(ctx: MemberCtx, connectionId: string): Prom
       .eq('workspace_id', ctx.workspace.id)
       .eq('active', true),
   );
+  return { live_campaigns_left: live };
 }
 
 export { effectiveStatus };

@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 // DS §5 : principal (Lime, un seul par écran), secondaire (inversé), discret (bordure).
 // Hauteur 44 px sur téléphone, 48 px au-delà ; cible tactile ≥ 44 px (TR-ACC-03).
 export const buttonVariants = cva(
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 text-base font-bold whitespace-nowrap transition-colors motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0',
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 py-2 text-center text-base font-bold transition-colors motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -17,7 +17,7 @@ export const buttonVariants = cva(
       size: {
         md: 'sm:min-h-12',
         sm: 'px-4 text-sm',
-        icon: 'size-11 px-0',
+        icon: 'size-11 px-0 py-0',
       },
     },
     defaultVariants: { variant: 'primary', size: 'md' },

@@ -302,7 +302,9 @@
         "forbidden": "Only the workspace owner can pay.",
         "suspended": "Your workspace is suspended: you cannot pay. Write to support.",
         "too_many": "Too many requests. Wait a minute, then tap Try again.",
-        "unknown": "The payment could not start. Try again in a few moments."
+        "unknown": "The payment could not start. Try again in a few moments.",
+        "choice_required": "Your workspace changed: choose what you keep above, then tap Pay.",
+        "choice_invalid": "Your choice is no longer valid: a Page or a person changed. Choose again, then tap Pay."
       }
     },
     "pending": {
@@ -360,7 +362,39 @@
       "expired_title": "This payment request has expired",
       "expired_body": "Nothing was activated. If you already paid, do not pay a second time: check your subscription again in a few minutes. Otherwise, start again.",
       "manual_title": "Payment received, check in progress",
-      "manual_body": "We received the money, but nothing is activated yet. The Pubeka team is looking at your payment."
+      "manual_body": "We received the money, but nothing is activated yet. The Pubeka team is looking at your payment.",
+      "applied_pages": "The Pages you kept are active. The others are deactivated: Pubeka pauses their ads, check their status in your campaigns.",
+      "applied_members": "The people you did not keep no longer have access to this workspace. Their work stays.",
+      "choice_missing_title": "One choice is left to make",
+      "choice_missing_pages": "You have more active Pages than your plan allows. Choose the Page or Pages you keep: until you do, you cannot publish, edit or resume an ad.",
+      "choice_missing_members": "Your team has more people than your plan allows. Remove some people: until you do, you cannot publish, edit or resume an ad.",
+      "choice_missing_both": "You have more active Pages and more people in the team than your plan allows. Make both choices: until you do, you cannot publish, edit or resume an ad.",
+      "choose_pages": "Choose my Pages",
+      "choose_team": "Choose my team"
+    },
+    "keep": {
+      "title": "Choose what you keep",
+      "intro": "The {plan} plan allows less than you have today. Choose before you pay: Pubeka never chooses for you.",
+      "pages_need": "{active, plural, one {You have # active Page} other {You have # active Pages}}. This plan allows {limit}.",
+      "pages_legend": "Pages to keep",
+      "pages_counter": "{chosen, plural, one {# of {limit} chosen} other {# of {limit} chosen}}",
+      "pages_limit_hint": "You chose the maximum. Untick a Page to choose another.",
+      "pages_effect": "When your new plan starts, the Pages you do not keep are deactivated and their ads are paused. You can switch Pages later, in Settings.",
+      "pages_loading": "Loading your Pages…",
+      "pages_load_failed": "Your Pages could not be loaded. Check your connection, then tap Try again.",
+      "members_need": "{count, plural, one {Your team has # person} other {Your team has # people}}. This plan allows {limit}, including you.",
+      "members_owner": "You, the owner",
+      "members_owner_hint": "You always stay in the team.",
+      "members_legend": "People to keep",
+      "members_counter": "{chosen, plural, one {# of {limit} chosen, besides you} other {# of {limit} chosen, besides you}}",
+      "members_limit_hint": "You chose the maximum. Untick a person to choose another.",
+      "members_none": "This plan keeps only you in the team. These people lose access:",
+      "members_effect": "When your new plan starts, the people you do not keep lose access to this workspace. Their work stays, and you can invite them again.",
+      "members_confirm": "I confirm: the people I did not tick lose access to this workspace.",
+      "members_confirm_none": "I confirm: these people lose access to this workspace.",
+      "members_loading": "Loading your team…",
+      "members_load_failed": "Your team could not be loaded. Check your connection, then tap Try again.",
+      "pay_hint": "Make your choice above to be able to pay."
     }
   },
   "dashboard": {
@@ -456,7 +490,7 @@
     "team": {
       "title": "Team",
       "body": "The people who can work in this workspace.",
-      "count": "{count} of {limit} members",
+      "count": "{count} of {limit, plural, one {# member} other {# members}}",
       "members_label": "Workspace members",
       "loading": "Loading the team…",
       "load_failed": "The team could not be loaded.",
@@ -482,7 +516,8 @@
         "workspace_read_only": "The workspace is read-only: the team cannot be changed.",
         "validation_failed": "Check the email address.",
         "generic": "The action did not go through. Try again in a moment."
-      }
+      },
+      "over_limit": "Your team has {count} people, your plan allows {limit}. Remove {extra, plural, one {# person} other {# people}}: until you do, you cannot publish, edit or resume an ad."
     },
     "notifications": {
       "title": "Notifications",
@@ -641,7 +676,7 @@
       "rechecking": "Checking…",
       "disconnect": "Disconnect",
       "disconnect_title": "Disconnect Meta?",
-      "disconnect_body": "Pubeka will no longer have access to your account and your Pages will be deactivated. Campaigns already published stay active at Meta. You can also remove access in Facebook’s settings.",
+      "disconnect_body": "Pubeka will no longer have access to your Meta account and your Pages will be deactivated. You can reconnect whenever you want.",
       "disconnect_confirm": "Disconnect",
       "only_owner": "Only the workspace owner manages the Meta connection.",
       "errors": {
@@ -649,6 +684,25 @@
         "forbidden": "Only the workspace owner can do this.",
         "unavailable": "Meta is not available right now. Try again later.",
         "generic": "Meta is not responding. Try again in a few moments."
+      },
+      "leave": {
+        "unusable": "Your connection is no longer valid: Pubeka can no longer pause your ads. The ones still running keep running at Meta.",
+        "checking": "Checking your ads…",
+        "none": "No ads are running right now. You can disconnect Meta.",
+        "pause_first_title": "Pause your ads first",
+        "pause_first_body": "Pubeka does not disconnect Meta while ads are running. If the disconnection is refused, pause them, then try again.",
+        "live_title": "{count, plural, one {# ad is still running} other {# ads are still running}}",
+        "live_body": "{count, plural, one {Pause it first, then disconnect Meta. You can relaunch it yourself after you reconnect.} other {Pause them first, then disconnect Meta. You can relaunch them yourself after you reconnect.}}",
+        "pause": "Pause my ads",
+        "pausing": "Pausing…",
+        "see_campaigns": "See my campaigns",
+        "paused": "{count, plural, one {# ad is paused.} other {# ads are paused.}}",
+        "pause_more": "{count, plural, one {# ad is paused.} other {# ads are paused.}} Some are left: tap Pause my ads again.",
+        "pause_failed": "{count, plural, one {# ad could not be paused.} other {# ads could not be paused.}} Tap Pause my ads again.",
+        "pause_error": "The pause did not go through. Check your connection, then try again.",
+        "left_title": "{count, plural, one {# ad is still running at Meta} other {# ads are still running at Meta}}",
+        "left_body": "{count, plural, one {Your connection had expired: Pubeka can no longer stop it. Open Meta Ads Manager to pause it.} other {Your connection had expired: Pubeka can no longer stop them. Open Meta Ads Manager to pause them.}}",
+        "left_cta": "Open Meta Ads Manager (new tab)"
       }
     },
     "ad_accounts": {
@@ -810,12 +864,10 @@
       "empty_title": "No Page yet",
       "empty_body": "Connect your Meta account to find your Facebook Pages.",
       "empty_cta": "Connect Meta",
-      "count": "{active} of {limit} Pages active",
-      "limit_reached": "Your plan is at its maximum. Deactivate a Page or move to the next plan.",
-      "starter_hint": "You will be able to switch Pages next month if you launched a campaign with this one.",
+      "count": "{active} of {limit, plural, one {# active Page} other {# active Pages}}",
+      "limit_reached": "You are at the maximum of your plan. Switch your active Page, or move to the next plan.",
       "active": "Active",
       "inactive": "Inactive",
-      "locked": "Page locked: a campaign was launched with it during this period. You will be able to deactivate it next period.",
       "instagram_linked": "Instagram linked",
       "instagram_missing": "No Instagram",
       "whatsapp_linked": "WhatsApp linked",
@@ -824,15 +876,47 @@
       "ad_address": "Ad tone",
       "address_vous": "Formal (“vous”)",
       "address_tu": "Informal (“tu”)",
-      "only_owner": "Only the owner activates or deactivates a Page. Editors set the ad language and tone.",
+      "only_owner": "Only the owner chooses the active Pages. Editors set the language and tone of ads.",
       "errors": {
-        "limit": "Your plan does not allow more active Pages. Deactivate a Page or move to the next plan.",
-        "locked": "This Page is locked for the period: a campaign was launched with it.",
+        "limit": "Your plan does not allow that many active Pages. Choose fewer, or move to the next plan.",
         "forbidden": "You are not allowed to do this. Ask the workspace owner.",
         "read_only": "Your subscription has expired: renew it to change your Pages.",
-        "generic": "Unable to save right now. Try again in a few moments."
+        "generic": "Unable to save right now. Try again in a few moments.",
+        "stale": "A Page changed. Reload the page, then start again."
       },
-      "admin_read_only": "This workspace is read-only: the Pubeka team set it so."
+      "admin_read_only": "This workspace is read-only: the Pubeka team set it so.",
+      "over_limit": "You have {active} active Pages, your plan allows {limit}. {limit, plural, one {Choose the one you keep} other {Choose the ones you keep}}: until you do, you cannot publish, edit or resume an ad.",
+      "choose": "Choose my Pages",
+      "change": {
+        "title": "Switch active Page",
+        "body": "Your plan allows {limit, plural, one {# active Page} other {# active Pages}}. {limit, plural, one {Choose the one you want to use.} other {Choose the ones you want to use.}}",
+        "legend": "Active Pages",
+        "counter": "{chosen, plural, one {# of {limit} chosen} other {# of {limit} chosen}}",
+        "limit_hint": "You chose the maximum. Untick a Page to choose another.",
+        "now_active": "Active right now",
+        "leaving_title": "You are leaving a Page",
+        "leaving_ads": "{count, plural, one {# ad of “{name}” will be paused.} other {# ads of “{name}” will be paused.}}",
+        "leaving_none": "“{name}” has no ads running.",
+        "leaving_loading": "Looking for the ads of “{name}”…",
+        "leaving_unknown": "The ads of “{name}”, if there are any, will be paused.",
+        "leaving_effect": "{count, plural, one {You relaunch it yourself whenever you want, if the Page becomes active again.} other {You relaunch them yourself whenever you want, if the Page becomes active again.}}",
+        "confirm": "Confirm the change",
+        "saving": "Saving…",
+        "errors": {
+          "limit": "Your plan does not allow that many active Pages. Choose fewer, or move to the next plan.",
+          "stale": "A Page changed. Close this window, look at your Pages, then start again.",
+          "forbidden": "You are not allowed to do this. Ask the workspace owner.",
+          "read_only": "Your subscription has expired: renew it to change your Pages.",
+          "generic": "Unable to save right now. Try again in a few moments."
+        }
+      },
+      "changed": "Your active Pages are up to date.",
+      "pause": {
+        "paused": "{count, plural, one {# ad is paused. You can relaunch it yourself.} other {# ads are paused. You can relaunch them yourself.}}",
+        "paused_more": "{count, plural, one {# ad is paused} other {# ads are paused}}. Some are still to pause: Pubeka keeps going, check their status in your campaigns.",
+        "pending": "Pubeka has not been able to pause the ads of the Pages you left yet. It keeps trying: check their status in your campaigns."
+      },
+      "change_open": "Switch active Page"
     },
     "brand": {
       "loading": "Loading the brand kit…",
@@ -1300,10 +1384,9 @@
             "title_nocount": "You have published all your campaigns this month"
           },
           "page_limit": {
-            "title": "This Page is not in your plan.",
-            "body": "It will be usable from {date}. Your campaign stays a draft.",
-            "body_nodate": "Choose a Page from your plan or move to a higher plan. Your campaign stays a draft.",
-            "action": "See plans"
+            "title": "This Page is not active in your plan.",
+            "body": "Activate it in your Pages, or choose another Page. Your campaign stays a draft.",
+            "action": "Switch active Page"
           },
           "fields": {
             "title": "Fix these points before publishing",
@@ -1406,6 +1489,16 @@
             "title": "Your visual is no longer available.",
             "body": "It expired or its files were deleted. Create a new one or choose another one. Your campaign stays a draft.",
             "action": "Choose a visual"
+          },
+          "choice_pages": {
+            "title": "Choose your Pages before publishing.",
+            "body": "Your plan allows fewer Pages than you have active. Until you choose, you cannot publish. Your campaign stays a draft.",
+            "action": "Choose my Pages"
+          },
+          "choice_members": {
+            "title": "Choose your team before publishing.",
+            "body": "Your plan allows fewer members than your team has. Remove some people, then come back to publish. Your campaign stays a draft.",
+            "action": "Choose my team"
           }
         },
         "reserve": {
@@ -1645,10 +1738,15 @@
       "stale": "The campaign changed in the meantime. Reload the page and try again.",
       "invalid_state": "This action is not possible in the campaign’s current state.",
       "read_only": "Your workspace is read-only.",
-      "page_limit": "This Page is no longer in your plan.",
+      "page_limit": "This Page is not active in your plan.",
       "rate_limited": "Too many requests. Try again in a few minutes.",
       "unknown": "Something went wrong.",
-      "nothing_changed": "Nothing changed on your campaign."
+      "nothing_changed": "Nothing changed on your campaign.",
+      "page_limit_action": "Switch active Page",
+      "choice_pages": "Choose your Pages before you continue: your plan allows fewer than you have active.",
+      "choice_pages_action": "Choose my Pages",
+      "choice_members": "Choose your team before you continue: your plan allows fewer members than your team has.",
+      "choice_members_action": "Choose my team"
     },
     "confirm": {
       "resume_title": "Resume delivery?",

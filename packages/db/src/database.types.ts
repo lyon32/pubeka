@@ -1633,6 +1633,7 @@ export type Database = {
           checkout_url: string | null;
           created_at: string;
           credits_qty: number | null;
+          deactivated_page_ids: string[] | null;
           debited_xaf: number | null;
           fee_charge_mode: string | null;
           fees_xaf: number;
@@ -1640,9 +1641,13 @@ export type Database = {
           from_plan_code: string | null;
           id: string;
           idempotency_key: string;
+          keep_member_ids: string[] | null;
+          keep_page_ids: string[] | null;
           last_checked_at: string | null;
+          members_outcome: string | null;
           method: string | null;
           notice_attempted_at: string | null;
+          pages_outcome: string | null;
           paid_at: string | null;
           plan_code: string | null;
           provider: string;
@@ -1651,6 +1656,7 @@ export type Database = {
           purpose: Database['public']['Enums']['payment_purpose'];
           raw_webhook: Json | null;
           receipt_sent_at: string | null;
+          removed_member_ids: string[] | null;
           review_reason: string | null;
           status: Database['public']['Enums']['payment_status'];
           updated_at: string;
@@ -1663,6 +1669,7 @@ export type Database = {
           checkout_url?: string | null;
           created_at?: string;
           credits_qty?: number | null;
+          deactivated_page_ids?: string[] | null;
           debited_xaf?: number | null;
           fee_charge_mode?: string | null;
           fees_xaf?: number;
@@ -1670,9 +1677,13 @@ export type Database = {
           from_plan_code?: string | null;
           id?: string;
           idempotency_key: string;
+          keep_member_ids?: string[] | null;
+          keep_page_ids?: string[] | null;
           last_checked_at?: string | null;
+          members_outcome?: string | null;
           method?: string | null;
           notice_attempted_at?: string | null;
+          pages_outcome?: string | null;
           paid_at?: string | null;
           plan_code?: string | null;
           provider?: string;
@@ -1681,6 +1692,7 @@ export type Database = {
           purpose: Database['public']['Enums']['payment_purpose'];
           raw_webhook?: Json | null;
           receipt_sent_at?: string | null;
+          removed_member_ids?: string[] | null;
           review_reason?: string | null;
           status?: Database['public']['Enums']['payment_status'];
           updated_at?: string;
@@ -1693,6 +1705,7 @@ export type Database = {
           checkout_url?: string | null;
           created_at?: string;
           credits_qty?: number | null;
+          deactivated_page_ids?: string[] | null;
           debited_xaf?: number | null;
           fee_charge_mode?: string | null;
           fees_xaf?: number;
@@ -1700,9 +1713,13 @@ export type Database = {
           from_plan_code?: string | null;
           id?: string;
           idempotency_key?: string;
+          keep_member_ids?: string[] | null;
+          keep_page_ids?: string[] | null;
           last_checked_at?: string | null;
+          members_outcome?: string | null;
           method?: string | null;
           notice_attempted_at?: string | null;
+          pages_outcome?: string | null;
           paid_at?: string | null;
           plan_code?: string | null;
           provider?: string;
@@ -1711,6 +1728,7 @@ export type Database = {
           purpose?: Database['public']['Enums']['payment_purpose'];
           raw_webhook?: Json | null;
           receipt_sent_at?: string | null;
+          removed_member_ids?: string[] | null;
           review_reason?: string | null;
           status?: Database['public']['Enums']['payment_status'];
           updated_at?: string;
@@ -2837,7 +2855,11 @@ export type Database = {
           changed: boolean;
           credits_added: number;
           effect: string;
+          members_removed: string[];
+          members_status: string;
           outcome: string;
+          pages_deactivated: string[];
+          pages_status: string;
           payment_status: Database['public']['Enums']['payment_status'];
           period_end: string;
           period_start: string;
@@ -3055,6 +3077,12 @@ export type Database = {
         Args: { p_job: string; p_sha: string; p_workspace: string };
         Returns: boolean;
       };
+      replace_active_pages: {
+        Args: { p_max_pages: number; p_page_ids: string[]; ws: string };
+        Returns: {
+          deactivated_page_id: string;
+        }[];
+      };
       replace_visual_with_photo: {
         Args: { p_campaign: string; p_now: string; p_source: string; p_workspace: string };
         Returns: {
@@ -3073,6 +3101,8 @@ export type Database = {
           p_at: string;
           p_credits_qty?: number;
           p_idempotency_key: string;
+          p_keep_members?: string[];
+          p_keep_pages?: string[];
           p_plan_code?: string;
           p_purpose: Database['public']['Enums']['payment_purpose'];
           p_workspace: string;

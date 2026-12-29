@@ -10,28 +10,17 @@ import {
   DialogTitle,
   Field,
 } from '@pubeka/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { ApiError, apiFetch } from '../../lib/api';
+import { MemberSchema, memberLabel, membersKey, useMembers, type Member } from './members-api';
 import { SelectField } from './select-field';
 
-const MemberSchema = z.object({
-  profile_id: z.string(),
-  email: z.string().optional(),
-  name: z.string().optional(),
-  role: z.enum(['owner', 'editor', 'viewer']),
-});
-const MembersSchema = z.object({ data: z.array(MemberSchema) });
-type Member = z.infer<typeof MemberSchema>;
-type InvitableRole = 'editor' | 'viewer';
+export { memberLabel };
 
-export function memberLabel(member: Pick<Member, 'name' | 'email' | 'profile_id'>): string {
-  return member.name !== undefined && member.name !== ''
-    ? member.name
-    : (member.email ?? member.profile_id);
-}
+type InvitableRole = 'editor' | 'viewer';
 
 /** Clé de message d'une erreur de l'API (liste fermée d'API_SPEC §4). */
 export function errorKey(error: unknown) {
@@ -62,13 +51,10 @@ export function TeamPanel({
   const t = useTranslations('settings.team');
   const common = useTranslations('common');
   const client = useQueryClient();
-  const key = ['members', workspaceId] as const;
+  const key = membersKey(workspaceId);
   const base = `/workspaces/${workspaceId}`;
 
-  const members = useQuery({
-    queryKey: key,
-    queryFn: async () => (await apiFetch(`${base}/members`, MembersSchema)).data,
-  });
+  const members = useMembers(workspaceId);
 
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InvitableRole>('editor');
@@ -123,12 +109,24 @@ export function TeamPanel({
           <h2 id="members-title" className="text-title font-bold">
             {t('members_label')}
           </h2>
-          {members.data !== undefined ? (
+          {members.data !== undefined && members.data.length <= membersLimit ? (
             <p className="text-meta text-muted font-semibold tabular-nums">
               {t('count', { count: members.data.length, limit: membersLimit })}
             </p>
           ) : null}
         </div>
+        {isOwner && members.data !== undefined && members.data.length > membersLimit ? (
+          <p
+            role="alert"
+            className="border-warn text-meta rounded-md border border-l-4 px-4 py-3 font-semibold"
+          >
+            {t('over_limit', {
+              count: members.data.length,
+              limit: membersLimit,
+              extra: members.data.length - membersLimit,
+            })}
+          </p>
+        ) : null}
         {members.isPending ? <p className="text-muted">{t('loading')}</p> : null}
         {members.isError ? (
           <p role="alert" className="text-error font-semibold">

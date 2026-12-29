@@ -2,6 +2,7 @@
 // accessibilité, console) et captures facultatives. Aucun service payant : modèles d'ESSAI et faux fournisseur (support.ts).
 import { mkdirSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
+import { watchRouterFetchNoise } from './router-fetch-noise';
 import {
   axeAnalyze,
   createConfirmedUser,
@@ -48,13 +49,17 @@ const TURNSTILE_FRAME_LINE =
 /** Erreurs de console et de page vues depuis maintenant (tableau rempli au fil des événements). */
 export function watchConsole(page: Page): string[] {
   const errors: string[] = [];
+  const noise = watchRouterFetchNoise(page, errors);
   page.on('console', (message) => {
     const url = message.location().url;
     if (message.type() === 'error' && !TURNSTILE_FRAME_LINE.test(message.text()))
-      errors.push(`console: ${message.text().slice(0, 160)} @ ${url.slice(0, 120)}`);
+      noise.consoleError(
+        message,
+        `console: ${message.text().slice(0, 160)} @ ${url.slice(0, 120)}`,
+      );
   });
   page.on('pageerror', (error) => {
-    errors.push(`page: ${error.message.slice(0, 200)}`);
+    noise.pageError(error, `page: ${error.message.slice(0, 200)}`);
   });
   return errors;
 }

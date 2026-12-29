@@ -15,6 +15,9 @@
 //     la pause : elle ARRÊTE la dépense.
 //  5. Le motif `billing_lock` est posé SEULEMENT pour les campagnes que ce passage a réellement mises en pause : une campagne que le
 //     client avait déjà mise en pause n'est pas touchée et n'aura donc jamais ce motif (donc jamais reprise par « Reprendre mes pubs »).
+//  6. PAGES NON GARDÉES (migration 0035, 28/12/2026) : `pages: 'inactive'` ne prend que les campagnes dont la Page est INACTIVE (formule plus
+//     petite, changement de Page). Aucun motif n'est posé (pause comme celle du client) : « Reprendre mes pubs » ne les reprend jamais, et
+//     `resumeCampaign` refuse une Page inactive. La Page est relue juste avant chaque campagne : une Page réactivée entre-temps n'est pas touchée.
 import { AppError } from '@pubeka/contracts';
 import { unwrap } from '@pubeka/db';
 import {
@@ -82,6 +85,8 @@ export interface PauseOptions {
   source: 'user' | 'poll';
   /** `billing_lock` : le motif posé ; `null` : pause du client en dehors du verrouillage (aucun motif). */
   reason: PauseReason | null;
+  /** `inactive` : seulement les campagnes dont la Page est inactive (Pages non gardées). */
+  pages?: 'inactive';
   budget: PauseBudget;
   /**
    * Revérifié AVANT CHAQUE campagne (un renouvellement peut survenir pendant la boucle) : faux = on s'arrête, rien de plus n'est mis en
@@ -91,7 +96,7 @@ export interface PauseOptions {
 }
 
 /** Statuts qu'on peut mettre en pause (machine d'état). `publishing` est signalé mais jamais touché : la publication se termine. */
-const LIVE_STATUSES = ['in_review', 'active', 'error'] as const;
+export const LIVE_STATUSES = ['in_review', 'active', 'error'] as const;
 
 interface Candidate {
   id: string;
@@ -159,6 +164,7 @@ async function pauseOne(
     throw new AppError('conflict', { meta: { reason: 'invalid_transition', status: row.status } });
   }
   const inputs = await loadPublishInputs(ctx.svc, workspaceId, row, ctx.now());
+  if (options.pages === 'inactive' && inputs.page?.active !== false) return 'skipped';
   if (inputs.adAccount === null || inputs.connection === null) {
     throw new AppError('meta_not_connected');
   }
@@ -218,7 +224,7 @@ async function pauseOne(
   }
   await recordStatusEvent(ctx.svc, written, 'paused', options.source, {
     event: 'pause',
-    reason: options.reason ?? 'pause_all',
+    reason: options.reason ?? (options.pages === undefined ? 'pause_all' : 'page_inactive'),
     from: row.status,
   });
   return 'paused';
@@ -228,15 +234,25 @@ async function listCandidates(
   ctx: ServiceCtx,
   workspaceId: string,
   respectBackoff: boolean,
+  inactivePagesOnly: boolean,
 ): Promise<Candidate[]> {
+  let pageIds: string[] | null = null;
+  if (inactivePagesOnly) {
+    const pages = unwrap<{ id: string }[]>(
+      await ctx.svc.from('pages').select('id').eq('workspace_id', workspaceId).eq('active', false),
+    );
+    if (pages.length === 0) return [];
+    pageIds = pages.map((page) => page.id);
+  }
+  const query = ctx.svc
+    .from('campaigns')
+    .select(
+      'id, name, status, ad_account_id, meta_campaign_id, lock_pause_failures, lock_pause_retry_at',
+    )
+    .eq('workspace_id', workspaceId)
+    .in('status', [...LIVE_STATUSES, 'publishing']);
   const rows = unwrap<Candidate[]>(
-    await ctx.svc
-      .from('campaigns')
-      .select(
-        'id, name, status, ad_account_id, meta_campaign_id, lock_pause_failures, lock_pause_retry_at',
-      )
-      .eq('workspace_id', workspaceId)
-      .in('status', [...LIVE_STATUSES, 'publishing'])
+    await (pageIds === null ? query : query.in('page_id', pageIds))
       .order('created_at', { ascending: true })
       .limit(PAUSE_PER_WORKSPACE_MAX),
   );
@@ -299,7 +315,12 @@ export async function pauseWorkspaceCampaigns(
 ): Promise<PauseReport> {
   const report = emptyPauseReport();
   const blockedAdAccounts = new Set<string>();
-  for (const candidate of await listCandidates(ctx, workspaceId, options.source === 'poll')) {
+  for (const candidate of await listCandidates(
+    ctx,
+    workspaceId,
+    options.source === 'poll',
+    options.pages === 'inactive',
+  )) {
     if (candidate.status === 'publishing') {
       report.failed.push({ campaign_id: candidate.id, name: candidate.name, code: 'conflict' });
       continue;

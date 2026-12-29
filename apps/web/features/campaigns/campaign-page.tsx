@@ -4,6 +4,8 @@
 // Meta est appelé d'abord par le serveur : un message d'erreur veut toujours dire « rien n'a changé » (EC-META-07).
 import {
   Button,
+  buttonVariants,
+  cn,
   Card,
   Dialog,
   DialogClose,
@@ -15,10 +17,11 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
+import { useScrollActiveIntoView } from '../../lib/scroll-active';
 import { STATUSES, useCampaignDetail, useControlCampaign, type CampaignStatus } from './api';
-import { controlFailureOf } from './control-errors';
+import { choiceLinkOf, controlFailureOf } from './control-errors';
 import { RejectionBanner } from './rejection-banner';
 import { AdsTab } from './tab-ads';
 import { HistoryTab } from './tab-history';
@@ -55,6 +58,9 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
   const control = useControlCampaign(workspace.id, campaignId);
   const statusMessage = useStatusMessage();
   const tab = asTab(tabParam);
+  const tabBar = useRef<HTMLDivElement>(null);
+  // La barre n'existe qu'une fois la campagne chargée : le chargement fait partie de la clé.
+  useScrollActiveIntoView(tabBar, `${tab}:${detail.data === undefined ? 'wait' : 'ready'}`);
 
   if (detail.isError && detail.data === undefined) {
     const notFound = detail.error instanceof ApiError && detail.error.status === 404;
@@ -84,6 +90,7 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
     ? undefined
     : t(workspace.status === 'grace' ? 'renew_tooltip' : 'admin_tooltip');
   const failure = control.isError ? controlFailureOf(control.error) : null;
+  const choice = failure === null ? null : choiceLinkOf(failure.kind);
   const published = status !== 'draft' && status !== 'publishing' && status !== 'error';
 
   const run = (action: 'pause' | 'resume' | 'recover' | 'copy'): void => {
@@ -217,12 +224,24 @@ export function CampaignPage({ workspace, campaignId }: CampaignPageProps): Reac
               <p className="text-sm">{failure.metaMessage}</p>
             )}
             <p className="text-meta text-muted">{errors('nothing_changed')}</p>
+            {choice === null ? null : (
+              <Link
+                href={choice.href}
+                className={cn(
+                  buttonVariants({ variant: 'primary' }),
+                  'mt-2 w-full sm:w-auto sm:self-start',
+                )}
+              >
+                {errors(choice.action)}
+              </Link>
+            )}
           </Card>
         )}
       </div>
 
       <div className="flex flex-col gap-4">
         <div
+          ref={tabBar}
           role="tablist"
           aria-label={t('tabs_label')}
           className="border-line flex gap-1 overflow-x-auto border-b"

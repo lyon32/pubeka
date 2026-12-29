@@ -7,6 +7,8 @@ import { useEffect, useRef } from 'react';
 import { z } from 'zod';
 import { ApiError, apiFetch } from '../../lib/api';
 import { balanceKey } from '../generation/api';
+import { pagesKey } from '../meta-connection/api';
+import { MemberSchema, membersKey } from '../settings/members-api';
 
 export const PLAN_CODES = ['starter', 'pro', 'business'] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
@@ -107,6 +109,21 @@ const LedgerPageSchema = z.object({
   next_cursor: z.string().nullable().optional(),
 });
 
+/** Ce que l'étape « Choisis ce que tu gardes » affiche : permis même quand l'espace est verrouillé (c'est là qu'on paie), contrairement aux listes de Pages et d'équipe. */
+const PlanChoiceSchema = z.object({
+  pages: z.array(z.object({ id: z.string(), name: z.string() })),
+  members: z.array(MemberSchema),
+});
+export const planChoiceKey = (ws: string) => ['ws', ws, 'plan-choice'] as const;
+
+export function usePlanChoice(workspaceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: planChoiceKey(workspaceId),
+    queryFn: () => apiFetch(`/workspaces/${workspaceId}/plan-choice`, PlanChoiceSchema),
+    enabled,
+  });
+}
+
 export const billingKey = (ws: string) => ['ws', ws, 'billing'] as const;
 export const ledgerKey = (ws: string) => ['ws', ws, 'billing', 'ledger'] as const;
 const PAGE_SIZE = 25;
@@ -177,6 +194,9 @@ export type Purpose = (typeof PURPOSES)[number];
 export const PAYMENT_STATUSES = ['pending', 'succeeded', 'failed', 'expired', 'manual'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+export const CHOICE_STATUSES = ['not_needed', 'applied', 'choice_missing'] as const;
+export type ChoiceStatus = (typeof CHOICE_STATUSES)[number];
+
 const PaymentSchema = z.object({
   id: z.string(),
   purpose: z.enum(PURPOSES),
@@ -188,6 +208,9 @@ const PaymentSchema = z.object({
   status: z.enum(PAYMENT_STATUSES),
   paid_at: z.string().nullable(),
   created_at: z.string(),
+  // Ce que le paiement a fait aux Pages et à l'équipe (formule plus petite) ; `null` tant qu'il n'est pas confirmé.
+  pages_status: z.enum(CHOICE_STATUSES).nullish(),
+  members_status: z.enum(CHOICE_STATUSES).nullish(),
 });
 export type Payment = z.infer<typeof PaymentSchema>;
 
@@ -270,6 +293,9 @@ export interface CheckoutIntent {
   purpose: Purpose;
   planCode?: PlanCode | undefined;
   creditsQty?: number | undefined;
+  /** Formule plus petite : les Pages et les membres que le propriétaire garde (jamais choisis par Pubeka). `[]` = seul le propriétaire. */
+  keepPageIds?: readonly string[] | undefined;
+  keepMemberIds?: readonly string[] | undefined;
 }
 
 export function intentOf(payment: Payment): CheckoutIntent {
@@ -285,11 +311,16 @@ function intentBody(intent: CheckoutIntent): Record<string, unknown> {
     purpose: intent.purpose,
     ...(intent.planCode === undefined ? {} : { plan_code: intent.planCode }),
     ...(intent.creditsQty === undefined ? {} : { credits_qty: intent.creditsQty }),
+    ...(intent.keepPageIds === undefined ? {} : { keep_page_ids: intent.keepPageIds }),
+    ...(intent.keepMemberIds === undefined ? {} : { keep_member_ids: intent.keepMemberIds }),
   };
 }
 
+/** Un autre choix de Pages ou de membres est une autre demande : il reçoit sa propre clé d'idempotence. */
 function signature(intent: CheckoutIntent): string {
-  return `${intent.purpose}|${intent.planCode ?? ''}|${String(intent.creditsQty ?? '')}`;
+  const keep = (ids: readonly string[] | undefined): string =>
+    ids === undefined ? '-' : [...ids].sort().join(',');
+  return `${intent.purpose}|${intent.planCode ?? ''}|${String(intent.creditsQty ?? '')}|${keep(intent.keepPageIds)}|${keep(intent.keepMemberIds)}`;
 }
 
 /** Le lien de paiement ne vient pas du navigateur : il est refusé s'il n'est pas en https vers SasPay. */
@@ -369,6 +400,13 @@ export function useCheckout(workspaceId: string) {
       if (error instanceof ApiError && error.status === 409) {
         void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
         void client.invalidateQueries({ queryKey: paymentsKey(workspaceId) });
+      }
+      // Le choix ne tient plus (402 : il en faut un ; 400 : il n'est plus valable) : les Pages, l'équipe et les limites ont changé.
+      if (error instanceof ApiError && (error.status === 402 || error.status === 400)) {
+        void client.invalidateQueries({ queryKey: billingKey(workspaceId) });
+        void client.invalidateQueries({ queryKey: planChoiceKey(workspaceId) });
+        void client.invalidateQueries({ queryKey: pagesKey(workspaceId) });
+        void client.invalidateQueries({ queryKey: membersKey(workspaceId) });
       }
     },
   });

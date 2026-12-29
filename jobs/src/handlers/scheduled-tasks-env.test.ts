@@ -61,6 +61,8 @@ vi.mock('@pubeka/core', async (importOriginal) => {
     }),
     reconcilePublications: done('reconcile', {}),
     pauseLockedWorkspaces: done('pause', { workspaces: 0, paused: 0, failed: [] }),
+    // Seconde passe de la même tâche (Pages non gardées) : mêmes variables, aucun cas d'usage supplémentaire à compter.
+    pauseInactivePageWorkspaces: () => Promise.resolve({ workspaces: 0, paused: 0, failed: [] }),
     syncCampaignStats: done('stats', {}),
     syncCampaignStatuses: () => {
       state.used.push('status');

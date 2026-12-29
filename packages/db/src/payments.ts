@@ -22,7 +22,7 @@ export interface CheckoutReservation {
   /** `created` : à envoyer à SasPay puis `attachCheckout`. `existing` : même demande (adresse nulle = session en cours de création).
    *  `replace` : `paymentId` est l'ANCIENNE demande, à annuler chez SasPay puis `expirePayment`, puis redemander. */
   outcome: ReserveCheckoutOutcome;
-  /** Seulement si `refused` : workspace_not_found, key_conflict, invalid_plan, invalid_credits, amount_mismatch, period_in_progress, upgrade_period_too_long, no_subscription, not_higher_plan. */
+  /** Seulement si `refused` : workspace_not_found, key_conflict, invalid_plan, invalid_credits, amount_mismatch, period_in_progress, upgrade_period_too_long, no_subscription, not_higher_plan, invalid_pages, invalid_members. */
   reason: string | null;
   paymentId: string | null;
   status: PaymentStatus | null;
@@ -42,6 +42,9 @@ export async function reserveCheckout(
     at: string;
     planCode?: string;
     creditsQty?: number;
+    /** Choix du client (formule demandée seulement) : Pages et membres gardés. Jamais décidé par le serveur. */
+    keepPageIds?: readonly string[];
+    keepMemberIds?: readonly string[];
   },
 ): Promise<CheckoutReservation> {
   const rows = unwrap(
@@ -53,6 +56,8 @@ export async function reserveCheckout(
       p_at: args.at,
       ...(args.planCode === undefined ? {} : { p_plan_code: args.planCode }),
       ...(args.creditsQty === undefined ? {} : { p_credits_qty: args.creditsQty }),
+      ...(args.keepPageIds === undefined ? {} : { p_keep_pages: [...args.keepPageIds] }),
+      ...(args.keepMemberIds === undefined ? {} : { p_keep_members: [...args.keepMemberIds] }),
     }),
   );
   const row = rows[0];
@@ -180,6 +185,19 @@ export interface PaymentConfirmation {
   periodStart: string | null;
   periodEnd: string | null;
   creditsAdded: number;
+  /** Formule payée seulement. `applied` : Pages non gardées désactivées ; `choice_missing` : l'espace reste au-dessus de la limite. */
+  pagesStatus: ChoiceStatus;
+  /** Pages désactivées par ce paiement (rejeu : les mêmes) : leurs publicités vivantes sont à mettre en pause. */
+  pagesDeactivated: string[];
+  membersStatus: ChoiceStatus;
+  /** Membres retirés par ce paiement (rejeu : les mêmes), comme un retrait normal. */
+  membersRemoved: string[];
+}
+
+export type ChoiceStatus = 'not_needed' | 'applied' | 'choice_missing';
+const CHOICE_STATUSES: readonly string[] = ['not_needed', 'applied', 'choice_missing'];
+function isChoiceStatus(v: string): v is ChoiceStatus {
+  return CHOICE_STATUSES.includes(v);
 }
 
 /**
@@ -212,7 +230,13 @@ export async function confirmPayment(
     }),
   );
   const row = rows[0];
-  if (row === undefined || !isConfirmOutcome(row.outcome) || !isConfirmEffect(row.effect))
+  if (
+    row === undefined ||
+    !isConfirmOutcome(row.outcome) ||
+    !isConfirmEffect(row.effect) ||
+    !isChoiceStatus(row.pages_status) ||
+    !isChoiceStatus(row.members_status)
+  )
     throw toAppError({ message: 'Réponse inattendue de confirm_payment' });
   return {
     outcome: row.outcome,
@@ -225,6 +249,10 @@ export async function confirmPayment(
     periodStart: orNull<string>(row.period_start),
     periodEnd: orNull<string>(row.period_end),
     creditsAdded: row.credits_added,
+    pagesStatus: row.pages_status,
+    pagesDeactivated: row.pages_deactivated,
+    membersStatus: row.members_status,
+    membersRemoved: row.members_removed,
   };
 }
 

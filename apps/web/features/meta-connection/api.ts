@@ -1,7 +1,7 @@
 'use client';
 // Appels de l'application vers les routes Meta (API_SPEC §14). Chaque réponse est validée par un
 // schéma Zod ; les données du serveur restent dans TanStack Query (LLD §7.1), jamais dans un état local.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch } from '../../lib/api';
 
@@ -56,7 +56,6 @@ export const PageSchema = z.object({
   meta_page_id: z.string(),
   name: z.string(),
   active: z.boolean(),
-  locked_for_period: z.boolean().optional(),
   instagram_linked: z.boolean().optional(),
   whatsapp_linked: z.boolean().optional(),
   ad_language: z.enum(['fr', 'en']).optional(),
@@ -89,10 +88,11 @@ export const BrandKitSchema = z.object({
 export type BrandKit = z.infer<typeof BrandKitSchema>;
 
 const base = (workspaceId: string): string => `/workspaces/${workspaceId}`;
+export const pagesKey = (ws: string) => ['meta', 'pages', ws] as const;
 const keys = {
   connections: (ws: string) => ['meta', 'connections', ws] as const,
   adAccounts: (ws: string) => ['meta', 'ad-accounts', ws] as const,
-  pages: (ws: string) => ['meta', 'pages', ws] as const,
+  pages: pagesKey,
   brandKit: (ws: string, pageId: string) => ['meta', 'brand-kit', ws, pageId] as const,
 };
 
@@ -123,9 +123,10 @@ export function useAdAccounts(workspaceId: string, enabled: boolean) {
   });
 }
 
-export function usePages(workspaceId: string) {
+export function usePages(workspaceId: string, enabled = true) {
   return useQuery({
     queryKey: keys.pages(workspaceId),
+    enabled,
     queryFn: () => apiFetch(`${base(workspaceId)}/pages`, PagesSchema),
   });
 }
@@ -160,14 +161,98 @@ export function useStartConnect(workspaceId: string) {
   });
 }
 
+/** 200 : déconnecté, mais des publicités restent hors de portée de Pubeka (connexion expirée ou retirée) ; 204 : déconnecté. */
+const DisconnectedSchema = z.object({ live_campaigns_left: z.number() }).optional();
+
 export function useDisconnect(workspaceId: string) {
   const invalidate = useInvalidateMeta(workspaceId);
   return useMutation({
-    mutationFn: (connectionId: string) =>
-      apiFetch(`${base(workspaceId)}/meta/connections/${connectionId}`, z.undefined(), {
-        method: 'DELETE',
-      }),
+    mutationFn: async (connectionId: string): Promise<{ liveCampaignsLeft: number }> => {
+      const result = await apiFetch(
+        `${base(workspaceId)}/meta/connections/${connectionId}`,
+        DisconnectedSchema,
+        { method: 'DELETE' },
+      );
+      return { liveCampaignsLeft: result?.live_campaigns_left ?? 0 };
+    },
     onSettled: invalidate,
+  });
+}
+
+const LIVE_STATUSES = ['active', 'in_review', 'error'] as const;
+const LiveListSchema = z.object({ data: z.array(z.looseObject({ id: z.string() })) });
+export const liveAdsKey = (ws: string) => ['meta', 'live-ads', ws] as const;
+
+export interface LiveAds {
+  /** `null` tant qu'une lecture manque : l'écran n'annonce alors aucun nombre. */
+  count: number | null;
+  isError: boolean;
+}
+
+/**
+ * Publicités qui peuvent encore diffuser (en vérification, actives, en erreur connue de Meta), pour chaque portée demandée : une Page,
+ * ou `null` pour tout l'espace. Au plus 100 lues par état. Le résultat suit l'ordre de `scopes`.
+ */
+export function useLiveAdsOf(
+  workspaceId: string,
+  scopes: readonly (string | null)[],
+  enabled: boolean,
+): LiveAds[] {
+  const queries = useQueries({
+    queries: scopes.flatMap((pageId) =>
+      LIVE_STATUSES.map((status) => ({
+        queryKey: [...liveAdsKey(workspaceId), pageId ?? 'all', status],
+        enabled,
+        staleTime: 0,
+        queryFn: async () => {
+          const params = new URLSearchParams({ status, limit: '100' });
+          if (pageId !== null) params.set('page_id', pageId);
+          return (
+            await apiFetch(`${base(workspaceId)}/campaigns?${params.toString()}`, LiveListSchema)
+          ).data.length;
+        },
+      })),
+    ),
+  });
+  return scopes.map((_, index) => {
+    const mine = queries.slice(index * LIVE_STATUSES.length, (index + 1) * LIVE_STATUSES.length);
+    return {
+      count: mine.every((q) => q.isSuccess)
+        ? mine.reduce<number>((sum, q) => sum + q.data, 0)
+        : null,
+      isError: mine.some((q) => q.isError),
+    };
+  });
+}
+
+export function useLiveAds(workspaceId: string, pageId: string | null, enabled: boolean): LiveAds {
+  return useLiveAdsOf(workspaceId, [pageId], enabled)[0] ?? { count: null, isError: false };
+}
+
+const PagesReplacedSchema = z.object({
+  data: z.array(PageSchema),
+  quotas: z.object({ pages_active: z.number(), pages_limit: z.number() }),
+  deactivated_page_ids: z.array(z.string()),
+  pause: z.object({ paused: z.number(), pending: z.boolean() }),
+});
+export type PagesReplaced = z.infer<typeof PagesReplacedSchema>;
+
+/** Remplace d'un coup les Pages actives (propriétaire) ; les publicités des Pages quittées sont mises en pause par le serveur. */
+export function useReplacePages(workspaceId: string) {
+  const invalidate = useInvalidateMeta(workspaceId);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (pageIds: readonly string[]) =>
+      apiFetch(`${base(workspaceId)}/pages/active`, PagesReplacedSchema, {
+        method: 'PUT',
+        body: { page_ids: pageIds },
+      }),
+    // Relectures lancées sans les attendre : la fenêtre se ferme dès la réponse du serveur, les listes se mettent à jour ensuite.
+    onSettled: () => {
+      void invalidate();
+      void client.invalidateQueries({ queryKey: liveAdsKey(workspaceId) });
+      void client.invalidateQueries({ queryKey: ['ws', workspaceId] });
+    },
   });
 }
 

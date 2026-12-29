@@ -1,10 +1,11 @@
 import {
   createCampaignControlDeps,
+  pauseInactivePageWorkspaces,
   pauseLockedWorkspaces,
   type LockPauseReport,
 } from '@pubeka/core';
 import { createServiceClient } from '@pubeka/db';
-import { createRequestId, parseCampaignMetaEnv } from '@pubeka/shared';
+import { createLogger, createRequestId, parseCampaignMetaEnv } from '@pubeka/shared';
 import { z } from 'zod';
 import type { JobHandlerDefinition } from '../dispatcher';
 
@@ -14,6 +15,8 @@ import type { JobHandlerDefinition } from '../dispatcher';
 // JAMAIS marquée localement (relecture du statut) ; la passe suivante réessaie (la pause est sans danger à rejouer, contrairement à une
 // dépense). Budget par passage et arrêt sur limite de débit (EC-META-10) dans `core`. Le motif `billing_lock` est posé sur chaque
 // campagne mise en pause, avec une ligne d'historique. L'interrupteur `PUBEKA_META_PUBLISH` ne bloque jamais cette tâche.
+const logger = createLogger({ base: { module: 'campaign-lock-pause' } });
+
 export const CAMPAIGN_LOCK_PAUSE_TASK = 'campaign.lock-pause';
 export const CAMPAIGN_LOCK_PAUSE_CRON = '*/10 * * * *';
 
@@ -32,14 +35,56 @@ export const campaignLockPauseHandler: JobHandlerDefinition<
       url: env.SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL,
       secretKey: env.SUPABASE_SECRET_KEY,
     });
-    const report = await pauseLockedWorkspaces(
-      { requestId: createRequestId(), svc, now: ctx.now },
-      createCampaignControlDeps(env, ctx.now),
+    const taskCtx = { requestId: createRequestId(), svc, now: ctx.now };
+    const deps = createCampaignControlDeps(env, ctx.now);
+    // Deux passes INDÉPENDANTES, un seul passage : espaces verrouillés (S19b) PUIS publicités vivantes des Pages non gardées (migration
+    // 0035). Une panne de l'une n'empêche jamais l'autre ; ses échecs ne sont jamais cachés (voir `failLoudly`).
+    const crashes: string[] = [];
+    const guarded = async (
+      name: string,
+      pass: () => Promise<LockPauseReport>,
+    ): Promise<LockPauseReport> => {
+      try {
+        return await pass();
+      } catch (error) {
+        // Le message de la tâche ne garde que le nom (aucune donnée du client) ; l'erreur d'origine va au journal partagé, qui masque les secrets.
+        logger.error('passe en panne', { pass: name, error });
+        crashes.push(`${name} : ${error instanceof Error ? error.name : 'erreur'}`);
+        return {
+          workspaces: 0,
+          not_locked: 0,
+          paused: 0,
+          failed: [],
+          rate_limited: false,
+          budget_exhausted: false,
+        };
+      }
+    };
+    const locked = await guarded('espaces verrouillés', () => pauseLockedWorkspaces(taskCtx, deps));
+    const pages = await guarded('Pages non gardées', () =>
+      pauseInactivePageWorkspaces(taskCtx, deps),
     );
+    const report = merge(locked, pages);
+    if (crashes.length > 0) {
+      throw new Error(
+        `campaign.lock-pause : passe en panne (${crashes.join(' ; ')}). Verrouillés : ${String(locked.paused)} en pause, ${String(locked.failed.length)} en échec ; Pages non gardées : ${String(pages.paused)} en pause, ${String(pages.failed.length)} en échec.`,
+      );
+    }
     failLoudly(report);
     return report;
   },
 };
+
+function merge(a: LockPauseReport, b: LockPauseReport): LockPauseReport {
+  return {
+    ...a,
+    workspaces: a.workspaces + b.workspaces,
+    paused: a.paused + b.paused,
+    failed: [...a.failed, ...b.failed],
+    ...(b.rate_limited ? { rate_limited: true } : {}),
+    ...(b.budget_exhausted ? { budget_exhausted: true } : {}),
+  };
+}
 
 /**
  * ÉCHEC BRUYANT. Tant qu'il n'y a pas d'alerte à la personne (S27), un client verrouillé dont la pause échoue partout (jeton expiré,

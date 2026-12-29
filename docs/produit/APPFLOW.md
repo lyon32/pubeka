@@ -82,7 +82,7 @@
 │ [Awa N.  ⇥]  │                                                     │
 └──────────────┴─────────────────────────────────────────────────────┘
 ```
-- **Sélecteur de Page** en haut de la barre latérale : liste des Pages Facebook connectées ; celles hors formule sont grisées avec le libellé « Hors de ta formule ».
+- **Sélecteur de Page** en haut de la barre latérale : liste des Pages Facebook connectées ; celles qui ne sont pas actives dans la formule sont grisées avec le libellé « Hors de ta formule ». **État actuel : le sélecteur n'est encore qu'un espace réservé (il propose de connecter une Page) ; le vrai sélecteur est à faire, corrections suivantes avant S26 (ROADMAP, fiche S25).** Le choix des Pages se fait aujourd'hui dans les Réglages (§6.2).
 - **Bandeau du haut** (PRD §10.1) : affiché **seulement si le compte a de l'activité** ; sinon remplacé par un appel à l'action.
 - **Carte « Passer à Pro »** : visible pour Starter uniquement.
 - **Carte utilisateur** en bas : nom, formule, menu (Réglages, Langue, Thème, **[Se déconnecter]**).
@@ -208,8 +208,10 @@ Texte : ce que Pubeka pourra faire (créer et suivre tes campagnes) et ne fera j
 ⚠ Fenêtre fermée ou permissions refusées → « La connexion n'a pas abouti. Sans accès à ton compte publicitaire, Pubeka ne peut pas publier. **[Réessayer]** ».
 
 ### 6.2 Choisir la Page active
-- Liste des Pages ; la formule limite le nombre activable (1 / 3 / 10).
-- Starter : une seule Page cochable ; texte « Tu pourras changer de Page le mois prochain si tu as lancé une campagne avec celle-ci. »
+- Liste des Pages ; la formule limite le nombre activable (1 / 3 / 10). Seul le **propriétaire** choisit les Pages actives (décision du 28/12/2026) ; l'éditeur règle la langue et le ton des pubs.
+- **Le client change de Page active quand il veut** : bouton **[Changer de Page active]**, fenêtre avec cases à cocher (jamais plus que la formule), puis **[Confirmer le changement]**. Aucun verrou par mois (l'ancien texte « Tu pourras changer de Page le mois prochain… » n'existe plus). Pour chaque Page quittée, la fenêtre dit « N publicités de « nom » seront mises en pause » (ou « aucune publicité en cours »). Après confirmation, ces publicités sont mises en pause chez Meta (Meta d'abord et confirmé) ; **le client les relance lui-même** si la Page redevient active ; un message dit combien sont en pause et s'il en reste (« Pubeka continue, regarde leur état dans tes campagnes »).
+- Espace au-dessus de la formule sans choix fait : bandeau « Tu as N Pages actives, ta formule en permet M. Choisis… » et **[Choisir mes Pages]** ; tant que ce n'est pas fait, aucune publication, modification ni reprise.
+- **Limite connue** : une Page perdue chez Meta peut encore être choisie.
 - Compte publicitaire : liste déroulante, changeable à tout moment (hors formule).
 
 ### 6.3 Bilan de santé (F1)
@@ -446,8 +448,8 @@ stateDiagram-v2
 ### 11.4 Relancer (F9)
 **[Relancer]** → choix : « Même visuel » · « 2 nouveaux visuels similaires » · « Changer de visuel » → retour à l'étape Aperçu avec la proposition copiée → **[Publier]** (compte comme une nouvelle campagne).
 
-### 11.5 Page hors formule
-Bandeau gris « Cette Page n'est plus dans ta formule : la campagne continue chez Meta mais ne peut plus être modifiée ici. **[Changer de formule]** ».
+### 11.5 Page non active (hors formule)
+La campagne d'une Page que le client n'a pas gardée est **mise en pause** chez Meta (par la tâche `campaign.lock-pause`, jusqu'à environ 10 minutes après la baisse payée) ; elle ne peut plus être modifiée ni reprise, la pause reste permise. Message « Cette Page n'est pas active dans ta formule. » avec **[Changer de Page active]**. Le client relance lui-même la publicité après avoir réactivé la Page. Choix des Pages ou de l'équipe manquant : « Choisis tes Pages avant de publier » / « Choisis ton équipe avant de publier ».
 
 ---
 
@@ -481,8 +483,8 @@ Webhook Meta « refusée » ⟶ Modérateur ⟶ rapport
 |---|---|---|
 | Profil | Nom, e-mail, téléphone, pays, ville, devise, langue, thème | Changer de pays recalcule fuseau et monnaie |
 | Kit de marque (par Page) | Logo, couleurs, police, numéro WhatsApp, slogan, **ton des pubs (vous / tu)**, langue des pubs, afficher le numéro sur les visuels | Lignes de réglage avec interrupteurs |
-| Pages | Pages connectées, activation selon la formule, Page figée pour la période | Message de limite |
-| Comptes Meta | Connexion, type (utilisateur système / classique), date d'expiration, comptes publicitaires, **[Revérifier]**, **[Déconnecter]** | Bilan de santé |
+| Pages | Pages connectées, activation selon la formule, changement de Page active quand on veut (propriétaire) | Message de limite, bandeau « Choisir mes Pages » |
+| Comptes Meta | Connexion, type (utilisateur système / classique), date d'expiration, comptes publicitaires, **[Revérifier]**, **[Déconnecter]** (refusé tant que des publicités tournent : l'écran affiche leur nombre et **[Mettre mes publicités en pause]**, puis le client déconnecte ; connexion expirée : non bloqué, renvoi vers le Gestionnaire de publicités de Meta) | Bilan de santé |
 | Notifications | Par type : cloche / e-mail | |
 | Équipe | Membres, rôles (Propriétaire, Éditeur, Lecteur), **[Inviter]** (e-mail), limite selon la formule | Pro 2, Business 5 |
 | Abonnement | Voir §15 | |
@@ -493,7 +495,7 @@ Webhook Meta « refusée » ⟶ Modérateur ⟶ rapport
 ## 15. Abonnement, paiement, crédits
 
 ### 15.1 Écran Abonnement `/abonnement`
-- Formule actuelle, période (du JJ/MM au JJ/MM), crédits du mois restants, crédits achetés, historique des paiements : pour chacun, prix, frais SasPay et total débité (« Pas encore connu » tant que le paiement n'est pas confirmé) ; le reçu part par e-mail. **Téléchargement du reçu : pas fait en S25, à décider par la personne.**
+- Formule actuelle, période (du JJ/MM au JJ/MM), crédits du mois restants, crédits achetés, historique des paiements : pour chacun, prix, frais SasPay et total débité (« Pas encore connu » tant que le paiement n'est pas confirmé) ; le reçu part par e-mail. **Pas de bouton de téléchargement du reçu : décidé le 28/12/2026, le reçu arrive par e-mail seulement.**
 - Sur chaque formule plus chère que la sienne : **[Passer à Pro]** (le nom de la formule change), au prix de la différence ; **[Acheter des crédits]** ouvre une fenêtre sur cet écran. Pas de bouton « Payer le mois suivant » : **aucun paiement d'avance** (décisions du 27/12 et du 28/12/2026). L'écran n'explique rien à ce sujet et ne propose jamais 2 mois ou plus : pendant la période payée, seule la montée vers une formule plus chère est possible ; une fois la période finie, le client paie un mois, n'importe quelle formule.
 - Sans formule et essai déjà utilisé : la phrase « Commence ton essai gratuit… » n'est pas affichée (« Ton essai a déjà été utilisé » suffit) ; elle reste si l'essai est encore disponible (décision du 28/12/2026).
 
@@ -511,6 +513,7 @@ flowchart LR
 Le webhook signé n'est qu'un **signal** : l'activation n'a lieu qu'après relecture du paiement chez SasPay (jamais sur la foi du webhook ou de l'adresse de retour). Une tâche toutes les 5 minutes relit les paiements en attente et rattrape un webhook perdu. Sur la page SasPay, « Réessayer » est le bouton de SasPay ; sur Pubeka, l'échec et l'expiration proposent « Choisir à nouveau » (lien vers `/abonnement`).
 - Récapitulatif : fenêtre « Avant de payer » avec deux lignes, « Tu paies » (« Starter, un mois ») et « Prix » (5 000 F, sous-titré « + frais de paiement SasPay », **sans montant** : les frais dépendent de l'opérateur choisi sur la page SasPay ; le montant exact est écrit sur le reçu). Phrase du bas : « Aucun remboursement. Pas de prélèvement automatique : tu renouvelles chaque mois. » Boutons [Payer] et [Annuler].
 - Pour des crédits : choix de la quantité, mêmes lignes, et la phrase du bas devient « Aucun remboursement. Pas de prélèvement automatique. Ces crédits n'expirent jamais. »
+- **Formule plus petite que l'état actuel** (plus de Pages actives ou de membres que la formule n'en permet) : avant de payer, la fenêtre « Choisis ce que tu gardes » liste les Pages (cases, compteur « N sur M choisies ») et les personnes (le propriétaire reste toujours ; une case de confirmation « les personnes non cochées perdent l'accès »). **[Payer]** reste grisé tant que le choix n'est pas fait ; Pubeka ne choisit jamais à la place du client. À la confirmation du paiement, les Pages non gardées sont désactivées et leurs publicités mises en pause, les personnes non gardées perdent l'accès à l'espace (leur travail reste). Si le choix manque malgré tout, un encadré « Il reste un choix à faire » avec **[Choisir mes Pages]** / **[Choisir mon équipe]** et la publication reste refusée.
 - Pour une montée : encadré « Ton abonnement Pro finira le JJ mois. », puis « Il te reste X crédits. Avec Pro, tu en reçois Y de plus : tu auras Z crédits. Le mois prochain, si tu renouvelles Pro, tu recevras N crédits. » (valeurs calculées par le serveur).
 - Retour de SasPay : écran « Paiement en cours de vérification », rafraîchi seul toutes les 15 secondes jusqu'à la confirmation (par le webhook ou par la tâche de relecture). Échec ou expiration : lien « Choisir à nouveau ».
 
@@ -521,13 +524,15 @@ Le webhook signé n'est qu'un **signal** : l'activation n'a lieu qu'après relec
 
 ### 15.4 Changer de formule
 - **Monter** (ex. Starter → Pro) : le client **paie la différence de prix** (Pro 12 000 − Starter 5 000 = **7 000 XAF**) ; la **période reste la même** (même date de fin) ; il reçoit **la différence de crédits** du mois (15 − 10 = **+5 crédits**) et les nouvelles limites (Pages, campagnes, membres) immédiatement.
-- **Descendre** : rien n'est programmé (aucun engagement, décision du 27/12/2026). À la fin de la période, le client choisit librement une formule moins chère ou plus chère, au prix plein ; avertissement sur les Pages en trop (campagnes non modifiables) : **pas fait en S25**, aucun texte ni écran ne le porte dans `apps/web/features/billing`.
+- **Descendre** : rien n'est programmé (aucun engagement, décision du 27/12/2026). À la fin de la période, le client choisit librement une formule moins chère ou plus chère, au prix plein. S'il a plus de Pages ou de membres que la nouvelle formule n'en permet, **il choisit lui-même ce qu'il garde avant de payer** (§15.2, décision du 28/12/2026). **À faire avant S26** : aujourd'hui Pages, membres et limites changent à la confirmation du paiement ; avec le paiement du mois suivant dès J-5, ils ne devront changer qu'au début du nouveau mois.
 
 ### 15.5 Preuve de paiement `/abonnement/preuve` (à venir, S26)
 Formulaire : numéro de transaction, capture, montant, date → **[Envoyer]** ⟶ ticket « Paiement » créé ⟶ visible dans l'administration ⟶ activation manuelle ⟶ notification + e-mail.
 
 ### 15.6 Rappels
 Décision du 27/12/2026 : à **J-3** et **J-1**, bandeau + notification + e-mail « Ton abonnement finit le JJ/MM », **sans bouton** (le client ne peut pas payer d'avance). Le bouton **[Payer]** apparaît **le jour de la fin** (J0), puis pendant les **3 jours de délai** (grâce). Le mois payé en retard commence le jour du paiement.
+
+**Décidé le 28/12/2026, pas encore fait (corrections avant S26, voir ROADMAP fiche S25) : ce §15.6 et le §19 restent les règles actuelles jusqu'à leur livraison.** Rappels à **J-5** et **J-3** (remplacent J-3, J-1 et J0) avec la phrase sur les crédits d'abonnement perdus à la fin ; **paiement du mois suivant possible dès J-5**, un seul mois, qui commence à la fin de la période en cours ; plus de grâce de 3 jours : fin à 23:59 heure du pays du client, puis coupure et pause automatique. Rappels par e-mail et avertissement la veille de la fin de l'essai : S26.
 
 ---
 
@@ -565,6 +570,8 @@ Décision du 27/12/2026 : à **J-3** et **J-1**, bandeau + notification + e-mail
 ## 19. Fin d'abonnement, lecture seule, suppression
 
 ### 19.1 Délai de grâce (3 jours)
+> **À faire, avant S26 (décidé le 28/12/2026)** : la grâce disparaît (fin à 23:59 heure du pays du client, puis coupure) ; abonnement fini : achat de crédits et création de visuels seulement ; essai fini sans abonnement : ni achat ni visuels ; crédits d'abonnement perdus à la fin, crédits achetés gardés ; visuels non utilisés supprimés après 7 jours (« Garder 7 jours »), voir et télécharger ses visuels possibles dans l'espace bloqué. Le texte ci-dessous décrit l'état actuel du code.
+
 Formule payée échue (ou annulée) : **lecture**, **achat de crédits** et **mise en pause** seulement (décision de la personne 26/10/2026). Bandeau orange permanent : « Renouvelle avant le JJ/MM », « Il te reste X jours », « Passé le JJ/MM, tu n'auras plus accès à rien et toutes tes publicités seront mises en pause » (promesse honorée par la pause automatique de S19b), et **[Payer]** (grisé, « Bientôt disponible », jusqu'à S24/S25).
 
 ### 19.2 Espace verrouillé (décision de la personne 26/10/2026)

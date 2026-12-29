@@ -11,7 +11,13 @@ const planCode = z.enum(['starter', 'pro', 'business']);
 
 /** Ce que le navigateur peut dire : l'objet du paiement et la formule ou la quantité. Jamais un prix ni des frais. */
 export const checkoutRequestSchema = z.discriminatedUnion('purpose', [
-  z.strictObject({ purpose: z.literal('subscription'), plan_code: planCode }),
+  z.strictObject({
+    purpose: z.literal('subscription'),
+    plan_code: planCode,
+    // Choix du propriétaire quand la formule visée permet moins de Pages ou de membres (jamais décidé par le serveur).
+    keep_page_ids: z.array(z.uuid()).min(1).max(10).optional(),
+    keep_member_ids: z.array(z.uuid()).max(100).optional(),
+  }),
   z.strictObject({ purpose: z.literal('upgrade'), plan_code: planCode }),
   z.strictObject({
     purpose: z.literal('credits'),

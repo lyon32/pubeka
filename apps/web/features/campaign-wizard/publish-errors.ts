@@ -11,6 +11,9 @@ export type PublishFailureKind =
   | 'not_connected'
   | 'quota'
   | 'page_limit'
+  /** Le choix des Pages (ou des membres) manque après une baisse de formule : publier reste refusé jusqu'au choix. */
+  | 'choice_pages'
+  | 'choice_members'
   | 'fields'
   | 'budget_too_low'
   | 'visual_expired'
@@ -39,8 +42,6 @@ export interface PublishFailure {
   newTotal?: { amount_minor: number; currency: string; usd_cents: number } | null;
   /** Champs à corriger (kind `fields`). */
   fields?: { field: string; message: string }[];
-  /** Date à partir de laquelle la Page sera utilisable (kind `page_limit`). */
-  availableFrom?: string | null;
   /** Le résultat chez Meta était incertain (la vérification a été faite avant de conclure). */
   uncertain?: boolean;
   /** Monnaie du compte publicitaire refusée par Meta (kind `currency_unsupported`). */
@@ -144,10 +145,11 @@ function failureOf(
       return { kind: 'not_connected' };
     case 'campaign_quota_reached':
       return { kind: 'quota', quota: quotaOf(meta) };
-    case 'page_limit_reached': {
-      const from = meta.available_from;
-      return { kind: 'page_limit', availableFrom: typeof from === 'string' ? from : null };
-    }
+    case 'page_limit_reached':
+      // Choix manquant : aller choisir ses Pages ; sinon la Page de la campagne n'est pas active dans la formule.
+      return { kind: meta.reason === 'choice_required' ? 'choice_pages' : 'page_limit' };
+    case 'member_limit_reached':
+      return { kind: meta.reason === 'choice_required' ? 'choice_members' : 'unknown' };
     case 'budget_too_low':
       return { kind: 'budget_too_low' };
     case 'gone':

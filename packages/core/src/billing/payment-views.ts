@@ -2,7 +2,7 @@
 // (la RLS s'applique en plus du filtre par espace) avec une LISTE de colonnes : jamais `raw_webhook`, identifiants SasPay, clé
 // d'idempotence, motif de revue ni date d'envoi. Frais et total débité restent nuls tant que le paiement n'est pas confirmé.
 import { AppError } from '@pubeka/contracts';
-import { unwrap } from '@pubeka/db';
+import { unwrap, type ChoiceStatus } from '@pubeka/db';
 import type { MemberCtx } from '../context';
 import {
   LIST_DEFAULT_LIMIT,
@@ -23,6 +23,9 @@ export interface PaymentView {
   status: 'pending' | 'succeeded' | 'failed' | 'expired' | 'manual';
   paid_at: string | null;
   created_at: string;
+  /** Formule payée seulement : ce que le paiement a fait des Pages (`choice_missing` : l'écran demande le choix). `null` sinon. */
+  pages_status: ChoiceStatus | null;
+  members_status: ChoiceStatus | null;
 }
 
 export interface PaymentListView {
@@ -58,7 +61,9 @@ function planCodeOf(code: string | null): PaymentView['plan_code'] {
   throw new AppError('internal_error');
 }
 
-function toView(row: PaymentRow): PaymentView {
+const NO_OUTCOME = { pages_status: null, members_status: null } as const;
+
+function toView(row: PaymentRow, outcome: Outcome = NO_OUTCOME): PaymentView {
   const confirmed = row.status === 'succeeded';
   return {
     id: row.id,
@@ -71,7 +76,37 @@ function toView(row: PaymentRow): PaymentView {
     status: row.status,
     paid_at: row.paid_at,
     created_at: row.created_at,
+    ...(confirmed ? outcome : NO_OUTCOME),
   };
+}
+
+type Outcome = Pick<PaymentView, 'pages_status' | 'members_status'>;
+
+function choiceOf(value: string | null): ChoiceStatus | null {
+  return value === 'not_needed' || value === 'applied' || value === 'choice_missing' ? value : null;
+}
+
+/**
+ * Le résultat du choix (Pages, membres) n'est pas lisible par le navigateur (colonnes hors de son droit) : relu au nom du serveur, pour des
+ * paiements DÉJÀ lus de cet espace (propriétaire vérifié), filtrés par espace.
+ */
+async function outcomesOf(ctx: MemberCtx, ids: readonly string[]): Promise<Map<string, Outcome>> {
+  const out = new Map<string, Outcome>();
+  if (ids.length === 0) return out;
+  const rows = unwrap(
+    await ctx.svc
+      .from('payments')
+      .select('id, pages_outcome, members_outcome')
+      .eq('workspace_id', ctx.workspace.id)
+      .in('id', [...ids]),
+  );
+  for (const row of rows) {
+    out.set(row.id, {
+      pages_status: choiceOf(row.pages_outcome),
+      members_status: choiceOf(row.members_outcome),
+    });
+  }
+  return out;
 }
 
 function invalid(field: string, code: string, message: string): AppError {
@@ -116,8 +151,12 @@ export async function listPayments(
   }
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
+  const outcomes = await outcomesOf(
+    ctx,
+    page.filter((row) => row.status === 'succeeded').map((row) => row.id),
+  );
   return {
-    data: page.map(toView),
+    data: page.map((row) => toView(row, outcomes.get(row.id))),
     next_cursor:
       rows.length > limit && last !== undefined
         ? codec.seal({ created_at: last.created_at, id: last.id })
@@ -139,5 +178,6 @@ export async function getPayment(ctx: MemberCtx, paymentId: string): Promise<Pay
   );
   const row = rows[0];
   if (row === undefined) throw new AppError('not_found');
-  return toView(row);
+  const outcomes = await outcomesOf(ctx, row.status === 'succeeded' ? [row.id] : []);
+  return toView(row, outcomes.get(row.id));
 }

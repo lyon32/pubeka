@@ -3,7 +3,7 @@ import { AppError } from '@pubeka/contracts';
 import { describe, expect, it } from 'vitest';
 import { FakeClient } from '../fake-client.test-helper';
 import { memberCtx, NOW, ok, WS } from '../meta/meta.test-helper';
-import type { CheckoutRequest } from './checkout-amount';
+import { checkoutRequestSchema, type CheckoutRequest } from './checkout-amount';
 import { createCheckout } from './create-checkout';
 import { confirmation, KEY, OLD, PAY, reservation, testDeps } from './payment.test-helper';
 
@@ -41,6 +41,15 @@ const sub = (periodEnd = '2026-10-31T09:00:00.000Z') =>
     },
   ]);
 const HOUR = 3600 * 1000;
+
+const PAGES = (n: number) => ok(Array.from({ length: n }, (_, i) => ({ id: `page-${String(i)}` })));
+const MEMBERS = (n: number) =>
+  ok(Array.from({ length: n }, (_, i) => ({ profile_id: `member-${String(i)}` })));
+const ONE_PAGE = PAGES(1);
+const ONE_MEMBER = MEMBERS(1);
+const PAGE_A = 'a1111111-1111-4111-8111-111111111111';
+const MEMBER_A = 'b2222222-2222-4222-8222-222222222222';
+const starterPlan = { purpose: 'subscription', plan_code: 'starter' } as const;
 
 const credits20 = { purpose: 'credits', credits_qty: 20 } as const;
 const proPlan = { purpose: 'subscription', plan_code: 'pro' } as const;
@@ -99,7 +108,16 @@ describe('TR-SEC-05 : créer une session de paiement', () => {
   });
 
   it('formule : le prix de la formule en base ; la page SasPay porte la description et le retour avec le paiement', async () => {
-    const svc = new FakeClient().reply(PLANS, reservation(), PROFILE, ok(true));
+    // prix, limites de la formule visée, Pages actives (1), membres (1) : rien à choisir
+    const svc = new FakeClient().reply(
+      PLANS,
+      PLANS,
+      ONE_PAGE,
+      ONE_MEMBER,
+      reservation(),
+      PROFILE,
+      ok(true),
+    );
     const calls: unknown[] = [];
     const fake = new FakeSaspay({ now: () => NOW });
     const spy: SaspayPort = {
@@ -486,5 +504,128 @@ describe('API_SPEC §4 : les refus de la base deviennent des codes de la liste f
     );
     await errorOf(run(credits20, svc, { fake: fake }).result);
     expect(fake.calls).toEqual([]);
+  });
+});
+
+describe('EC-CAMP-09, EC-TEAM-07, TR-PLA-08 : le client choisit ce qu’il garde AVANT de payer une formule plus petite', () => {
+  it('EC-CAMP-09 : trop de Pages pour la formule visée et aucun choix → 402 page_limit_reached avec les nombres, rien n’est réservé ni créé', async () => {
+    const svc = new FakeClient().reply(PLANS, PLANS, PAGES(3), MEMBERS(1));
+    const { fake, result } = run(starterPlan, svc);
+    const error = await errorOf(result);
+    expect(error.code).toBe('page_limit_reached');
+    expect(error.opts.meta).toEqual({
+      reason: 'choice_required',
+      pages_active: 3,
+      pages_limit: 1,
+      members: 1,
+      members_limit: 1,
+      pages_choice_required: true,
+      members_choice_required: false,
+    });
+    expect(names(svc)).not.toContain('rpc:reserve_checkout');
+    expect(fake.calls).toEqual([]);
+  });
+
+  it('EC-TEAM-07 : trop de membres et aucun choix → 402 member_limit_reached (les Pages sont déjà choisies)', async () => {
+    const svc = new FakeClient().reply(PLANS, PLANS, PAGES(1), MEMBERS(2));
+    const { result } = run(starterPlan, svc);
+    const error = await errorOf(result);
+    expect(error.code).toBe('member_limit_reached');
+    expect(error.opts.meta).toMatchObject({
+      reason: 'choice_required',
+      members: 2,
+      members_limit: 1,
+      pages_choice_required: false,
+      members_choice_required: true,
+    });
+  });
+
+  it('les deux manquent : les Pages d’abord, mais le motif dit les deux', async () => {
+    const svc = new FakeClient().reply(PLANS, PLANS, PAGES(2), MEMBERS(2));
+    const error = await errorOf(run(starterPlan, svc).result);
+    expect(error.code).toBe('page_limit_reached');
+    expect(error.opts.meta).toMatchObject({
+      pages_choice_required: true,
+      members_choice_required: true,
+    });
+  });
+
+  it('le choix est transmis à la base tel quel (Pubeka ne choisit jamais), le prix reste celui du serveur', async () => {
+    const svc = new FakeClient().reply(
+      PLANS,
+      PLANS,
+      PAGES(3),
+      MEMBERS(2),
+      reservation(),
+      PROFILE,
+      ok(true),
+    );
+    const { result } = run({ ...starterPlan, keep_page_ids: [PAGE_A], keep_member_ids: [] }, svc);
+    expect((await result).created).toBe(true);
+    expect(argsOf(svc, 'rpc:reserve_checkout')).toMatchObject({
+      p_purpose: 'subscription',
+      p_amount_xaf: 5000,
+      p_keep_pages: [PAGE_A],
+      p_keep_members: [],
+    });
+  });
+
+  it('un choix donné alors qu’il n’était pas nécessaire est accepté et transmis (la base décide à la confirmation)', async () => {
+    const svc = new FakeClient().reply(
+      PLANS,
+      PLANS,
+      PAGES(1),
+      MEMBERS(1),
+      reservation(),
+      PROFILE,
+      ok(true),
+    );
+    const { result } = run(
+      { ...proPlan, keep_page_ids: [PAGE_A], keep_member_ids: [MEMBER_A] },
+      svc,
+    );
+    await result;
+    expect(argsOf(svc, 'rpc:reserve_checkout')).toMatchObject({
+      p_keep_pages: [PAGE_A],
+      p_keep_members: [MEMBER_A],
+    });
+  });
+
+  it.each([
+    ['invalid_pages', 'keep_page_ids'],
+    ['invalid_members', 'keep_member_ids'],
+  ])('%s refusé par la base → 400 validation_failed sur %s', async (reason, field) => {
+    const svc = new FakeClient().reply(
+      PLANS,
+      PLANS,
+      PAGES(2),
+      MEMBERS(1),
+      reservation({ outcome: 'refused', reason, payment_id: null, payment_status: null }),
+    );
+    const error = await errorOf(run({ ...starterPlan, keep_page_ids: [PAGE_A] }, svc).result);
+    expect(error.code).toBe('validation_failed');
+    expect(error.opts.errors?.map((e) => e.field)).toEqual([field]);
+  });
+
+  it('une montée ou des crédits n’acceptent aucun choix (corps strict → 400)', () => {
+    const upgrade = checkoutRequestSchema.safeParse({
+      purpose: 'upgrade',
+      plan_code: 'pro',
+      keep_page_ids: [PAGE_A],
+    });
+    const credits = checkoutRequestSchema.safeParse({
+      purpose: 'credits',
+      credits_qty: 5,
+      keep_member_ids: [],
+    });
+    expect(upgrade.success).toBe(false);
+    expect(credits.success).toBe(false);
+  });
+
+  it('le choix de Pages ne peut être vide ni dépasser 10 ; les identifiants sont des UUID', () => {
+    const base = { purpose: 'subscription', plan_code: 'starter' };
+    expect(checkoutRequestSchema.safeParse({ ...base, keep_page_ids: [] }).success).toBe(false);
+    expect(checkoutRequestSchema.safeParse({ ...base, keep_page_ids: ['x'] }).success).toBe(false);
+    expect(checkoutRequestSchema.safeParse({ ...base, keep_member_ids: [] }).success).toBe(true);
   });
 });

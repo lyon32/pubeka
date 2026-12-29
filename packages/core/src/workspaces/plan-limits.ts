@@ -4,7 +4,7 @@
 import type { SubscriptionStatus } from '@pubeka/billing';
 import { AppError } from '@pubeka/contracts';
 import { unwrap, type ServiceClient } from '@pubeka/db';
-import type { PlanCode, ServiceCtx } from '../context';
+import type { PlanCode } from '../context';
 
 /** `trial` : essai en cours, ou aucune formule encore choisie (l'essai démarre en S24). */
 export type WorkspacePlan = 'trial' | PlanCode;
@@ -132,23 +132,4 @@ export async function countMembers(svc: ServiceClient, workspaceId: string): Pro
     await svc.from('workspace_members').select('profile_id').eq('workspace_id', workspaceId),
   );
   return rows.length;
-}
-
-/**
- * EC-TEAM-07 : passage à une formule qui accepte moins de membres que l'espace n'en a.
- * Refusé tant que le propriétaire n'a pas retiré les membres en trop ; `meta` donne de quoi
- * les lister à l'écran. Appelé par le changement de formule (S24, S25).
- */
-export async function assertMembersFitPlan(
-  ctx: ServiceCtx,
-  workspaceId: string,
-  targetPlan: PlanCode,
-): Promise<void> {
-  const members = await countMembers(ctx.svc, workspaceId);
-  const limit = limitsFor(await planLimits(ctx.svc), targetPlan).max_members;
-  if (members > limit) {
-    throw new AppError('member_limit_reached', {
-      meta: { members, members_limit: limit, members_to_remove: members - limit },
-    });
-  }
 }

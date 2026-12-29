@@ -33,6 +33,9 @@ beforeEach(async () => {
   await resetRateLimits();
 });
 
+// Un espace seedé a 3 membres : Starter n'en permet qu'un, le propriétaire reste toujours, les autres sont retirés (choix fait avant de payer).
+const STARTER = { purpose: 'subscription', plan_code: 'starter', keep_member_ids: [] };
+
 function postCheckout(
   s: SeededWorkspace,
   who: Who,
@@ -45,7 +48,7 @@ function postCheckout(
       'POST',
       `/workspaces/${id}/checkout`,
       key === null ? who.headers : { ...who.headers, 'idempotency-key': key },
-      options.body ?? { purpose: 'subscription', plan_code: 'starter' },
+      options.body ?? STARTER,
     ),
     ws(id),
   );
@@ -216,7 +219,7 @@ describeRoute('createCheckout', {
     'TR-PAY-08 : aucun paiement d’avance : pendant la période payée, toute formule est refusée (409 period_in_progress), la montée est permise': async () => {
       const s = await seedWorkspace();
       await subscribe(s, 'starter', 3, 27);
-      const same = await postCheckout(s, s.owner, { body: { purpose: 'subscription', plan_code: 'starter' } });
+      const same = await postCheckout(s, s.owner, { body: STARTER });
       expect(same.status).toBe(409);
       expect(((await json(same)).meta as { reason: string }).reason).toBe('period_in_progress');
       const up = await postCheckout(s, s.owner, { body: { purpose: 'upgrade', plan_code: 'pro' } });
@@ -226,10 +229,10 @@ describeRoute('createCheckout', {
     'en grâce, verrouillé ou en lecture seule le client PEUT payer ; suspendu : 403 workspace_suspended': async () => {
       const grace = await seedWorkspace();
       await subscribe(grace, 'starter', 31, -1);
-      expect((await postCheckout(grace, grace.owner, { body: { purpose: 'subscription', plan_code: 'pro' } })).status).toBe(201);
+      expect((await postCheckout(grace, grace.owner, { body: { purpose: 'subscription', plan_code: 'pro', keep_member_ids: [] } })).status).toBe(201);
       const locked = await seedWorkspace();
       await subscribe(locked, 'starter', 40, -10);
-      const pay = await postCheckout(locked, locked.owner, { body: { purpose: 'subscription', plan_code: 'business' } });
+      const pay = await postCheckout(locked, locked.owner, { body: { purpose: 'subscription', plan_code: 'business', keep_member_ids: [] } });
       expect(pay.status).toBe(201);
       expect((await checkoutOf(pay)).amount_xaf).toBe(25000);
       const readOnly = await seedWorkspace({ status: 'read_only' });

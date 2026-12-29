@@ -1,8 +1,11 @@
 // Pages Facebook de l'espace (APPFLOW §6.2, SECURITY_NOTES §2.3) : liste, activation dans la limite
-// de la formule (1 / 3 / 10), verrou de la Page pour la période, langue et ton des pubs.
+// de la formule (1 / 3 / 10), langue et ton des pubs. Plus de verrou de période (28/12/2026) : le client change de Page quand il veut,
+// jamais plus de Pages actives que la formule ; les publicités des Pages quittées sont mises en pause.
 // Activer ou désactiver : propriétaire. Langue et ton des pubs : propriétaire ou éditeur.
 import { AppError } from '@pubeka/contracts';
 import { check, one, unwrap } from '@pubeka/db';
+import { pauseInactivePageCampaigns } from '../campaigns/lock/pause-inactive-pages';
+import type { LockPauseDeps } from '../campaigns/lock/pause-workspace';
 import type { MemberCtx, PlanCode } from '../context';
 import { assertRole, assertWritable } from '../workspaces/guards';
 import { pagePlanOf } from './plan';
@@ -12,7 +15,6 @@ export interface PageView {
   meta_page_id: string;
   name: string;
   active: boolean;
-  locked_for_period: boolean;
   instagram_linked: boolean;
   whatsapp_linked: boolean;
   ad_language: 'fr' | 'en';
@@ -49,35 +51,17 @@ export function upgradeTarget(plan: PlanCode): PlanCode | null {
   return plan === 'starter' ? 'pro' : plan === 'pro' ? 'business' : null;
 }
 
-function toView(row: PageRow, locked: boolean): PageView {
+function toView(row: PageRow): PageView {
   return {
     id: row.id,
     meta_page_id: row.meta_page_id,
     name: row.name ?? row.meta_page_id,
     active: row.active,
-    locked_for_period: locked,
     instagram_linked: row.instagram_account_id !== null,
     whatsapp_linked: row.whatsapp_linked,
     ad_language: row.ad_language === 'en' ? 'en' : 'fr',
     ad_address: row.ad_address === 'tu' ? 'tu' : 'vous',
   };
-}
-
-/** Pages verrouillées : une campagne a été lancée avec elles pendant la période en cours. */
-async function lockedPageIds(
-  ctx: MemberCtx,
-  periodStart: string | null,
-): Promise<ReadonlySet<string>> {
-  if (periodStart === null) return new Set();
-  const rows = unwrap(
-    await ctx.db
-      .from('page_activations')
-      .select('page_id, first_campaign_at')
-      .eq('workspace_id', ctx.workspace.id)
-      .eq('period_start', periodStart)
-      .not('first_campaign_at', 'is', null),
-  );
-  return new Set(rows.map((r) => r.page_id));
 }
 
 /** `GET {ws}/pages` : tout membre voit les Pages (jamais le jeton de Page). */
@@ -90,14 +74,14 @@ export async function listPages(ctx: MemberCtx): Promise<PagesView> {
       .order('name', { ascending: true }),
   );
   const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
-  const locked = await lockedPageIds(ctx, plan.periodStart);
-  return {
-    data: rows.map((row) => toView(row, locked.has(row.id))),
-    quotas: { pages_active: rows.filter((r) => r.active).length, pages_limit: plan.maxPages },
-  };
+  return { data: rows.map(toView), quotas: quotasOf(rows, plan.maxPages) };
 }
 
-async function readPage(ctx: MemberCtx, pageId: string, periodStart: string | null) {
+function quotasOf(rows: readonly PageRow[], maxPages: number): PagesView['quotas'] {
+  return { pages_active: rows.filter((r) => r.active).length, pages_limit: maxPages };
+}
+
+async function readPage(ctx: MemberCtx, pageId: string) {
   const row = one<PageRow>(
     await ctx.db
       .from('pages')
@@ -106,22 +90,36 @@ async function readPage(ctx: MemberCtx, pageId: string, periodStart: string | nu
       .eq('id', pageId)
       .maybeSingle(),
   );
-  return toView(row, (await lockedPageIds(ctx, periodStart)).has(row.id));
+  return toView(row);
 }
 
-/** `PATCH {ws}/pages/{pageId}` : activer ou désactiver, langue et ton des pubs. */
+function pageLimitReached(plan: { plan: PlanCode; maxPages: number }): AppError {
+  const upgradeTo = upgradeTarget(plan.plan);
+  return new AppError('page_limit_reached', {
+    meta: {
+      pages_limit: plan.maxPages,
+      ...(upgradeTo === null ? {} : { upgrade_to: upgradeTo }),
+    },
+  });
+}
+
+/**
+ * `PATCH {ws}/pages/{pageId}` : activer ou désactiver, langue et ton des pubs. Désactiver met en pause les publicités vivantes de la Page
+ * (`deps` ; au mieux, jamais bloquant : la tâche planifiée rattrape).
+ */
 export async function updatePage(
   ctx: MemberCtx,
   pageId: string,
   patch: PageUpdateInput,
+  deps?: LockPauseDeps,
 ): Promise<PageView> {
   assertRole(ctx, patch.active === undefined ? ['owner', 'editor'] : ['owner']);
   assertWritable(ctx);
   const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
   // 404 pour une Page d'un autre espace, avant toute écriture.
-  await readPage(ctx, pageId, plan.periodStart);
+  await readPage(ctx, pageId);
 
-  // L'activation d'abord : si elle est refusée (limite, verrou), rien d'autre n'a changé.
+  // L'activation d'abord : si elle est refusée (limite), rien d'autre n'a changé. Aucun verrou de période (28/12/2026).
   if (patch.active !== undefined) {
     const outcome = unwrap(
       await ctx.svc.rpc('set_page_active', {
@@ -129,21 +127,9 @@ export async function updatePage(
         p_page: pageId,
         want: patch.active,
         max_pages: plan.maxPages,
-        ...(plan.periodStart === null ? {} : { p_period_start: plan.periodStart }),
       }),
     );
-    if (outcome === 'limit') {
-      const upgradeTo = upgradeTarget(plan.plan);
-      throw new AppError('page_limit_reached', {
-        meta: {
-          pages_limit: plan.maxPages,
-          ...(upgradeTo === null ? {} : { upgrade_to: upgradeTo }),
-        },
-      });
-    }
-    if (outcome === 'locked') {
-      throw new AppError('conflict', { meta: { reason: 'page_locked' } });
-    }
+    if (outcome === 'limit') throw pageLimitReached(plan);
   }
 
   const settings = {
@@ -159,5 +145,38 @@ export async function updatePage(
         .eq('id', pageId),
     );
   }
-  return readPage(ctx, pageId, plan.periodStart);
+  if (patch.active === false && deps !== undefined) {
+    await pauseInactivePageCampaigns(ctx, deps, ctx.workspace.id);
+  }
+  return readPage(ctx, pageId);
+}
+
+export interface PagesReplacedView extends PagesView {
+  deactivated_page_ids: string[];
+  pause: { paused: number; pending: boolean };
+}
+
+/**
+ * `PUT {ws}/pages/active` : remplace d'un coup les Pages actives (propriétaire, espace modifiable). Atomique (`replace_active_pages`) :
+ * jamais plus de Pages actives que la formule. Les publicités vivantes des Pages quittées sont ensuite mises en pause chez Meta.
+ * Rejouable : la même liste ne change rien.
+ */
+export async function replaceActivePages(
+  ctx: MemberCtx,
+  pageIds: readonly string[],
+  deps: LockPauseDeps,
+): Promise<PagesReplacedView> {
+  assertRole(ctx, ['owner']);
+  assertWritable(ctx);
+  const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
+  if (new Set(pageIds).size > plan.maxPages) throw pageLimitReached(plan);
+  const deactivated = unwrap(
+    await ctx.svc.rpc('replace_active_pages', {
+      ws: ctx.workspace.id,
+      p_page_ids: [...pageIds],
+      p_max_pages: plan.maxPages,
+    }),
+  ).map((row) => row.deactivated_page_id);
+  const pause = await pauseInactivePageCampaigns(ctx, deps, ctx.workspace.id);
+  return { ...(await listPages(ctx)), deactivated_page_ids: deactivated, pause };
 }

@@ -1,28 +1,190 @@
 'use client';
-// Réglages > Pages (APPFLOW §6.2, §14) : Pages connectées, activation selon la formule, Page
-// verrouillée pour la période, langue et ton des pubs. Activer ou désactiver : propriétaire ;
-// langue et ton : propriétaire ou éditeur (SECURITY_NOTES §2.3). Le serveur fait foi.
-import { Button, Card, cn, Switch } from '@pubeka/ui';
+// Réglages > Pages (APPFLOW §6.2, §14) : Pages connectées, Pages actives selon la formule, langue et ton des pubs. Le propriétaire
+// REMPLACE ses Pages actives quand il veut (aucun verrou de période, EC-CAMP-03) : les publicités des Pages quittées sont mises en
+// pause, il les relance lui-même, et jamais plus de Pages actives que sa formule. Langue et ton : propriétaire ou éditeur
+// (SECURITY_NOTES §2.3). Le serveur fait foi : l'écran ne dit « en pause » que pour ce qu'il a confirmé.
+import {
+  Button,
+  Card,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  cn,
+} from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
+import { ChoiceList } from '../billing/choice-list';
+import { toggleId } from '../billing/keep-model';
 import { SelectField } from '../settings/select-field';
 import { useRenewalMessage, useWorkspaceWritable } from '../shell/use-writable';
-import { usePages, useUpdatePage, type MetaPage } from './api';
+import {
+  useLiveAdsOf,
+  usePages,
+  useReplacePages,
+  useUpdatePage,
+  type LiveAds,
+  type MetaPage,
+  type PagesReplaced,
+} from './api';
 
 type Role = 'owner' | 'editor' | 'viewer';
 
 /** Clé du message d'une erreur de l'API sur une Page. */
 export function pageErrorKey(
   error: unknown,
-): 'limit' | 'locked' | 'forbidden' | 'read_only' | 'generic' {
+): 'limit' | 'stale' | 'forbidden' | 'read_only' | 'generic' {
   if (!(error instanceof ApiError)) return 'generic';
   if (error.code === 'page_limit_reached') return 'limit';
-  if (error.code === 'conflict') return 'locked';
+  if (error.code === 'not_found') return 'stale';
   if (error.code === 'workspace_read_only' || error.code === 'workspace_locked') return 'read_only';
   if (error.code === 'role_insufficient' || error.code === 'forbidden') return 'forbidden';
   return 'generic';
+}
+
+/** Le résultat d'un changement de Pages, dit sans jamais annoncer une pause que Meta n'a pas confirmée. */
+export function pauseMessageKey(
+  result: Pick<PagesReplaced, 'deactivated_page_ids' | 'pause'>,
+): 'none' | 'paused' | 'paused_more' | 'pending' {
+  const { paused, pending } = result.pause;
+  if (pending) return paused > 0 ? 'paused_more' : 'pending';
+  return paused > 0 ? 'paused' : 'none';
+}
+
+/** Ce que le changement fait aux publicités d'une Page quittée : leur nombre quand il est lu, sinon une phrase prudente. */
+function LeavingNote({ page, ads }: { page: MetaPage; ads: LiveAds }): ReactNode {
+  const t = useTranslations('meta.pages.change');
+  let text: string;
+  if (ads.isError) text = t('leaving_unknown', { name: page.name });
+  else if (ads.count === null) text = t('leaving_loading', { name: page.name });
+  else if (ads.count === 0) text = t('leaving_none', { name: page.name });
+  else text = t('leaving_ads', { name: page.name, count: ads.count });
+  return <li>{text}</li>;
+}
+
+function ChangeDialog({
+  workspaceId,
+  open,
+  onOpenChange,
+  pages,
+  limit,
+  replace,
+  returnFocusTo,
+}: {
+  workspaceId: string;
+  /** Le même changement que celui du panneau : son résultat s'y affiche une fois la fenêtre fermée. */
+  replace: ReturnType<typeof useReplacePages>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  pages: readonly MetaPage[];
+  limit: number;
+  returnFocusTo: () => HTMLElement | null;
+}): ReactNode {
+  const t = useTranslations('meta.pages.change');
+  const common = useTranslations('common');
+  const current = pages.filter((p) => p.active);
+  // Pubeka ne choisit pas à la place du client : au-dessus de la limite on part de rien ; sinon on part de ce qui est actif.
+  const [selected, setSelected] = useState<readonly string[]>(() =>
+    current.length > limit ? [] : current.map((p) => p.id),
+  );
+  const same = selected.length === current.length && current.every((p) => selected.includes(p.id));
+  const leaving = current.filter((p) => !selected.includes(p.id));
+  const valid = selected.length >= 1 && selected.length <= limit;
+  const pending = replace.isPending;
+  // Le nombre de publicités touchées est lu AVANT de pouvoir confirmer : la personne voit ce qu'elle quitte (ou l'erreur de lecture).
+  const leavingAds = useLiveAdsOf(
+    workspaceId,
+    leaving.map((page) => page.id),
+    leaving.length > 0,
+  );
+  const reading = leavingAds.some((ads) => ads.count === null && !ads.isError);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        closeLabel={common('close')}
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusTo();
+          if (target !== null) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+      >
+        <div className="flex max-h-[calc(100dvh-5rem)] flex-col gap-5 overflow-y-auto pr-2">
+          <div className="flex flex-col gap-1">
+            <DialogTitle>{t('title')}</DialogTitle>
+            <DialogDescription>{t('body', { limit })}</DialogDescription>
+          </div>
+          <ChoiceList
+            legend={t('legend')}
+            items={[...pages]
+              .sort((a, b) => Number(b.active) - Number(a.active))
+              .map((page) => ({
+                id: page.id,
+                label: page.name,
+                hint: page.active ? t('now_active') : undefined,
+              }))}
+            selected={selected}
+            max={limit}
+            exclusive={limit === 1}
+            counter={t('counter', { chosen: selected.length, limit })}
+            limitHint={t('limit_hint')}
+            onToggle={(id) => {
+              setSelected((ids) => (limit === 1 ? [id] : toggleId(ids, id, limit)));
+            }}
+          />
+          {leaving.length > 0 ? (
+            <div className="border-warn flex flex-col gap-2 rounded-md border border-l-4 p-4">
+              <p className="font-semibold">{t('leaving_title')}</p>
+              <ul aria-live="polite" className="flex list-disc flex-col gap-1 pl-5">
+                {leaving.map((page, index) => (
+                  <LeavingNote
+                    key={page.id}
+                    page={page}
+                    ads={leavingAds[index] ?? { count: null, isError: false }}
+                  />
+                ))}
+              </ul>
+              <p className="text-meta text-muted">
+                {t('leaving_effect', {
+                  count: leavingAds.reduce((sum, ads) => sum + (ads.count ?? 0), 0),
+                })}
+              </p>
+            </div>
+          ) : null}
+          {replace.isError ? (
+            <p role="alert" className="text-error font-semibold">
+              {t(`errors.${pageErrorKey(replace.error)}`)}
+            </p>
+          ) : null}
+          <div className="bg-panel sticky bottom-0 flex flex-col gap-3 pt-2 sm:flex-row-reverse">
+            <Button
+              type="button"
+              disabled={pending || !valid || same || reading}
+              onClick={() => {
+                replace.mutate(selected, {
+                  onSuccess: () => {
+                    onOpenChange(false);
+                  },
+                });
+              }}
+              className="w-full sm:w-auto"
+            >
+              {pending ? t('saving') : t('confirm')}
+            </Button>
+            <DialogClose asChild>
+              <Button type="button" variant="quiet" className="w-full sm:w-auto">
+                {common('cancel')}
+              </Button>
+            </DialogClose>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function PageRow({
@@ -42,17 +204,12 @@ function PageRow({
 }): ReactNode {
   const t = useTranslations('meta.pages');
   const writable = useWorkspaceWritable();
-  const canToggle = role === 'owner' && writable;
   const canEdit = (role === 'owner' || role === 'editor') && writable;
-  const locked = page.locked_for_period === true && page.active;
-  const switchId = `page-active-${page.id}`;
   return (
     <li className="flex flex-col gap-4 px-4 py-4 sm:px-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p id={`${switchId}-name`} className="truncate text-base font-semibold">
-            {page.name}
-          </p>
+          <p className="truncate text-base font-semibold">{page.name}</p>
           <p className="text-meta text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="tabular-nums">{page.meta_page_id}</span>
             <span>
@@ -63,26 +220,15 @@ function PageRow({
             </span>
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <label htmlFor={switchId} className="text-meta font-semibold">
-            {page.active ? t('active') : t('inactive')}
-          </label>
-          <Switch
-            id={switchId}
-            aria-labelledby={`${switchId}-name`}
-            checked={page.active}
-            disabled={!canToggle || pending || locked}
-            onCheckedChange={(active) => {
-              onPatch({ active });
-            }}
-          />
-        </div>
+        <span
+          className={cn(
+            'rounded-pill text-meta shrink-0 border px-3 py-1 font-semibold',
+            page.active ? 'border-focus border-2' : 'border-line text-muted',
+          )}
+        >
+          {page.active ? t('active') : t('inactive')}
+        </span>
       </div>
-      {locked ? (
-        <p className="text-meta border-line rounded-md border px-3 py-2 font-semibold">
-          {t('locked')}
-        </p>
-      ) : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <SelectField
           label={t('ad_language')}
@@ -113,12 +259,21 @@ function PageRow({
   );
 }
 
+function PauseNote({ result }: { result: PagesReplaced }): ReactNode {
+  const t = useTranslations('meta.pages.pause');
+  const key = pauseMessageKey(result);
+  return key === 'none' ? null : <p>{t(key, { count: result.pause.paused })}</p>;
+}
+
 export function PagesPanel({ workspaceId, role }: { workspaceId: string; role: Role }): ReactNode {
   const t = useTranslations('meta.pages');
   const writable = useWorkspaceWritable();
   const renewal = useRenewalMessage();
   const pages = usePages(workspaceId);
   const update = useUpdatePage(workspaceId);
+  const replaced = useReplacePages(workspaceId);
+  const [changing, setChanging] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
 
   if (pages.isPending) return <p className="text-muted">{t('loading')}</p>;
   if (pages.isError) {
@@ -130,7 +285,9 @@ export function PagesPanel({ workspaceId, role }: { workspaceId: string; role: R
   }
   const { data, quotas } = pages.data;
   const atLimit = quotas.pages_active >= quotas.pages_limit;
-  const anyLocked = data.some((p) => p.locked_for_period === true);
+  const overLimit = quotas.pages_active > quotas.pages_limit;
+  const canChange = role === 'owner' && writable && data.length > 1;
+  const result = replaced.data;
 
   if (data.length === 0) {
     return (
@@ -146,28 +303,68 @@ export function PagesPanel({ workspaceId, role }: { workspaceId: string; role: R
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-meta text-muted font-semibold tabular-nums">
-          {t('count', { active: quotas.pages_active, limit: quotas.pages_limit })}
-        </span>
-        {atLimit ? <span className="text-meta text-muted">{t('limit_reached')}</span> : null}
-      </p>
-      {quotas.pages_limit === 1 && anyLocked ? (
-        <p className="text-meta text-muted">{t('starter_hint')}</p>
+      {overLimit ? null : (
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-meta text-muted font-semibold tabular-nums">
+            {t('count', { active: quotas.pages_active, limit: quotas.pages_limit })}
+          </span>
+          {atLimit ? <span className="text-meta text-muted">{t('limit_reached')}</span> : null}
+        </p>
+      )}
+      {overLimit ? (
+        <p
+          role="alert"
+          className="border-warn text-meta rounded-md border border-l-4 px-4 py-3 font-semibold"
+        >
+          {t('over_limit', { active: quotas.pages_active, limit: quotas.pages_limit })}
+        </p>
       ) : null}
+      {canChange ? (
+        <Button
+          type="button"
+          variant={overLimit ? 'primary' : 'quiet'}
+          className="w-full sm:w-auto sm:self-start"
+          onClick={(event) => {
+            opener.current = event.currentTarget;
+            replaced.reset();
+            setChanging(true);
+          }}
+        >
+          {overLimit ? t('choose') : t('change_open')}
+        </Button>
+      ) : null}
+      {result === undefined ? null : (
+        <div role="status" className="flex flex-col gap-1">
+          <p className="font-semibold">{t('changed')}</p>
+          <PauseNote result={result} />
+        </div>
+      )}
       <ul className={cn('border-line bg-panel divide-line divide-y rounded-lg border')}>
-        {data.map((page) => (
-          <PageRow
-            key={page.id}
-            page={page}
-            role={role}
-            pending={update.isPending}
-            onPatch={(patch) => {
-              update.mutate({ pageId: page.id, patch });
-            }}
-          />
-        ))}
+        {[...data]
+          .sort((a, b) => Number(b.active) - Number(a.active))
+          .map((page) => (
+            <PageRow
+              key={page.id}
+              page={page}
+              role={role}
+              pending={update.isPending}
+              onPatch={(patch) => {
+                update.mutate({ pageId: page.id, patch });
+              }}
+            />
+          ))}
       </ul>
+      {changing ? (
+        <ChangeDialog
+          workspaceId={workspaceId}
+          open
+          onOpenChange={setChanging}
+          pages={data}
+          limit={quotas.pages_limit}
+          replace={replaced}
+          returnFocusTo={() => opener.current}
+        />
+      ) : null}
       {update.isError ? (
         <p role="alert" className="text-meta text-error font-semibold">
           {t(`errors.${pageErrorKey(update.error)}`)}

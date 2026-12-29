@@ -105,8 +105,66 @@ function Succeeded({ workspaceId, payment }: { workspaceId: string; payment: Pay
           })}
         </p>
       ) : null}
-      <ToBilling label={t('verify.to_billing')} primary />
+      <WhatChanged payment={payment} />
+      <ChoiceMissing payment={payment} />
+      <ToBilling
+        label={t('verify.to_billing')}
+        primary={
+          payment.pages_status !== 'choice_missing' && payment.members_status !== 'choice_missing'
+        }
+      />
     </Panel>
+  );
+}
+
+/** Ce que la formule plus petite a changé : dit simplement, sans promettre ce que Meta n'a pas encore confirmé. */
+function WhatChanged({ payment }: { payment: Payment }): ReactNode {
+  const t = useTranslations('billing.verify');
+  const pages = payment.pages_status === 'applied';
+  const members = payment.members_status === 'applied';
+  if (!pages && !members) return null;
+  return (
+    <ul className="flex max-w-[60ch] list-disc flex-col gap-1 pl-5">
+      {pages ? <li>{t('applied_pages')}</li> : null}
+      {members ? <li>{t('applied_members')}</li> : null}
+    </ul>
+  );
+}
+
+/** Le paiement est confirmé mais un choix manque : on explique et on mène au bon écran (Pages ou équipe). */
+function ChoiceMissing({ payment }: { payment: Payment }): ReactNode {
+  const t = useTranslations('billing.verify');
+  const pages = payment.pages_status === 'choice_missing';
+  const members = payment.members_status === 'choice_missing';
+  if (!pages && !members) return null;
+  return (
+    <div
+      role="alert"
+      className="border-warn flex max-w-[60ch] flex-col items-start gap-3 rounded-md border border-l-4 p-4"
+    >
+      <p className="font-semibold">{t('choice_missing_title')}</p>
+      <p>
+        {t(
+          pages && members
+            ? 'choice_missing_both'
+            : pages
+              ? 'choice_missing_pages'
+              : 'choice_missing_members',
+        )}
+      </p>
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        {pages ? (
+          <Button asChild className="w-full sm:w-auto">
+            <Link href="/reglages/pages">{t('choose_pages')}</Link>
+          </Button>
+        ) : null}
+        {members ? (
+          <Button asChild variant={pages ? 'quiet' : 'primary'} className="w-full sm:w-auto">
+            <Link href="/reglages/equipe">{t('choose_team')}</Link>
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

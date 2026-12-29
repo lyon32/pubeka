@@ -139,8 +139,8 @@ Liste fermée : tout nouveau code doit être ajouté à l'énumération `ErrorCo
 | `webhook_signature_invalid` | 401 | Signature de webhook absente ou fausse | (aucun écran) |
 | `insufficient_credits` | 402 | Pas assez de crédits | Propose d'acheter des crédits (`meta.credits_missing`) |
 | `campaign_quota_reached` | 402 | Quota de campagnes de la période atteint | `meta` : `upgrade_to` (`starter`, `pro`, `business` ou `null`), `campaigns_used`, `campaigns_limit` ; sans essai ni formule `reason: 'trial_not_started'`. Propose la formule supérieure ou le démarrage de l'essai |
-| `page_limit_reached` | 402 | Trop de Pages actives pour la formule | Propose la formule supérieure |
-| `member_limit_reached` | 402 | Trop de membres pour la formule | Propose la formule supérieure |
+| `page_limit_reached` | 402 | Trop de Pages actives pour la formule, ou Page non active | Propose de changer de Page active ou la formule supérieure ; `meta.reason: choice_required` = le choix des Pages manque |
+| `member_limit_reached` | 402 | Trop de membres pour la formule | Propose la formule supérieure ; `meta.reason: choice_required` = le choix de l'équipe manque |
 | `plan_feature_locked` | 402 | Fonction absente de la formule (ex. Optimiseur en Starter) | Propose la formule supérieure |
 | `forbidden` | 403 | Origine refusée, action interdite | Message neutre |
 | `role_insufficient` | 403 | Rôle trop faible (ex. `viewer` qui publie) | « Demande au propriétaire » |
@@ -412,10 +412,11 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | POST | `{ws}/meta/connect` | URL de connexion Facebook |
 | GET | `/meta/callback` | Retour de Facebook (302) |
 | GET | `{ws}/meta/connections` | Connexions |
-| DELETE | `{ws}/meta/connections/{id}` | Déconnecter |
+| DELETE | `{ws}/meta/connections/{id}` | Déconnecter (propriétaire). **Refusé tant que des publicités tournent** : `409 conflict`, `meta.reason: live_campaigns`, `meta.live_campaigns` ; le client les met d'abord en pause (`pause-all`). Connexion expirée ou retirée : non bloquée, réponse `200 {live_campaigns_left}` (EC-META-12) |
 | POST | `{ws}/meta/connections/{id}/health-check` | Bilan de santé |
 | GET | `{ws}/pages` | Pages |
-| PATCH | `{ws}/pages/{pageId}` | Activer, langue et ton des pubs |
+| PATCH | `{ws}/pages/{pageId}` | Activer, langue et ton des pubs (aucun verrou de période ; désactiver met en pause les publicités de la Page) |
+| PUT | `{ws}/pages/active` | Remplacer d'un coup la liste des Pages actives (propriétaire, atomique, jamais plus que la formule : `402 page_limit_reached`) ; réponse `{ data, quotas, deactivated_page_ids, pause: { paused, pending } }` ; les publicités des Pages quittées sont mises en pause chez Meta, `pending` = il en reste, la tâche `campaign.lock-pause` les reprend (EC-CAMP-03, EC-CAMP-09) |
 | GET · PUT | `{ws}/pages/{pageId}/brand-kit` | Kit de marque |
 | GET | `{ws}/ad-accounts` | Comptes publicitaires |
 | POST | `{ws}/ad-accounts/{id}/activate` | Choisir le compte actif |
@@ -474,7 +475,8 @@ Détail des corps de requête et de réponse : [`api/openapi.yaml`](../../api/op
 | POST | `{ws}/billing/trial` | Démarrer l'essai, une fois par compte (propriétaire, corps `{}`, rejeu pendant l'essai = 200 sans second effet ; `403 trial_already_used`) — S24 |
 | GET | `{ws}/credits/balance` | Solde total de crédits (tout membre) |
 | GET | `{ws}/credits/ledger` | Mouvements de crédits, du plus récent au plus ancien, curseur signé (propriétaire ; permis verrouillé) |
-| POST 🔑 | `{ws}/checkout` | Session de paiement SasPay |
+| GET | `{ws}/plan-choice` | Pages actives et membres, pour choisir ce qu'on garde avant de payer une formule plus petite (propriétaire seulement ; **permis même verrouillé**, alors que `GET /pages` et `GET /members` y restent refusées ; ni jeton ni date) |
+| POST 🔑 | `{ws}/checkout` | Session de paiement SasPay. Formule plus petite que l'état actuel : le propriétaire envoie `keep_page_ids` et `keep_member_ids` ; sinon `402 page_limit_reached` ou `402 member_limit_reached` (`meta.reason: choice_required`) ; choix invalide : `400 validation_failed`. Pubeka ne choisit jamais |
 | GET | `{ws}/payments` · `{ws}/payments/{id}` | Historique, état d'un paiement |
 | POST | `{ws}/payment-proofs` | Envoyer une preuve de paiement |
 

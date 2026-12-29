@@ -1,8 +1,9 @@
-// Pages Facebook : liste, activation dans la limite de la formule, verrou de la période
-// (APPFLOW §6.2, TR-PLA-08). La vraie base est prouvée par les tests d'intégration des routes.
+// Pages Facebook : liste, activation dans la limite de la formule, changement de Page sans verrou de période
+// (APPFLOW §6.2, TR-PLA-08, EC-CAMP-03 remplacé le 28/12/2026). La vraie base est prouvée par les tests d'intégration des routes.
 import { describe, expect, it } from 'vitest';
 import { FakeClient } from '../fake-client.test-helper';
-import { listPages, updatePage, upgradeTarget } from './pages';
+import type { LockPauseDeps } from '../campaigns/lock/pause-workspace';
+import { listPages, replaceActivePages, updatePage, upgradeTarget } from './pages';
 import { STARTER_PLAN, WS, memberCtx, ok, PLANS } from './meta.test-helper';
 
 const PAGE = (over: Record<string, unknown> = {}) => ({
@@ -33,7 +34,7 @@ describe('upgradeTarget', () => {
 });
 
 describe('listPages', () => {
-  it('liste les Pages avec leur état, la limite de la formule et les Pages verrouillées', async () => {
+  it('liste les Pages avec leur état et la limite de la formule (aucun verrou de période)', async () => {
     const db = new FakeClient().reply(
       ok([
         PAGE({
@@ -44,7 +45,6 @@ describe('listPages', () => {
         }),
         PAGE({ id: 'p2', name: null, meta_page_id: '200000000002', active: false }),
       ]),
-      ok([{ page_id: 'p1', first_campaign_at: '2026-10-05T10:00:00Z' }]),
     );
     const svc = new FakeClient().reply(...PRO_PLAN);
     const result = await listPages(memberCtx(db, svc, 'viewer'));
@@ -55,7 +55,6 @@ describe('listPages', () => {
         meta_page_id: '200000000001',
         name: 'Boutique Awa',
         active: true,
-        locked_for_period: true,
         instagram_linked: true,
         whatsapp_linked: true,
         ad_language: 'en',
@@ -65,19 +64,18 @@ describe('listPages', () => {
         id: 'p2',
         name: '200000000002',
         active: false,
-        locked_for_period: false,
       }),
     ]);
     expect(db.calls[0]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
-    expect(db.calls[1]?.ops).toContainEqual(['eq', 'period_start', '2026-10-01T00:00:00.000Z']);
+    expect(db.calls).toHaveLength(1);
+    expect(result.data[0]).not.toHaveProperty('locked_for_period');
   });
 
-  it('sans abonnement : limite de Starter et aucune Page verrouillée (pas de période)', async () => {
+  it('sans abonnement : limite de Starter', async () => {
     const db = new FakeClient().reply(ok([PAGE()]));
     const svc = new FakeClient().reply(...STARTER_PLAN);
     const result = await listPages(memberCtx(db, svc));
     expect(result.quotas).toEqual({ pages_active: 1, pages_limit: 1 });
-    expect(result.data[0]?.locked_for_period).toBe(false);
     expect(db.calls).toHaveLength(1);
   });
 });
@@ -87,23 +85,14 @@ describe('updatePage', () => {
   const dbWith = (...extra: ReturnType<typeof ok>[]) =>
     new FakeClient().reply(ok(PAGE()), ...extra);
 
-  it('active une Page : la limite et la période sont transmises à la base', async () => {
-    const db = dbWith(ok([]), ok(PAGE({ active: true })), ok([]));
-    // lecture 1 (page), verrous 1, relecture (page), verrous 2
+  it('active une Page : la limite est transmise à la base, sans période (aucun verrou)', async () => {
+    const db = dbWith(ok(PAGE({ active: true })));
+    // lecture 1 (page), relecture (page)
     const svc = new FakeClient().reply(...PRO_PLAN, ok('ok'));
     const result = await updatePage(memberCtx(db, svc), 'p1', { active: true });
     expect(result.active).toBe(true);
     const rpc = svc.calls.find((c) => c.target === 'rpc:set_page_active');
-    expect(rpc?.ops).toContainEqual([
-      'args',
-      {
-        ws: WS,
-        p_page: 'p1',
-        want: true,
-        max_pages: 3,
-        p_period_start: '2026-10-01T00:00:00.000Z',
-      },
-    ]);
+    expect(rpc?.ops).toContainEqual(['args', { ws: WS, p_page: 'p1', want: true, max_pages: 3 }]);
   });
 
   it('TR-PLA-08 : limite atteinte → 402 page_limit_reached avec la formule à proposer, rien d’autre n’est écrit', async () => {
@@ -141,14 +130,14 @@ describe('updatePage', () => {
     });
   });
 
-  it('Page verrouillée pour la période → 409 conflict (page_locked)', async () => {
-    const svc = new FakeClient().reply(...PRO_PLAN, ok('locked'));
-    await expect(
-      updatePage(memberCtx(dbWith(ok([])), svc), 'p1', { active: false }),
-    ).rejects.toMatchObject({
-      code: 'conflict',
-      opts: { meta: { reason: 'page_locked' } },
+  it('EC-CAMP-03 : une Page peut être quittée tout de suite, même après une campagne de la période (plus de 409 page_locked)', async () => {
+    const svc = new FakeClient().reply(...PRO_PLAN, ok('ok'));
+    const result = await updatePage(memberCtx(dbWith(ok(PAGE({ active: false }))), svc), 'p1', {
+      active: false,
     });
+    expect(result.active).toBe(false);
+    const rpc = svc.calls.find((c) => c.target === 'rpc:set_page_active');
+    expect(rpc?.ops).toContainEqual(['args', { ws: WS, p_page: 'p1', want: false, max_pages: 3 }]);
   });
 
   it('règle la langue et le ton des pubs avec le client de l’utilisateur, filtré par espace', async () => {
@@ -193,5 +182,88 @@ describe('updatePage', () => {
       code: 'not_found',
     });
     expect(svc.calls.some((c) => c.target === 'rpc:set_page_active')).toBe(false);
+  });
+});
+
+describe('EC-CAMP-03, TR-PLA-08 : remplacer les Pages actives d’un coup', () => {
+  // Aucun appel à Meta ici : les publicités vivantes sont prouvées par les tests d'intégration (vraie base, fausse Meta).
+  const deps: LockPauseDeps = {
+    connector: {
+      pause: () => Promise.reject(new Error('Meta ne doit pas être appelé')),
+      getStatus: () => Promise.reject(new Error('Meta ne doit pas être appelé')),
+    },
+    loadToken: () => Promise.reject(new Error('jeton inutile')),
+  };
+  const P1 = '00000000-0000-4000-8000-0000000000a1';
+  const P2 = '00000000-0000-4000-8000-0000000000a2';
+  const P3 = '00000000-0000-4000-8000-0000000000a3';
+  const P4 = '00000000-0000-4000-8000-0000000000a4';
+
+  it('remplace la liste avec la limite de la formule, rend les Pages désactivées, puis la liste et les quotas', async () => {
+    const svc = new FakeClient().reply(
+      ...PRO_PLAN,
+      ok([{ deactivated_page_id: P1 }]),
+      ok([{ id: P1 }]), // Pages inactives (pause)
+      ok([]), // aucune publicité vivante dessus
+      ...PRO_PLAN,
+    );
+    const db = new FakeClient().reply(ok([PAGE({ id: P2 }), PAGE({ id: P1, active: false })]));
+    const result = await replaceActivePages(memberCtx(db, svc), [P2, P3], deps);
+    const rpc = svc.calls.find((c) => c.target === 'rpc:replace_active_pages');
+    expect(rpc?.ops).toContainEqual(['args', { ws: WS, p_page_ids: [P2, P3], p_max_pages: 3 }]);
+    expect(result.deactivated_page_ids).toEqual([P1]);
+    expect(result.pause).toEqual({ paused: 0, pending: false });
+    expect(result.quotas).toEqual({ pages_active: 1, pages_limit: 3 });
+  });
+
+  it('plus de Pages que la formule → 402 page_limit_reached avant toute écriture, avec la formule à proposer', async () => {
+    const svc = new FakeClient().reply(...PRO_PLAN);
+    await expect(
+      replaceActivePages(memberCtx(new FakeClient(), svc), [P1, P2, P3, P4], deps),
+    ).rejects.toMatchObject({
+      code: 'page_limit_reached',
+      opts: { meta: { pages_limit: 3, upgrade_to: 'business' } },
+    });
+    expect(svc.calls.some((c) => c.target === 'rpc:replace_active_pages')).toBe(false);
+  });
+
+  it('une Page d’un autre espace → not_found, rien ne change, aucune pause', async () => {
+    const svc = new FakeClient().reply(...PRO_PLAN, {
+      data: null,
+      error: { code: 'P0002', message: 'Page introuvable' },
+    });
+    await expect(
+      replaceActivePages(memberCtx(new FakeClient(), svc), [P1], deps),
+    ).rejects.toMatchObject({ code: 'not_found' });
+    expect(svc.calls.some((c) => c.target === 'pages' || c.target === 'campaigns')).toBe(false);
+  });
+
+  it.each(['editor', 'viewer'] as const)('%s : refusé avant tout appel', async (role) => {
+    const svc = new FakeClient();
+    await expect(
+      replaceActivePages(memberCtx(new FakeClient(), svc, role), [P1], deps),
+    ).rejects.toMatchObject({ code: 'role_insufficient' });
+    expect(svc.calls).toHaveLength(0);
+  });
+
+  it('espace en lecture seule : refusé avant tout appel', async () => {
+    const svc = new FakeClient();
+    await expect(
+      replaceActivePages(memberCtx(new FakeClient(), svc, 'owner', 'read_only'), [P1], deps),
+    ).rejects.toMatchObject({ code: 'workspace_read_only' });
+    expect(svc.calls).toHaveLength(0);
+  });
+
+  it('Meta ou la lecture des publicités en échec : le changement de Page reste fait, `pause.pending` le dit (la tâche rattrape)', async () => {
+    const svc = new FakeClient().reply(
+      ...PRO_PLAN,
+      ok([{ deactivated_page_id: P1 }]),
+      { data: null, error: { code: 'XX000', message: 'base indisponible' } }, // lecture des Pages inactives
+      ...PRO_PLAN,
+    );
+    const db = new FakeClient().reply(ok([PAGE({ id: P2 })]));
+    const result = await replaceActivePages(memberCtx(db, svc), [P2], deps);
+    expect(result.deactivated_page_ids).toEqual([P1]);
+    expect(result.pause).toEqual({ paused: 0, pending: true });
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MemberCtx, MemberRole, WorkspaceAccess } from '../context';
 import { FakeClient, type FakeResponse } from '../fake-client.test-helper';
 import { assertNotSuspended, assertRole, assertWritable } from './guards';
-import { assertMembersFitPlan, subscriptionsOf } from './plan-limits';
+import { subscriptionsOf } from './plan-limits';
 import { getWorkspace, listWorkspaces, renameWorkspace } from './workspaces';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -141,40 +141,6 @@ describe('subscriptionsOf : formule de chaque espace', () => {
     await expect(subscriptionsOf(svc.asService(), [WS])).rejects.toMatchObject({
       code: 'internal_error',
     });
-  });
-});
-
-describe('EC-TEAM-07 : formule inférieure avec trop de membres', () => {
-  it('refuse le passage à Starter avec 3 membres, en donnant le nombre à retirer', async () => {
-    const svc = new FakeClient().reply(
-      { data: [{ profile_id: 'a' }, { profile_id: 'b' }, { profile_id: 'c' }], error: null },
-      PLANS,
-    );
-    const err = await assertMembersFitPlan(
-      { requestId: 'r', svc: svc.asService(), now: () => new Date() },
-      WS,
-      'pro',
-    ).catch((e: unknown) => e);
-    expect(err).toMatchObject({
-      code: 'member_limit_reached',
-      status: 402,
-      opts: { meta: { members: 3, members_limit: 2, members_to_remove: 1 } },
-    });
-    expect(svc.calls[0]?.ops).toContainEqual(['eq', 'workspace_id', WS]);
-  });
-
-  it('accepte quand les membres tiennent dans la nouvelle formule', async () => {
-    const svc = new FakeClient().reply(
-      { data: [{ profile_id: 'a' }, { profile_id: 'b' }], error: null },
-      PLANS,
-    );
-    await expect(
-      assertMembersFitPlan(
-        { requestId: 'r', svc: svc.asService(), now: () => new Date() },
-        WS,
-        'pro',
-      ),
-    ).resolves.toBeUndefined();
   });
 });
 

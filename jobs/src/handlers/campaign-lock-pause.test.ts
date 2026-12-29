@@ -11,11 +11,28 @@ const calls = vi.hoisted(() => ({
   sweepArgs: [] as unknown[],
   depsArgs: [] as unknown[],
   report: { workspaces: 0, paused: 0, failed: [] as Record<string, string>[] },
+  pagesReport: { workspaces: 0, paused: 0, failed: [] as Record<string, string>[] },
+  lockedThrows: null as Error | null,
+  pagesThrows: null as Error | null,
+  pagesCalls: 0,
+  logged: [] as { msg: string; fields: unknown }[],
 }));
 
 vi.mock('@pubeka/shared', async (importOriginal) => {
   const original = await importOriginal<typeof SharedModule>();
-  return { ...original, parseCampaignMetaEnv: () => calls.env, createRequestId: () => 'req_TEST' };
+  return {
+    ...original,
+    parseCampaignMetaEnv: () => calls.env,
+    createRequestId: () => 'req_TEST',
+    // Le journal partagé : on lit ce qu'il reçoit, sans rien écrire sur la sortie.
+    createLogger: () => ({
+      debug: () => undefined,
+      info: () => undefined,
+      warn: () => undefined,
+      error: (msg: string, fields: unknown) => calls.logged.push({ msg, fields }),
+      child: () => undefined,
+    }),
+  };
 });
 vi.mock('@pubeka/db', async (importOriginal) => {
   const original = await importOriginal<typeof DbModule>();
@@ -37,7 +54,15 @@ vi.mock('@pubeka/core', async (importOriginal) => {
     },
     pauseLockedWorkspaces: (...args: unknown[]) => {
       calls.sweepArgs.push(args);
-      return Promise.resolve(calls.report);
+      return calls.lockedThrows === null
+        ? Promise.resolve(calls.report)
+        : Promise.reject(calls.lockedThrows);
+    },
+    pauseInactivePageWorkspaces: () => {
+      calls.pagesCalls += 1;
+      return calls.pagesThrows === null
+        ? Promise.resolve(calls.pagesReport)
+        : Promise.reject(calls.pagesThrows);
     },
   };
 });
@@ -55,6 +80,11 @@ beforeEach(() => {
   calls.sweepArgs.length = 0;
   calls.depsArgs.length = 0;
   calls.report = { workspaces: 0, paused: 0, failed: [] };
+  calls.pagesReport = { workspaces: 0, paused: 0, failed: [] };
+  calls.lockedThrows = null;
+  calls.pagesThrows = null;
+  calls.pagesCalls = 0;
+  calls.logged.length = 0;
   for (const key of Object.keys(calls.env)) Reflect.deleteProperty(calls.env, key);
   calls.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
   calls.env.SUPABASE_SECRET_KEY = 'sb_secret_factice';
@@ -155,5 +185,53 @@ describe('tâche campaign.lock-pause (S19b)', () => {
       failed: [{ campaign_id: 'c1', name: 'x', code: 'conflict', workspace_id: 'w1' }],
     };
     await expect(campaignLockPauseHandler.run({}, ctx)).resolves.toBeDefined();
+  });
+
+  it('EC-CAMP-09 : une panne de la passe des Pages non gardées n’empêche jamais la pause des espaces verrouillés, et n’est pas cachée', async () => {
+    calls.report = { workspaces: 1, paused: 2, failed: [] };
+    calls.pagesThrows = new TypeError('ctx.svc.from is not a function');
+    const error: unknown = await campaignLockPauseHandler.run({}, ctx).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    // La passe des verrouillés a bien tourné (ses pauses sont faites) ; la tâche échoue ensuite, nommée et avec les comptes des deux passes.
+    expect(calls.sweepArgs).toHaveLength(1);
+    const message = (error as Error).message;
+    expect(message).toContain('campaign.lock-pause');
+    expect(message).toContain('Pages non gardées : TypeError');
+    expect(message).toContain('Verrouillés : 2 en pause, 0 en échec');
+    expect(message).toContain('Pages non gardées : 0 en pause, 0 en échec');
+    expect(message).not.toContain('ctx.svc.from');
+    // L'erreur d'origine (pas seulement son nom) va au journal partagé : c'est elle qui permet de diagnostiquer la panne.
+    expect(calls.logged).toHaveLength(1);
+    expect(calls.logged[0]?.fields).toMatchObject({
+      pass: 'Pages non gardées',
+      error: calls.pagesThrows,
+    });
+  });
+
+  it('EC-CAMP-09 : une panne de la passe des espaces verrouillés n’empêche jamais la pause des Pages non gardées, et n’est pas cachée', async () => {
+    calls.lockedThrows = new Error('base indisponible');
+    calls.pagesReport = { workspaces: 1, paused: 3, failed: [] };
+    const error: unknown = await campaignLockPauseHandler.run({}, ctx).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(calls.pagesCalls).toBe(1);
+    const message = (error as Error).message;
+    expect(message).toContain('espaces verrouillés : Error');
+    expect(message).toContain('Pages non gardées : 3 en pause, 0 en échec');
+  });
+
+  it('les deux passes sont comptées ensemble : une pause réussie dans l’une couvre les échecs retentés de l’autre', async () => {
+    calls.report = { workspaces: 1, paused: 0, failed: [] };
+    calls.pagesReport = {
+      workspaces: 1,
+      paused: 1,
+      failed: [{ campaign_id: 'c1', name: 'x', code: 'meta_error', workspace_id: 'w1' }],
+    };
+    const result = await campaignLockPauseHandler.run({}, ctx);
+    expect(result.paused).toBe(1);
+    expect(result.failed).toHaveLength(1);
   });
 });
