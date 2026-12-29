@@ -30,6 +30,18 @@
 
 ## Sessions terminées
 
+### S25 · Correction « Listes Pubeka et compte publicitaire » (S11, S16) — ⏳ 2026-12-29
+
+- **Branche** : `feat/listes-et-compte-publicitaire`, tête de code `d933b04`. S11 inchangée, S16 et S25 restent ⏳.
+- **Listes déroulantes** : `packages/ui/src/components/select.tsx` (Radix) remplace la liste du navigateur partout ; clavier, premières lettres, ligne secondaire `act_… · monnaie`. Aucune couleur modifiée.
+- **Compte publicitaire** : plusieurs comptes et aucun choisi, le bilan écrit « Choisis ton compte publicitaire » au lieu d'en vérifier un au hasard ; il nomme le compte et la Page vérifiés ; il est relancé après le choix.
+- **Défaut trouvé en relisant, corrigé** : un brouillon créé avant le choix du compte ne pouvait jamais être publié. Règle de la personne dans « Décisions » du 29/12/2026 ; compte affiché différent du compte qui paierait : `409 ad_account_changed`.
+- **Meta** : un retour sans `state` renvoie vers les réglages avec un message, plus de JSON `400`. En préproduction, connexion réelle réussie le 29/12/2026 (vue par le chef de projet) : autorisations, trois Pages et trois comptes publicitaires lus.
+- **Anti-robot** : Turnstile n'accepte pas `size: invisible` ; `flexible` et `interaction-only`. La préproduction utilise la clé d'essai de Cloudflare ; vraie clé à poser en S36.
+- **PR #175 fusionnée** (`479e361`) : CI, contrôles planifiés, `main` et préproduction verts.
+- **Preuves locales** (rapports des agents, code relu par le chef de projet) : format, lint, types et tests verts ; 33 tests d'intégration sur vraie base (compte publicitaire, publication).
+- **Non vérifié** : publication réelle chez Meta ; vrai Safari ; vrai toucher ; lecteur d'écran réel.
+
 ### S25 · Correction « Clavier pendant une attente » (TR-ACC-01) — ⏳ 2026-12-29
 
 - **Branche** : `fix/clavier-pendant-attente`, tête de code `93c9fa6`. S25 reste ⏳.
