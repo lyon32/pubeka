@@ -84,9 +84,9 @@ export async function apiFetch<S extends z.ZodType>(
   }
   // Un seul contrôleur : le délai ET l'annulation de l'appelant l'abattent (pas d'`AbortSignal.any`, absent avant Chrome 116 / Safari 17.4).
   const controller = new AbortController();
-  let timedOut = false;
+  const state = { timedOut: false };
   const timer = setTimeout(() => {
-    timedOut = true;
+    state.timedOut = true;
     controller.abort();
   }, API_TIMEOUT_MS);
   const onCallerAbort = (): void => {
@@ -102,7 +102,7 @@ export async function apiFetch<S extends z.ZodType>(
     if (!response.ok) throw new ApiError(response.status, isProblem(payload) ? payload : null);
     return schema.parse(payload);
   } catch (error) {
-    if (timedOut && init.signal?.aborted !== true) {
+    if (state.timedOut && init.signal?.aborted !== true) {
       throw new ApiTimeoutError((init.method ?? 'GET') !== 'GET');
     }
     throw error;

@@ -150,7 +150,7 @@ describe('apiFetch : navigateurs sans AbortSignal.any (Chrome < 116, Safari < 17
   function withoutSignalAny(): void {
     vi.stubGlobal(
       'AbortSignal',
-      Object.assign(function () {}, { any: undefined }),
+      Object.assign(() => undefined, { any: undefined }),
     );
   }
 
