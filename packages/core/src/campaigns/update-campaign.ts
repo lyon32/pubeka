@@ -155,10 +155,11 @@ export async function updateCampaign(
       .maybeSingle();
     if (page.error !== null) throw new AppError('internal_error', { cause: page.error });
     const lost = typeof page.data?.lost_at === 'string';
-    if (page.data !== null && (page.data.active === false || lost))
+    const inactive = page.data?.active === false;
+    if (inactive || lost)
       await assertPageInPlan(
         { svc: ctx.svc, workspaceId: ctx.workspace.id },
-        { active: page.data.active, lost },
+        { active: !inactive, lost },
         row.page_id,
       );
   }

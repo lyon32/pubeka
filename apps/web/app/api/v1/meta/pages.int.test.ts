@@ -339,7 +339,8 @@ describeRoute('updatePage', {
         // La fausse Meta ne rend que la Page « 200000000001 » : l'autre est perdue ; celle rendue ne l'est pas.
         await testServiceClient().from('pages').update({ active: true }).eq('id', gone);
         expect((await run()).status).toBe(200);
-        expect(await lostAt(gone)).toMatchObject({ active: false, lost_at: expect.any(String) });
+        expect((await lostAt(gone))?.active).toBe(false);
+        expect((await lostAt(gone))?.lost_at).not.toBeNull();
         expect((await lostAt(first.id))?.lost_at).toBeNull();
         // Rejouer ne change pas la date de la perte.
         const dated = (await lostAt(gone))?.lost_at;

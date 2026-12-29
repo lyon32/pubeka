@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { calendarDateIn } from '@pubeka/shared';
 import { seedWorkspace, testServiceClient, type SeededWorkspace } from '@pubeka/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
+
+type Step = 'publishing' | 'in_review' | 'active' | 'paused';
 import { call, ws } from '../meta/int-support';
 import { GET as overviewRoute } from '../workspaces/[workspaceId]/overview/route';
 import { GET as listRoute } from '../workspaces/[workspaceId]/campaigns/route';
@@ -36,11 +38,13 @@ async function campaign(
     .single();
   expect(inserted.error).toBeNull();
   const id = inserted.data?.id ?? '';
-  for (const step of status === 'draft'
-    ? []
-    : status === 'active'
-      ? ['publishing', 'in_review', 'active']
-      : ['publishing', 'in_review', 'paused']) {
+  const steps: Step[] =
+    status === 'draft'
+      ? []
+      : status === 'active'
+        ? ['publishing', 'in_review', 'active']
+        : ['publishing', 'in_review', 'paused'];
+  for (const step of steps) {
     const moved = await svc.from('campaigns').update({ status: step }).eq('id', id);
     expect(moved.error).toBeNull();
   }
@@ -85,8 +89,8 @@ beforeAll(async () => {
   ids.b2 = await campaign('B2', pageB, 'draft', at);
   ids.n1 = await campaign('N1', null, 'draft', at);
   ids.n2 = await campaign('N2', null, 'draft', at);
-  await stats(ids.a1 ?? '', 3000);
-  await stats(ids.b1 ?? '', 5000);
+  await stats(ids.a1, 3000);
+  await stats(ids.b1, 5000);
 });
 
 describe('GET campaigns?page_id : le menu des Pages', () => {
@@ -112,7 +116,7 @@ describe('GET campaigns?page_id : le menu des Pages', () => {
     // Page supprimée après publication (ON DELETE SET NULL) : la campagne reste, sans Page.
     const moved = await svc.from('campaigns').update({ meta_campaign_id: '999000111' }).eq('id', orphan);
     expect(moved.error).toBeNull();
-    for (const step of ['publishing', 'in_review', 'active']) {
+    for (const step of ['publishing', 'in_review', 'active'] as const) {
       expect((await svc.from('campaigns').update({ status: step }).eq('id', orphan)).error).toBeNull();
     }
     expect(await namesOf(await list(`?page_id=${pageA}`))).not.toContain('ORPHELINE');

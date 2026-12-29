@@ -121,6 +121,7 @@ Légende : `||--||` exactement un · `||--o|` zéro ou un · `||--|{` un ou plus
 | Espace → Pages | 1 – N | 1 / 3 / 10 Pages actives selon la formule | `pages`, unique (espace, id Meta) |
 | Page → kit de marque | 1 – 0..1 | Logo, couleurs, ton des pubs | `brand_kits.page_id` (PK) |
 | Page → activations | 1 – N | Journal des Pages utilisées par période (la table existe encore ; **plus aucun verrou** depuis la migration 0035 : le client change de Page quand il veut) | `page_activations` (espace, Page, période) |
+| Page → perte chez Meta | 0 – 1 | `pages.lost_at` : date où une synchronisation complète et réussie ne l'a plus rendue (migration 0036) ; vide = pas perdue. Lecture seule pour le client | `pages.lost_at` |
 | Paiement → choix | 1 – 1 | Pages et membres gardés choisis avant de payer, et résultat appliqué (migration 0035) | `payments.keep_page_ids`, `keep_member_ids`, `pages_outcome`, `members_outcome`, `deactivated_page_ids`, `removed_member_ids` |
 | Espace → campagnes | 1 – N | Quota décompté au clic sur Publier | `campaigns.workspace_id` |
 | Campagne → propositions | 1 – N | Toutes les versions IA gardées (« similaire à ») | unique (campagne, version) |
