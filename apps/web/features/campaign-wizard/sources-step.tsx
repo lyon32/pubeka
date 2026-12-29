@@ -2,7 +2,7 @@
 // Étape « Sources » (APPFLOW §8.1) : plateforme, Page, sources (lien, photo, publication, document, description),
 // consigne facultative, [Analyser]. Les fichiers sont envoyés au stockage par URL signée, puis l'analyse est lancée
 // avec une `Idempotency-Key` (elle dépense). Le brouillon vit dans le magasin du client, jamais sur le serveur.
-import { Button, buttonVariants, Card, cn, Field } from '@pubeka/ui';
+import { Button, buttonVariants, Card, cn, Field, Select } from '@pubeka/ui';
 import {
   Camera,
   Check,
@@ -18,7 +18,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { useWizardStore } from '../../stores/wizard-store';
 import { usePages } from '../meta-connection/api';
-import { SelectField } from '../settings/select-field';
 import { UploadFailedError, uploadFile, useStartAnalysis } from './api';
 import {
   buildBody,
@@ -270,13 +269,13 @@ export function SourcesStep({ workspaceId, onStarted }: SourcesStepProps): React
           ))}
         </div>
         {activePages.length > 0 ? (
-          <SelectField
+          <Select
             label={t('page_label')}
             value={pageId}
             options={activePages.map((p) => ({ value: p.id, label: p.name }))}
             disabled={busy}
-            onChange={(event) => {
-              store.setField('pageId', event.target.value);
+            onValueChange={(next) => {
+              store.setField('pageId', next);
             }}
           />
         ) : null}

@@ -2,7 +2,7 @@
 // de bord. Prouve : compte, langue, fuseau, salutation. Le courrier est lu dans la boîte de la
 // pile Supabase LOCALE (Mailpit), jamais chez un vrai fournisseur.
 import { expect, test } from '@playwright/test';
-import { overflowsHorizontally } from './support';
+import { chooseOption, overflowsHorizontally } from './support';
 
 const MAILBOX = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
 
@@ -56,7 +56,7 @@ test('P1 : inscription par e-mail jusqu’au tableau de bord', async ({ page }, 
   await expect(page.getByText('Étape 1 sur 5')).toBeVisible();
 
   // 3. Les cinq étapes.
-  await page.getByLabel('Pays').selectOption('CM');
+  await chooseOption(page, 'Pays', 'Cameroun');
   await page.getByLabel('Ville').fill('Douala');
   await page.getByRole('button', { name: 'Continuer' }).click();
   await expect(page).toHaveURL(/\/bienvenue\/langue$/);

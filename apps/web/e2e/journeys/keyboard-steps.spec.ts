@@ -3,6 +3,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newOwner } from './billing-kit';
 import {
+  chooseOption,
   connectFakeMeta,
   createConfirmedUser,
   ensureTestRate,
@@ -51,7 +52,7 @@ test('TR-ACC-01 : première configuration : à chaque étape, le focus va au tit
     await activate(page, button, () => expect(page).toHaveURL(url));
     await expect.poll(() => focusOf(page)).toMatch(/^H1 /);
   };
-  await page.getByLabel('Pays').selectOption('SN');
+  await chooseOption(page, 'Pays', 'Sénégal');
   await page.getByLabel('Ville').fill('Dakar');
   await next(page.getByRole('button', { name: 'Continuer' }), /langue$/);
   await next(page.getByRole('button', { name: 'Continuer' }), /essai$/);
@@ -67,7 +68,7 @@ test('TR-ACC-01 : Entrée gardée appuyée sur « Continuer » : une seule étap
   await openSession(page, user);
   await page.goto('/');
   await expect(page).toHaveURL(/\/bienvenue\/pays$/);
-  await page.getByLabel('Pays').selectOption('SN');
+  await chooseOption(page, 'Pays', 'Sénégal');
   await page.getByLabel('Ville').fill('Dakar');
   await hold(page, page.getByRole('button', { name: 'Continuer' }), () =>
     expect(page).toHaveURL(/langue$/),

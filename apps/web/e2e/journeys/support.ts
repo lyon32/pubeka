@@ -502,3 +502,15 @@ export async function expireVisual(visualId: string): Promise<void> {
     body: JSON.stringify({ prefixes: paths }),
   });
 }
+
+/** Choisit une option dans une liste Pubeka par l'interface réelle : ouvre la liste, puis clique l'option. */
+export async function chooseOption(page: Page, label: string, option: string): Promise<void> {
+  await page.getByRole('combobox', { name: label, exact: true }).click();
+  await page.getByRole('option', { name: option }).first().click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+/** Texte affiché par une liste Pubeka fermée. */
+export async function selectedOf(page: Page, label: string): Promise<string> {
+  return (await page.getByRole('combobox', { name: label, exact: true }).textContent()) ?? '';
+}

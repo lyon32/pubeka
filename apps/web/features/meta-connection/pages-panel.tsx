@@ -12,6 +12,7 @@ import {
   DialogDescription,
   DialogTitle,
   cn,
+  Select,
 } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -19,7 +20,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { ChoiceList } from '../billing/choice-list';
 import { toggleId } from '../billing/keep-model';
-import { SelectField } from '../settings/select-field';
 import { useRenewalMessage, useWorkspaceWritable } from '../shell/use-writable';
 import {
   useLiveAdsOf,
@@ -230,7 +230,7 @@ function PageRow({
         </span>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
-        <SelectField
+        <Select
           label={t('ad_language')}
           value={page.ad_language ?? 'fr'}
           disabled={!canEdit || pending}
@@ -238,11 +238,11 @@ function PageRow({
             { value: 'fr', label: 'Français' },
             { value: 'en', label: 'English' },
           ]}
-          onChange={(event) => {
-            onPatch({ ad_language: event.target.value === 'en' ? 'en' : 'fr' });
+          onValueChange={(next) => {
+            onPatch({ ad_language: next === 'en' ? 'en' : 'fr' });
           }}
         />
-        <SelectField
+        <Select
           label={t('ad_address')}
           value={page.ad_address ?? 'vous'}
           disabled={!canEdit || pending}
@@ -250,8 +250,8 @@ function PageRow({
             { value: 'vous', label: t('address_vous') },
             { value: 'tu', label: t('address_tu') },
           ]}
-          onChange={(event) => {
-            onPatch({ ad_address: event.target.value === 'tu' ? 'tu' : 'vous' });
+          onValueChange={(next) => {
+            onPatch({ ad_address: next === 'tu' ? 'tu' : 'vous' });
           }}
         />
       </div>

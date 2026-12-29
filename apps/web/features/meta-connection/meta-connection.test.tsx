@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Écrans Meta : connexion, bilan de santé, Pages, kit de marque (APPFLOW §5, §6, §14).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, selectedText } from '@pubeka/ui/testing';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -237,7 +238,9 @@ describe('ConnectionPanel', () => {
     wrap(<ConnectionPanel workspaceId={WS} isOwner variant="settings" notice={null} />);
     expect(await screen.findByText('Connecté')).toBeTruthy();
     expect(screen.getByText(/expire le 1 décembre 2026/)).toBeTruthy();
-    expect(await screen.findByDisplayValue('Compte Awa · act_100000000001')).toBeTruthy();
+    await waitFor(() => {
+      expect(selectedText('Compte actif')).toBe('Compte Awaact_100000000001 · USD');
+    });
     expect(screen.getByText(/Aucun moyen de paiement sur ce compte/)).toBeTruthy();
     expect(screen.getByText('Compte actif et utilisable')).toBeTruthy();
     expect(screen.getByText(/Lie un WhatsApp Business/)).toBeTruthy();
@@ -612,8 +615,7 @@ describe('PagesPanel', () => {
     wrap(<PagesPanel workspaceId={WS} role="editor" />);
     await screen.findByText('Awa Mode');
     expect(screen.queryByRole('button', { name: 'Changer de Page active' })).toBeNull();
-    const tones = screen.getAllByLabelText('Ton des pubs');
-    fireEvent.change(tones[1] ?? document.body, { target: { value: 'vous' } });
+    chooseOption('Ton des pubs', 'Vouvoiement', 1);
     await waitFor(() => {
       expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ ad_address: 'vous' });
     });
@@ -666,7 +668,7 @@ describe('BrandKitPanel', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Principale' }), {
       target: { value: '#112233' },
     });
-    fireEvent.change(screen.getByLabelText('Ton des pubs'), { target: { value: 'tu' } });
+    chooseOption('Ton des pubs', 'Tutoiement');
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer le kit de marque' }));
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'PATCH')).toBe(true);
@@ -772,7 +774,7 @@ describe('BrandKitPanel', () => {
     });
     wrap(<BrandKitPanel workspaceId={WS} role="owner" />);
     expect(await screen.findByDisplayValue('Un')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Page'), { target: { value: 'p2' } });
+    chooseOption('Page', 'Awa Mode');
     expect(await screen.findByDisplayValue('Deux')).toBeTruthy();
   });
 });

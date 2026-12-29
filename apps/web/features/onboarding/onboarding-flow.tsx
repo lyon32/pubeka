@@ -1,7 +1,7 @@
 'use client';
 // Première configuration : une étape par écran, « Étape X sur 5 », [Continuer] (et [Plus tard]
 // aux étapes 4 et 5). Chaque étape enregistre son réglage dans le profil avant d'avancer.
-import { Button, buttonVariants, Card, cn, Field } from '@pubeka/ui';
+import { Button, buttonVariants, Card, cn, Field, Select } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -14,7 +14,6 @@ import { useBrandKit, useConnections, usePages } from '../meta-connection/api';
 import { BrandKitPanel } from '../meta-connection/brand-kit-form';
 import { ConnectionPanel, useMetaReadiness } from '../meta-connection/connection-panel';
 import type { ConnectNotice } from '../meta-connection/notice';
-import { SelectField } from '../settings/select-field';
 import type { CountryOption } from '../shell/countries';
 import { currencyOptions } from '../shell/currencies';
 import { useUpdateMe } from '../shell/use-update-me';
@@ -95,14 +94,14 @@ function CountryStep({
         submit();
       }}
     >
-      <SelectField
+      <Select
         label={t('country.country')}
         value={country}
         placeholder={t('country.country_placeholder')}
         options={countries.map((c) => ({ value: c.code, label: c.name }))}
         error={missing && country === '' ? t('country.country_required') : undefined}
-        onChange={(event) => {
-          const code = event.target.value;
+        onValueChange={(next) => {
+          const code = next;
           setCountry(code);
           // La monnaie du pays est proposée d'office (APPFLOW §5, étape 1).
           const found = countries.find((c) => c.code === code);
@@ -118,15 +117,15 @@ function CountryStep({
           setCity(event.target.value);
         }}
       />
-      <SelectField
+      <Select
         label={t('country.currency')}
         value={currency}
         options={currencyOptions(
           countries.find((c) => c.code === country)?.currency ?? currency,
           profile.locale,
         )}
-        onChange={(event) => {
-          setCurrency(event.target.value);
+        onValueChange={(next) => {
+          setCurrency(next);
         }}
       />
       <Actions pending={update.isPending} failed={update.isError} />

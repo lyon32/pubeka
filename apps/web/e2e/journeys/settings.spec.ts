@@ -2,6 +2,7 @@
 // rechargement, accessible (axe) et sans défilement horizontal (TR-PLT-01), en clair et en sombre.
 import { expect, test, type Page } from '@playwright/test';
 import {
+  chooseOption,
   createConfirmedUser,
   overflowsHorizontally,
   patchMe,
@@ -42,14 +43,14 @@ test('profil : enregistre le nom, le pays recalcule le fuseau', async ({ page },
   await expect(page.getByText('Utilise le format international : +237612345678.')).toBeVisible();
 
   await page.getByLabel('Téléphone').fill('+237612345678');
-  await page.getByLabel('Pays').selectOption('CI');
-  await expect(page.getByLabel('Monnaie d’affichage')).toHaveValue('XOF');
+  await chooseOption(page, 'Pays', 'Côte d’Ivoire');
+  await expect(page.getByRole('combobox', { name: 'Monnaie d’affichage' })).toContainText('(XOF)');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.getByText('Modifications enregistrées.')).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel('Prénom')).toHaveValue('Awa Marie');
-  await expect(page.getByLabel('Pays')).toHaveValue('CI');
+  await expect(page.getByRole('combobox', { name: 'Pays' })).toContainText('Côte d’Ivoire');
   const me = await page.evaluate(
     async () => (await fetch('/api/v1/me')).json() as Promise<Record<string, unknown>>,
   );

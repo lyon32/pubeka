@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles/theme.css"
+    "./styles.css": "./src/styles/theme.css",
+    "./testing": "./src/testing/select.ts"
   },
   "scripts": {
     "lint": "eslint .",

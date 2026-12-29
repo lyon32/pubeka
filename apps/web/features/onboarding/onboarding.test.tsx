@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, optionTexts, selectedText } from '@pubeka/ui/testing';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -139,10 +140,10 @@ describe('écran de la première configuration', () => {
     expect(screen.getByText('Choisis ton pays pour continuer.')).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText('Pays'), { target: { value: 'SN' } });
+    chooseOption('Pays', 'Sénégal');
     fireEvent.change(screen.getByLabelText('Ville'), { target: { value: ' Dakar ' } });
     // La monnaie du pays est proposée d'office.
-    expect(screen.getByLabelText<HTMLSelectElement>('Monnaie d’affichage').value).toBe('XOF');
+    expect(selectedText('Monnaie d’affichage')).toContain('(XOF)');
     fireEvent.click(screen.getByRole('button', { name: 'Continuer' }));
     await waitFor(() => {
       expect(router.push).toHaveBeenCalledWith('/bienvenue/langue');
@@ -167,11 +168,9 @@ describe('écran de la première configuration', () => {
       );
     });
     renderStep('pays');
-    fireEvent.change(screen.getByLabelText('Pays'), { target: { value: 'NG' } });
-    const select = screen.getByLabelText<HTMLSelectElement>('Monnaie d’affichage');
-    expect(select.value).toBe('NGN');
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['NGN']);
-    expect(select.options[0]?.textContent).toBe('naira nigérian (NGN)');
+    chooseOption('Pays', 'Nigeria');
+    expect(selectedText('Monnaie d’affichage')).toBe('naira nigérian (NGN)');
+    expect(optionTexts('Monnaie d’affichage')).toEqual(['naira nigérian (NGN)']);
     fireEvent.click(screen.getByRole('button', { name: 'Continuer' }));
     await waitFor(() => {
       expect(router.push).toHaveBeenCalledWith('/bienvenue/langue');
@@ -184,15 +183,17 @@ describe('écran de la première configuration', () => {
 
   it('S15b : un pays à trois décimales (Tunisie) propose le dinar tunisien', () => {
     renderStep('pays');
-    fireEvent.change(screen.getByLabelText('Pays'), { target: { value: 'TN' } });
-    expect(screen.getByLabelText<HTMLSelectElement>('Monnaie d’affichage').value).toBe('TND');
+    chooseOption('Pays', 'Tunisie');
+    expect(selectedText('Monnaie d’affichage')).toContain('(TND)');
   });
 
   it('S15b : un pays de la zone CFA garde le choix entre les deux FCFA', () => {
     renderStep('pays');
-    fireEvent.change(screen.getByLabelText('Pays'), { target: { value: 'CM' } });
-    const select = screen.getByLabelText<HTMLSelectElement>('Monnaie d’affichage');
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['XAF', 'XOF']);
+    chooseOption('Pays', 'Cameroun');
+    expect(optionTexts('Monnaie d’affichage').map((text) => text.slice(-5))).toEqual([
+      '(XAF)',
+      '(XOF)',
+    ]);
   });
 
   it('une erreur d’enregistrement est annoncée et on reste sur l’étape', async () => {
