@@ -150,7 +150,7 @@ Liste fermée : tout nouveau code doit être ajouté à l'énumération `ErrorCo
 | `mfa_required` | 403 | Réauthentification récente nécessaire | Demande de se reconnecter |
 | `trial_already_used` | 403 | Essai déjà utilisé sur ce compte | Propose une formule |
 | `not_found` | 404 | Introuvable, autre espace, ou `/admin` sans droits | Page « introuvable » |
-| `conflict` | 409 | État incompatible (déjà en pause, déjà annulée…) ; `meta.reason: page_lost` = la Page est perdue chez Meta (EC-META-03) | Recharge la ressource ; choisir une autre Page |
+| `conflict` | 409 | État incompatible (déjà en pause, déjà annulée…) ; `meta.reason: page_lost` = la Page est perdue chez Meta (EC-META-03) ; `meta.reason: page_no_ads_right` = pas le droit de faire de la publicité avec cette Page (EC-META-13) | Recharge la ressource ; choisir une autre Page |
 | `already_published` | 409 | Campagne déjà publiée | Recharge la campagne |
 | `idempotency_key_reused` | 409 | Même `Idempotency-Key` avec un corps différent | Bug client : nouvelle clé |
 | `gone` | 410 | Fichier expiré (7 jours), invitation expirée | Explique et propose de recommencer |

@@ -236,7 +236,7 @@ describe('FakeMetaConnector — pannes de résultat incertain (EC-META-05)', () 
   });
 });
 
-describe('FakeMetaConnector : liens des Pages et paiement inconnu (EC-META-07, EC-META-08)', () => {
+describe('FakeMetaConnector : liens des Pages et paiement inconnu (EC-META-14, EC-META-15)', () => {
   it('rend les liens de chaque Page demandée, avec des valeurs simulables page par page', async () => {
     const fake = new FakeMetaConnector();
     fake.simulatePageLinks('2', { whatsapp: { state: 'unknown' }, instagram: { state: 'none' } });

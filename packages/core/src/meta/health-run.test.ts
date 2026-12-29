@@ -376,7 +376,7 @@ function multiPageReplies(rows: FakeResponse): FakeResponse[] {
   ];
 }
 
-describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni « non lié » (EC-META-07, EC-META-08)', () => {
+describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni « non lié » (EC-META-14, EC-META-15)', () => {
   const run = (connector: FakeMetaConnector, svc: FakeClient) =>
     runMetaHealthCheck(
       memberCtx(new FakeClient().reply(connectionRow()), svc),
@@ -386,7 +386,7 @@ describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni �
   const pageUpdate = (svc: FakeClient) =>
     svc.calls.find((c) => c.target === 'pages' && c.ops.some((op) => op[0] === 'update'));
 
-  it('EC-META-07 : WhatsApp illisible → la valeur précédente reste en base, la ligne dit « impossible de vérifier »', async () => {
+  it('EC-META-14 : WhatsApp illisible → la valeur précédente reste en base, la ligne dit « impossible de vérifier »', async () => {
     const connector = new FakeMetaConnector();
     connector.simulatePageLinks('200000000001', { whatsapp: { state: 'unknown' } });
     const svc = happySvc();
@@ -404,7 +404,7 @@ describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni �
     });
   });
 
-  it('EC-META-07 : Instagram et WhatsApp illisibles → aucune écriture sur la Page', async () => {
+  it('EC-META-14 : Instagram et WhatsApp illisibles → aucune écriture sur la Page', async () => {
     const connector = new FakeMetaConnector();
     connector.simulatePageLinks('200000000001', {
       whatsapp: { state: 'unknown' },
@@ -417,7 +417,7 @@ describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni �
     expect(pageUpdate(svc)).toBeUndefined();
   });
 
-  it('EC-META-08 : paiement illisible → has_payment_method devient null (inconnu), la ligne dit « impossible de vérifier »', async () => {
+  it('EC-META-15 : paiement illisible → has_payment_method devient null (inconnu), la ligne dit « impossible de vérifier »', async () => {
     const connector = new FakeMetaConnector();
     connector.simulatePaymentUnknown();
     const svc = happySvc();
@@ -433,7 +433,7 @@ describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni �
     });
   });
 
-  it('EC-META-08 : compte personnel sans portefeuille → utilisable, la ligne est verte avec la note « compte personnel »', async () => {
+  it('EC-META-15 : compte personnel sans portefeuille → utilisable, la ligne est verte avec la note « compte personnel »', async () => {
     const connector = new FakeMetaConnector();
     connector.simulatePersonalAccount();
     const result = await run(connector, happySvc());
@@ -445,7 +445,7 @@ describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni �
     expect(result.items.find((i) => i.key === 'ad_account')?.ok).toBe(true);
   });
 
-  it('EC-META-07 : les AUTRES Pages actives sont relues aussi ; une erreur sur l’une n’empêche pas les autres', async () => {
+  it('EC-META-14 : les AUTRES Pages actives sont relues aussi ; une erreur sur l’une n’empêche pas les autres', async () => {
     const connector = new FakeMetaConnector();
     connector.simulatePages([
       { id: '200000000001', name: 'Boutique Awa', category: null },
@@ -493,7 +493,7 @@ describe('runMetaHealthCheck : ce que Meta ne dit pas n’est ni « lié » ni �
     expect(JSON.stringify(result)).not.toContain('237650198196');
   });
 
-  it('EC-META-07 : la relecture des autres Pages en panne (hors jeton) ne fait pas échouer le bilan', async () => {
+  it('EC-META-14 : la relecture des autres Pages en panne (hors jeton) ne fait pas échouer le bilan', async () => {
     const connector = new FakeMetaConnector();
     connector.simulatePages([
       { id: '200000000001', name: 'Boutique Awa', category: null },

@@ -642,7 +642,7 @@ const PAGES = {
   quotas: { pages_active: 1, pages_limit: 1 },
 };
 
-describe('EC-META-07, EC-META-08 : ce que Meta ne dit pas', () => {
+describe('EC-META-14, EC-META-15 : ce que Meta ne dit pas', () => {
   it('une ligne « inconnue » dit « impossible de vérifier », sans guide ni bandeau WhatsApp', () => {
     wrap(
       <HealthList
@@ -680,7 +680,7 @@ describe('EC-META-07, EC-META-08 : ce que Meta ne dit pas', () => {
 });
 
 describe('PagesPanel', () => {
-  it("EC-META-06 : une Page inactive sans droit de publicité est grisée avec sa raison ; une Page active qui l'a perdu le dit, sans être retirée", async () => {
+  it("EC-META-13 : une Page inactive sans droit de publicité est grisée avec sa raison ; une Page active qui l'a perdu le dit, sans être retirée", async () => {
     const page = (id: string, name: string, over: Record<string, unknown>) => ({
       id,
       meta_page_id: `30000000000${id}`,
@@ -710,7 +710,7 @@ describe('PagesPanel', () => {
     expect(screen.getByText('Active', { selector: 'span' })).toBeTruthy();
   });
 
-  it('EC-META-07 : WhatsApp jamais lu chez Meta : « impossible de vérifier », jamais « Pas de WhatsApp »', async () => {
+  it('EC-META-14 : WhatsApp jamais lu chez Meta : « impossible de vérifier », jamais « Pas de WhatsApp »', async () => {
     stubApi({
       'GET /pages': json({
         data: [

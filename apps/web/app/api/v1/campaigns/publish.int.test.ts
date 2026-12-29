@@ -139,7 +139,7 @@ describeRoute('publishCampaign', {
         expect(recorder.events).toEqual([]);
         expect(recorder.jobs).toEqual([]);
       },
-    'EC-META-06 : Page sans droit de publicité → 409 conflict page_no_ads_right, la campagne reste un brouillon, aucun quota ni tâche ; droit inconnu (null) : la publication part':
+    'EC-META-13 : Page sans droit de publicité → 409 conflict page_no_ads_right, la campagne reste un brouillon, aucun quota ni tâche ; droit inconnu (null) : la publication part':
       async () => {
         const { campaign, pageId } = await publishableCampaign(s);
         await testServiceClient().from('pages').update({ can_advertise: false }).eq('id', pageId);

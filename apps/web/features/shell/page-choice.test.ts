@@ -35,7 +35,7 @@ describe('pageAvailability', () => {
     expect(pageAvailability(page('a', { active: false, lost: true }))).toBe('lost');
   });
 
-  it('EC-META-06 : une Page inactive sans droit de publicité est grisée « pas le droit » ; inconnu (null) ne grise rien', () => {
+  it('EC-META-13 : une Page inactive sans droit de publicité est grisée « pas le droit » ; inconnu (null) ne grise rien', () => {
     expect(pageAvailability(page('a', { active: false, can_advertise: false }))).toBe(
       'no_ads_right',
     );
@@ -44,7 +44,7 @@ describe('pageAvailability', () => {
     expect(pageAvailability(page('a', { active: false, can_advertise: true }))).toBe('inactive');
   });
 
-  it('EC-META-06 : une Page ACTIVE qui perd le droit reste affichable (ses chiffres restent visibles), l’écran le signale ailleurs', () => {
+  it('EC-META-13 : une Page ACTIVE qui perd le droit reste affichable (ses chiffres restent visibles), l’écran le signale ailleurs', () => {
     const lost = page('a', { can_advertise: false });
     expect(pageAvailability(lost)).toBe('available');
     expect(isUsablePage(lost)).toBe(true);

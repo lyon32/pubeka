@@ -1,5 +1,5 @@
-// EC-META-06 : une Page sans droit de publicité (`tasks` de Meta sans ADVERTISE…) ne publie pas : 409 `conflict`, `meta.reason: page_no_ads_right`,
-// AVANT toute dépense. Droit inconnu (null) : on ne bloque pas. EC-META-07 : WhatsApp jamais lu n'est pas « non relié ».
+// EC-META-13 : une Page sans droit de publicité (`tasks` de Meta sans ADVERTISE…) ne publie pas : 409 `conflict`, `meta.reason: page_no_ads_right`,
+// AVANT toute dépense. Droit inconnu (null) : on ne bloque pas. EC-META-14 : WhatsApp jamais lu n'est pas « non relié ».
 // C'est le COMPTE publicitaire qui paie la publicité ; la Page n'en paie jamais : ce garde ne parle que du droit d'utiliser la Page.
 import { AppError } from '@pubeka/contracts';
 import { describe, expect, it } from 'vitest';
@@ -25,7 +25,7 @@ function setPage(db: { rows: (table: string) => Record<string, unknown>[] }, pat
 const publish = (w: ReturnType<typeof publishWorld>) =>
   publishCampaign(w.ctx, w.campaignId, { idempotencyKey: KEY_A, acceptLiability: true }, w.deps);
 
-describe('EC-META-06 : droit de publicité de la Page', () => {
+describe('EC-META-13 : droit de publicité de la Page', () => {
   it('une Page active sans droit de publicité : 409 page_no_ads_right, rien n’est dépensé ni envoyé', async () => {
     const w = publishWorld();
     setPage(w.db, { can_advertise: false });
@@ -57,7 +57,7 @@ describe('EC-META-06 : droit de publicité de la Page', () => {
   });
 });
 
-describe('EC-META-07 : WhatsApp d’une Page, lu ou non', () => {
+describe('EC-META-14 : WhatsApp d’une Page, lu ou non', () => {
   const whatsapp = (w: ReturnType<typeof publishWorld>) => {
     const row = rowOf(w.db, w.campaignId);
     Object.assign(row, { destination: 'WHATSAPP' });

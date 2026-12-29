@@ -85,7 +85,7 @@ export function pageLost(): AppError {
   return new AppError('conflict', { meta: { reason: 'page_lost' } });
 }
 
-/** Une Page sans droit de publicité ne s'active pas et ne publie pas (EC-META-06) : 409 `conflict`, `meta.reason: page_no_ads_right`. */
+/** Une Page sans droit de publicité ne s'active pas et ne publie pas (EC-META-13) : 409 `conflict`, `meta.reason: page_no_ads_right`. */
 export function pageNoAdsRight(): AppError {
   return new AppError('conflict', { meta: { reason: 'page_no_ads_right' } });
 }
@@ -220,7 +220,7 @@ export async function replaceActivePages(
   assertWritable(ctx);
   const plan = await pagePlanOf(ctx.svc, ctx.workspace.id);
   if (new Set(pageIds).size > plan.maxPages) throw pageLimitReached(plan);
-  // Une Page sans droit de publicité ne s'ajoute pas aux Pages actives (EC-META-06) ; une Page déjà active qui l'a perdu peut y rester.
+  // Une Page sans droit de publicité ne s'ajoute pas aux Pages actives (EC-META-13) ; une Page déjà active qui l'a perdu peut y rester.
   const rights = unwrap(
     await ctx.svc
       .from('pages')

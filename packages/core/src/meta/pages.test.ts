@@ -356,7 +356,7 @@ describe('EC-CAMP-03, TR-PLA-08 : remplacer les Pages actives d’un coup', () =
   });
 });
 
-describe('EC-META-06 : droit de publicité d’une Page (jamais une affaire de paiement : le compte publicitaire paie)', () => {
+describe('EC-META-13 : droit de publicité d’une Page (jamais une affaire de paiement : le compte publicitaire paie)', () => {
   const deps: LockPauseDeps = {
     connector: {
       pause: () => Promise.reject(new Error('Meta ne doit pas être appelé')),

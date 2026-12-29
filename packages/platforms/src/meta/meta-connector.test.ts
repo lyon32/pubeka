@@ -283,7 +283,7 @@ describe('MetaConnector.healthCheck (F1)', () => {
     return { data: [] };
   };
 
-  it('EC-META-07 : lit Instagram et WhatsApp de CETTE Page avec le jeton de la Page, sans chercher dans le portefeuille', async () => {
+  it('EC-META-14 : lit Instagram et WhatsApp de CETTE Page avec le jeton de la Page, sans chercher dans le portefeuille', async () => {
     const { graph, meta } = connecteur(sante);
     await meta.healthCheck(TOKEN, '1', 'P1');
     expect(graph.find('GET', 'P1')[0]?.params.access_token).toBe('JETON-PAGE');
@@ -315,7 +315,7 @@ describe('MetaConnector.healthCheck (F1)', () => {
     expect(items.find((i) => i.key === 'whatsapp')?.detail).toEqual({ number: '237650198196' });
   });
 
-  it('EC-META-08 : funding_source en erreur de lecture = inconnu, pas « manquant » ; compte personnel = utilisable, sans portefeuille', async () => {
+  it('EC-META-15 : funding_source en erreur de lecture = inconnu, pas « manquant » ; compte personnel = utilisable, sans portefeuille', async () => {
     const lecture = connecteur((call) =>
       call.path === 'act_1' && call.params.fields === 'funding_source,business'
         ? failure({ code: 1, message: 'x' }, 500)
@@ -338,7 +338,7 @@ describe('MetaConnector.healthCheck (F1)', () => {
     expect(perso.find((i) => i.key === 'payment_method')?.status).toBe('ok');
   });
 
-  it('EC-META-07 : une lecture refusée de la Page rend WhatsApp et Instagram « inconnus », jamais « manquants »', async () => {
+  it('EC-META-14 : une lecture refusée de la Page rend WhatsApp et Instagram « inconnus », jamais « manquants »', async () => {
     const items = await connecteur((call) =>
       call.path === 'P1' ? failure({ code: 200, message: 'x' }, 403) : sante(call),
     ).meta.healthCheck(TOKEN, '1', 'P1');
@@ -346,7 +346,7 @@ describe('MetaConnector.healthCheck (F1)', () => {
     expect(items.find((i) => i.key === 'instagram')?.status).toBe('unknown');
   });
 
-  it('EC-META-06 : listPages rend le droit de publicité de chaque Page, sans jamais sortir son jeton', async () => {
+  it('EC-META-13 : listPages rend le droit de publicité de chaque Page, sans jamais sortir son jeton', async () => {
     const { meta } = connecteur((call) =>
       call.path === 'me/accounts'
         ? {
@@ -363,7 +363,7 @@ describe('MetaConnector.healthCheck (F1)', () => {
     expect(JSON.stringify(pages)).not.toContain('JETON-PAGE');
   });
 
-  it('EC-META-07 : readPagesLinks lit chaque Page avec son jeton ; une Page en échec n’empêche pas les autres', async () => {
+  it('EC-META-14 : readPagesLinks lit chaque Page avec son jeton ; une Page en échec n’empêche pas les autres', async () => {
     const { graph, meta } = connecteur((call) => {
       if (call.path === 'me/accounts')
         return {

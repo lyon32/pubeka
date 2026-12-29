@@ -49,12 +49,12 @@ async function space() {
   return { owner, ws, p };
 }
 
-await check('EC-META-06 : can_advertise et whatsapp_checked_at existent, vides par défaut (inconnu, jamais lu)', async () => {
+await check('EC-META-13 : can_advertise et whatsapp_checked_at existent, vides par défaut (inconnu, jamais lu)', async () => {
   const sp = await space();
   const row = await one(`select can_advertise, whatsapp_checked_at, whatsapp_linked from public.pages where id=$1`, [sp.p]);
   return row.can_advertise === null && row.whatsapp_checked_at === null && row.whatsapp_linked === false;
 });
-await check('EC-META-06 : le serveur écrit les deux colonnes (vrai, faux, puis inconnu)', async () => {
+await check('EC-META-13 : le serveur écrit les deux colonnes (vrai, faux, puis inconnu)', async () => {
   const sp = await space();
   await db.query(`update public.pages set can_advertise = false, whatsapp_checked_at = now() where id=$1`, [sp.p]);
   const a = await one(`select can_advertise, whatsapp_checked_at is not null as lu from public.pages where id=$1`, [sp.p]);
@@ -62,7 +62,7 @@ await check('EC-META-06 : le serveur écrit les deux colonnes (vrai, faux, puis 
   const b = await one(`select can_advertise from public.pages where id=$1`, [sp.p]);
   return a.can_advertise === false && a.lu === true && b.can_advertise === null;
 });
-await check('EC-META-06 : le client lit les deux colonnes mais ne peut ni les écrire ni se donner le droit', async () => {
+await check('EC-META-13 : le client lit les deux colonnes mais ne peut ni les écrire ni se donner le droit', async () => {
   const sp = await space();
   const read = await as('authenticated', sp.owner, (tx) => tx.query(`select can_advertise, whatsapp_checked_at from public.pages where id=$1`, [sp.p]));
   const w1 = await denied(() => as('authenticated', sp.owner, (tx) => tx.query(`update public.pages set can_advertise = true where id=$1`, [sp.p])));

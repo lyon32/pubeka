@@ -54,7 +54,7 @@ describe('comptes publicitaires', () => {
     expect(svc.calls[0]?.ops).toContainEqual(['args', { ws: WS, p_id: 'a1' }]);
   });
 
-  it('EC-META-08 : choisir un autre compte efface la valeur « moyen de paiement » d’un ancien passage (inconnu jusqu’au prochain bilan)', async () => {
+  it('EC-META-15 : choisir un autre compte efface la valeur « moyen de paiement » d’un ancien passage (inconnu jusqu’au prochain bilan)', async () => {
     const db = new FakeClient().reply(
       ok(ACCOUNT({ is_active: false, has_payment_method: false })),
       ok(ACCOUNT({ has_payment_method: null })),
@@ -68,7 +68,7 @@ describe('comptes publicitaires', () => {
     expect(result.has_payment_method).toBeNull();
   });
 
-  it('EC-META-08 : le compte déjà actif qu’on choisit de nouveau garde ce que le bilan a lu', async () => {
+  it('EC-META-15 : le compte déjà actif qu’on choisit de nouveau garde ce que le bilan a lu', async () => {
     const db = new FakeClient().reply(ok(ACCOUNT()), ok(ACCOUNT()));
     const svc = new FakeClient().reply(ok(null));
     const result = await activateAdAccount(memberCtx(db, svc), 'a1');

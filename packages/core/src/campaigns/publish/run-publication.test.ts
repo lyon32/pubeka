@@ -584,7 +584,7 @@ describe('Vérifications refaites par la tâche (tout est relu en base)', () => 
     expect(t.fake.createAttempts).toBe(0);
   });
 
-  it('EC-META-06 : Page devenue sans droit de publicité entre la route et la tâche : échec conflict (page_no_ads_right), aucune création', async () => {
+  it('EC-META-13 : Page devenue sans droit de publicité entre la route et la tâche : échec conflict (page_no_ads_right), aucune création', async () => {
     const t = await published();
     const page = t.w.db.rows('pages').find((p) => p.id === PAGE);
     if (page !== undefined) page.can_advertise = false;

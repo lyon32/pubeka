@@ -463,7 +463,7 @@ export class MetaConnector implements PlatformConnector {
         );
 
         // C'est le COMPTE publicitaire qui paie, pas la Page. Sans moyen de paiement, des publicités peuvent être créées mais ne sont pas
-        // diffusées ; une lecture impossible n'est pas une absence (EC-META-08).
+        // diffusées ; une lecture impossible n'est pas une absence (EC-META-15).
         const facts = await readAdAccountFacts(this.graph, account, t, found?.usable === true);
         items.push(
           facts.portfolio === 'unknown'
@@ -488,7 +488,7 @@ export class MetaConnector implements PlatformConnector {
       items.push({ key: 'page', status: pages.some((p) => p.id === pageId) ? 'ok' : 'missing' });
 
       // Instagram et WhatsApp : ceux de CETTE Page, lus avec son jeton quand il existe (sinon celui de l'utilisateur). Un compte WhatsApp
-      // du portefeuille n'est pas un lien de la Page ; une lecture impossible est « inconnu », jamais « manquant » (EC-META-07).
+      // du portefeuille n'est pas un lien de la Page ; une lecture impossible est « inconnu », jamais « manquant » (EC-META-14).
       const page = pages.find((p) => p.id === pageId);
       const links = await readPageLinks(this.graph, pageId, pageTokenOrUser(page, t));
       items.push(

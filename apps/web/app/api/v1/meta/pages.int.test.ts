@@ -336,7 +336,7 @@ describeRoute('updatePage', {
         expect(row.data).toEqual({ active: false, ad_language: 'fr' });
         expect((await patch(s, s.owner, lostId, { active: false })).status).toBe(200);
       },
-    'EC-META-06 : activer une Page sans droit de publicité → 409 conflict page_no_ads_right, rien n’est écrit ; droit inconnu (null) : permis ; la liste dit le droit':
+    'EC-META-13 : activer une Page sans droit de publicité → 409 conflict page_no_ads_right, rien n’est écrit ; droit inconnu (null) : permis ; la liste dit le droit':
       async () => {
         const { s, others } = await connectedWith(2, 'pro');
         const [denied, unknown] = [others[0]?.id ?? '', others[1]?.id ?? ''];
@@ -363,7 +363,7 @@ describeRoute('updatePage', {
         expect(view.data.find((p) => p.id === denied)?.can_advertise).toBe(false);
         expect(view.data.find((p) => p.id === unknown)?.can_advertise).toBeNull();
       },
-    'EC-META-06 : remplacer les Pages actives par une Page sans droit → 409 page_no_ads_right ; une Page déjà active qui a perdu le droit peut y rester':
+    'EC-META-13 : remplacer les Pages actives par une Page sans droit → 409 page_no_ads_right ; une Page déjà active qui a perdu le droit peut y rester':
       async () => {
         const { s, first, others } = await connectedWith(1, 'pro');
         await testServiceClient()

@@ -96,7 +96,7 @@ describe('buildHealthItems', () => {
     });
   });
 
-  it('EC-META-07/08 : une lecture sans réponse est « inconnue » (ni vert ni rouge, sans guide), jamais « manquante »', () => {
+  it('EC-META-14/15 : une lecture sans réponse est « inconnue » (ni vert ni rouge, sans guide), jamais « manquante »', () => {
     const checks = allOk.map((i): HealthCheckItem =>
       ['payment_method', 'instagram', 'whatsapp'].includes(i.key) ? { ...i, status: 'unknown' } : i,
     );
@@ -108,7 +108,7 @@ describe('buildHealthItems', () => {
     }
   });
 
-  it('EC-META-08 : un compte personnel sans portefeuille est utilisable : ligne verte, note « compte personnel », rien ne bloque', () => {
+  it('EC-META-15 : un compte personnel sans portefeuille est utilisable : ligne verte, note « compte personnel », rien ne bloque', () => {
     const checks: HealthCheckItem[] = [
       ...allOk,
       { key: 'business_portfolio', status: 'ok', detail: { personal: true } },
@@ -122,7 +122,7 @@ describe('buildHealthItems', () => {
     expect(items.filter((i) => !i.ok)).toEqual([]);
   });
 
-  it('EC-META-08 : un portefeuille illisible est « inconnu » ; un compte inutilisable n’efface pas ce que Meta dit du portefeuille', () => {
+  it('EC-META-15 : un portefeuille illisible est « inconnu » ; un compte inutilisable n’efface pas ce que Meta dit du portefeuille', () => {
     const unusable = allOk.map((i): HealthCheckItem =>
       i.key === 'ad_account' ? { ...i, status: 'warning' } : i,
     );

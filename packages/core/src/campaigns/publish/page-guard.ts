@@ -86,7 +86,7 @@ export async function assertPageInPlan(
 }
 
 /**
- * EC-META-06 : l'utilisateur doit avoir le droit de faire de la publicité avec la Page (`tasks` de Meta). Seul `false` bloque ; inconnu
+ * EC-META-13 : l'utilisateur doit avoir le droit de faire de la publicité avec la Page (`tasks` de Meta). Seul `false` bloque ; inconnu
  * (`null`) ne bloque jamais. Appelé à la publication seulement : une Page active qui perd ce droit n'est ni mise en pause ni désactivée,
  * sa prochaine publication est refusée. Ce n'est pas la Page qui paie la publicité, c'est le compte publicitaire.
  */

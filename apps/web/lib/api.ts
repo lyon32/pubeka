@@ -38,7 +38,7 @@ export function isPageLost(error: unknown): boolean {
   );
 }
 
-/** 409 `conflict` dont la raison est `page_no_ads_right` : pas le droit de faire de la publicité avec cette Page (EC-META-06). */
+/** 409 `conflict` dont la raison est `page_no_ads_right` : pas le droit de faire de la publicité avec cette Page (EC-META-13). */
 export function isPageNoAdsRight(error: unknown): boolean {
   return (
     error instanceof ApiError &&

@@ -60,7 +60,7 @@ describeRoute('runHealthCheck', {
       .eq('workspace_id', s.workspace.id)
       .single();
     expect(account.data?.has_payment_method).toBe(true);
-    // EC-META-07 : WhatsApp et Instagram de la Page sont ENREGISTRÉS (numéro au format de la base) et datés ; le bilan, lui, ne contient jamais le numéro.
+    // EC-META-14 : WhatsApp et Instagram de la Page sont ENREGISTRÉS (numéro au format de la base) et datés ; le bilan, lui, ne contient jamais le numéro.
     const page = await testServiceClient()
       .from('pages')
       .select('whatsapp_linked, whatsapp_number, whatsapp_checked_at, instagram_account_id')

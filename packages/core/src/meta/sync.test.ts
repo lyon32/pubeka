@@ -226,7 +226,7 @@ describe('syncMetaAssets : Pages', () => {
     expect(targets(svc)).not.toContain('rpc:set_page_active');
   });
 
-  it('EC-META-06 : le droit de publicité que Meta dit est enregistré (vrai, faux) ; absent = inconnu (null)', async () => {
+  it('EC-META-13 : le droit de publicité que Meta dit est enregistré (vrai, faux) ; absent = inconnu (null)', async () => {
     const svc = noAccounts().reply(ok(null), ok([]));
     await syncMetaAssets(
       svc.asService(),

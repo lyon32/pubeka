@@ -377,7 +377,7 @@ it('MetaGraphError garde le statut HTTP et le message technique pour le diagnost
   expect(error).toMatchObject({ httpStatus: 400, message: 'Invalid parameter' });
 });
 
-describe('EC-META-06 : droit de publicité de la Page (`tasks` de me/accounts)', () => {
+describe('EC-META-13 : droit de publicité de la Page (`tasks` de me/accounts)', () => {
   const pagesAvec = (tasks: unknown) =>
     new FakeGraph(() => ({
       data: [{ id: 'P1', name: 'Lyon', ...(tasks === undefined ? {} : { tasks }) }],
@@ -401,7 +401,7 @@ describe('EC-META-06 : droit de publicité de la Page (`tasks` de me/accounts)',
   });
 });
 
-describe('EC-META-07 : Instagram et WhatsApp reliés à CETTE Page', () => {
+describe('EC-META-14 : Instagram et WhatsApp reliés à CETTE Page', () => {
   const lien = (page: Record<string, unknown> | 'refus' | 'revoque') =>
     new FakeGraph((call) => {
       if (call.path !== 'P1') return {};
@@ -482,7 +482,7 @@ describe('EC-META-07 : Instagram et WhatsApp reliés à CETTE Page', () => {
   });
 });
 
-describe('EC-META-08 : moyen de paiement et portefeuille du compte publicitaire', () => {
+describe('EC-META-15 : moyen de paiement et portefeuille du compte publicitaire', () => {
   const compte = (reply: GraphReply | Record<string, unknown>) =>
     new FakeGraph((call) => (call.path === 'act_1' ? reply : {}));
 
