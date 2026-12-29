@@ -531,9 +531,15 @@ describe('Bandeau du haut (PRD §10.1)', () => {
 
   it('tant que ça charge : ni l’appel à l’action ni de chiffres (jamais une phrase qui apparaît puis disparaît)', () => {
     stubApi({ 'GET /w/pages': () => new Response(null, { status: 404 }) });
-    mount(<TopBanner />);
+    const { container } = mount(<TopBanner />);
     expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
     expect(screen.queryByText('Campagnes actives')).toBeNull();
+    // La place est réservée avec la structure de l'appel à l'action, invisible, hors de l'arbre d'accessibilité et du clavier (rien ne bouge à l'arrivée).
+    const reserve = container.querySelector('[aria-hidden="true"][inert]');
+    expect(reserve).not.toBeNull();
+    expect(reserve?.textContent).toBe('');
+    expect(reserve?.className).toContain('invisible');
+    expect(reserve?.className).toContain('sm:flex-row');
   });
 
   it('erreur de lecture : aucune phrase fausse', async () => {
@@ -547,7 +553,7 @@ describe('Bandeau du haut (PRD §10.1)', () => {
     expect(screen.queryByText('Campagnes actives')).toBeNull();
   });
 
-  it('Page sans campagne alors qu’une autre Page en a : aucun bandeau (jamais « Ta première campagne t’attend »)', async () => {
+  it('Page sans campagne alors qu’une autre Page en a : les chiffres de la Page, jamais « Ta première campagne t’attend »', async () => {
     window.localStorage.clear();
     const calls = stubApi({
       'GET /w/pages': twoPages(),
@@ -560,7 +566,8 @@ describe('Bandeau du haut (PRD §10.1)', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByText('Ta première campagne t’attend')).toBeNull();
-    expect(screen.queryByText('Campagnes actives')).toBeNull();
+    // Les chiffres de cette Page (0 et 0) remplacent la place réservée : les commandes ne remontent pas, et rien de faux n'est dit.
+    expect(await screen.findByText('Campagnes actives')).toBeTruthy();
   });
 
   it('Page sans campagne et espace vraiment vide : l’appel à l’action', async () => {

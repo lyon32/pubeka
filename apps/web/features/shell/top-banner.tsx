@@ -1,8 +1,10 @@
 'use client';
-// Bandeau du haut (APPFLOW §2.1, PRD §10.1) : trois informations au plus quand le compte a de l'activité, sinon un appel à l'action.
+// Bandeau du haut (APPFLOW §2.1, PRD §10.1) : deux chiffres quand l'espace a de l'activité, sinon un appel à l'action.
 // S17 : « Campagnes actives » et « Dépensé ce mois » (monnaie locale, dollars dessous) viennent de la route `overview` et se mettent à
-// jour sans recharger. « Crédits restants » arrive avec la facturation (S24). Tant que les chiffres chargent, ou si leur lecture
-// échoue, le bandeau ne bloque rien : l'appel à l'action s'affiche (jamais un faux zéro).
+// jour sans recharger. « Crédits restants » arrive avec la facturation (S24). Rien ne bouge entre la lecture et l'arrivée (TR-PRF) :
+// pendant la lecture (la Page, puis l'espace), la place est réservée avec la structure de l'appel à l'action, invisible, hors de l'arbre
+// d'accessibilité et du clavier, SANS sa phrase (« Ta première campagne t'attend » est fausse tant qu'on ne sait pas). Une Page sans
+// campagne dans un espace qui en a montre ses propres chiffres (0 et 0, vrais) ; une lecture en erreur ne montre rien (jamais un faux zéro).
 import { Button } from '@pubeka/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -26,7 +28,7 @@ export function TopBanner(): ReactNode {
   const space = useOverview(ws, 'week', 'space', pageEmpty);
   const spaceEmpty =
     space.data !== undefined && !space.data.campaigns.some((c) => c.status !== 'draft');
-  if (data !== undefined && hasActivity) {
+  if (data !== undefined && (hasActivity || (space.data !== undefined && !spaceEmpty))) {
     return (
       <section
         aria-labelledby="top-banner-title"
@@ -71,11 +73,25 @@ export function TopBanner(): ReactNode {
     );
   }
 
-  // Lecture en cours (la Page, puis l'espace si la Page est vide) : une place réservée, sans phrase ni chiffre, pour que rien n'apparaisse
-  // puis ne disparaisse. Lecture en erreur, ou Page vide d'un espace qui a de l'activité : rien.
+  // Lecture en cours : la même structure que l'appel à l'action, invisible. Les textes passent par `data-ph` (affichés par CSS) pour que
+  // la hauteur suive la langue et la largeur sans mettre la phrase dans la page. Lecture en erreur : rien.
   const reading =
     (choice.status !== 'error' && overview.isPending) || (pageEmpty && space.isPending);
-  return reading && ws !== null ? (
-    <div aria-hidden="true" className="border-line mb-6 min-h-[6.5rem] rounded-lg border" />
-  ) : null;
+  if (!(reading && ws !== null)) return null;
+  const ph = 'before:content-[attr(data-ph)]';
+  return (
+    <div
+      aria-hidden="true"
+      inert
+      className="border-line invisible mb-6 flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+    >
+      <div>
+        <p data-ph={t('empty_title')} className={`text-title font-bold ${ph}`} />
+        <p data-ph={t('empty_body')} className={`text-meta mt-1 ${ph}`} />
+      </div>
+      <Button asChild className="w-full sm:w-auto">
+        <span data-ph={t('empty_cta')} className={ph} />
+      </Button>
+    </div>
+  );
 }
