@@ -67,7 +67,7 @@
 ### 2.1 Ordinateur (≥ 980 px)
 ```
 ┌──────────────┬─────────────────────────────────────────────────────┐
-│ [Page affichée ▾]│ Fil d'Ariane                🔍 Rechercher   🔔  ◯ │
+│ [Page ▾]     │ Fil d'Ariane                🔍 Rechercher   🔔  ◯ │
 │              │                                                     │
 │ MENU         │  Bandeau : Campagnes actives · Dépensé ce mois ·    │
 │ ▣ Accueil    │            Crédits restants  (3 infos max)          │

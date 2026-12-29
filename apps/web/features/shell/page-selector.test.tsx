@@ -215,7 +215,9 @@ describe('menu « Page »', () => {
   it('en anglais : libellés anglais', async () => {
     answer([page('1', 'Awa'), page('2', 'Bo', { active: false, lost: true })]);
     mount('en');
-    fireEvent.keyDown(await screen.findByRole('button', { name: /Displayed Page/ }), { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('button', { name: /Displayed Page/ }), {
+      key: 'Enter',
+    });
     expect(
       await screen.findByRole('menuitemradio', { name: 'Bo, Page lost at Meta' }),
     ).toBeTruthy();
