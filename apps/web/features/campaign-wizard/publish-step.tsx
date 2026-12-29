@@ -45,8 +45,9 @@ function checksOf(ready: Readiness): { page: Check; account: Check; payment: Che
   return {
     page: ready.page?.active === true ? 'ok' : 'ko',
     account:
+      ready.meta.ad_account !== null &&
       (ready.meta.connection === 'ok' || ready.meta.connection === 'expiring') &&
-      ready.meta.ad_account?.currency_supported !== false
+      ready.meta.ad_account.currency_supported !== false
         ? 'ok'
         : 'ko',
     payment:
@@ -283,7 +284,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
             state={checks.account}
             detail={
               ready.meta.ad_account === null
-                ? ready.meta.choose_ad_account === true
+                ? ready.meta.choose_ad_account
                   ? checksT('account_choose')
                   : checksT('account_ko')
                 : ready.meta.ad_account.currency_supported === false

@@ -95,6 +95,7 @@ const readiness = (over: Record<string, unknown> = {}) => ({
   meta: {
     connection: 'ok',
     ad_account: { name: 'Compte de test', currency: 'USD' },
+    choose_ad_account: false,
     payment_method: 'present',
   },
   page: { id: '66666666-6666-4666-8666-666666666666', name: 'Ma Boutique', active: true },
@@ -488,6 +489,7 @@ describe('Étape Publier — vérification finale', () => {
             meta: {
               connection: 'ok',
               ad_account: { name: 'C', currency: 'USD' },
+              choose_ad_account: false,
               payment_method: 'missing',
             },
           }),
@@ -532,6 +534,7 @@ describe('Étape Publier — vérification finale', () => {
             meta: {
               connection: 'ok',
               ad_account: { name: 'Compte CFA', currency: 'XAF', currency_supported: false },
+              choose_ad_account: false,
               payment_method: 'present',
             },
           }),
@@ -566,13 +569,43 @@ describe('Étape Publier — vérification finale', () => {
         meta: {
           connection: 'expired',
           ad_account: { name: 'C', currency: 'USD' },
+          choose_ad_account: false,
           payment_method: 'present',
         },
       },
     ],
     [
       'Meta non relié',
-      { meta: { connection: 'none', ad_account: null, payment_method: 'unknown' } },
+      {
+        meta: {
+          connection: 'none',
+          ad_account: null,
+          choose_ad_account: false,
+          payment_method: 'unknown',
+        },
+      },
+    ],
+    [
+      'aucun compte relié (même avec une connexion lue « ok »)',
+      {
+        meta: {
+          connection: 'ok',
+          ad_account: null,
+          choose_ad_account: false,
+          payment_method: 'unknown',
+        },
+      },
+    ],
+    [
+      'des comptes existent, aucun choisi',
+      {
+        meta: {
+          connection: 'ok',
+          ad_account: null,
+          choose_ad_account: true,
+          payment_method: 'unknown',
+        },
+      },
     ],
     ['photo indisponible', { visual: { status: 'expired', url: null, expires_at: null } }],
   ])('%s : la publication est bloquée', async (_name, over) => {
@@ -613,6 +646,7 @@ describe('Étape Publier — vérification finale', () => {
             meta: {
               connection: 'ok',
               ad_account: { name: 'C', currency: 'USD' },
+              choose_ad_account: false,
               payment_method: 'unknown',
             },
           }),

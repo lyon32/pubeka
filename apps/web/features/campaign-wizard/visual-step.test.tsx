@@ -50,7 +50,7 @@ const readiness = (status: 'ready' | 'missing' = 'ready') => ({
     expires_at: null,
   },
   campaign_photo_url: status === 'ready' ? 'https://files.test/photo.png' : null,
-  meta: { connection: 'ok', ad_account: null, payment_method: 'present' },
+  meta: { connection: 'ok', ad_account: null, choose_ad_account: false, payment_method: 'present' },
   page: null,
   cities: [],
 });

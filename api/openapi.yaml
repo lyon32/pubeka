@@ -2291,7 +2291,7 @@ components:
         campaign_photo_url: { type: [ string, 'null' ], format: uri, description: "Photo de l'étape Sources (adresse signée 15 minutes), même quand un visuel IA est choisi ; null si absente, expirée ou supprimée" }
         meta:
           type: object
-          required: [ connection, ad_account, payment_method ]
+          required: [ connection, ad_account, choose_ad_account, payment_method ]
           properties:
             connection: { type: string, enum: [ ok, expiring, expired, revoked, none ] }
             ad_account:

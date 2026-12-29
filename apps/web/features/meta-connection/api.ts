@@ -155,6 +155,8 @@ function useInvalidateMeta(workspaceId: string) {
       client.invalidateQueries({ queryKey: keys.connections(workspaceId) }),
       client.invalidateQueries({ queryKey: keys.adAccounts(workspaceId) }),
       client.invalidateQueries({ queryKey: keys.pages(workspaceId) }),
+      // L'étape Publier d'un brouillon dépend du compte choisi : sa lecture « prêt » est relue au retour.
+      client.invalidateQueries({ queryKey: ['readiness', workspaceId] }),
     ]);
 }
 

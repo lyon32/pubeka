@@ -2507,7 +2507,7 @@ export interface components {
                     currency_supported: boolean | null;
                 } | null;
                 /** @description Vrai quand la campagne n'a pas de compte publicitaire alors que l'espace en a et qu'aucun n'est choisi : l'écran dit « Choisis ton compte publicitaire », pas « aucun compte ». */
-                choose_ad_account?: boolean;
+                choose_ad_account: boolean;
                 /** @enum {string} */
                 payment_method: "present" | "missing" | "unknown";
             };
