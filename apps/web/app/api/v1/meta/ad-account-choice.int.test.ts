@@ -18,7 +18,6 @@ const account = (id: string): PlatformAdAccount => ({
   timezone: 'Africa/Douala',
   pixelsCount: null,
 });
-const A = 'act_100000000001';
 const B = 'act_100000000002';
 const C = 'act_100000000003';
 
