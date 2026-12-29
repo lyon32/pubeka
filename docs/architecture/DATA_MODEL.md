@@ -122,6 +122,8 @@ Légende : `||--||` exactement un · `||--o|` zéro ou un · `||--|{` un ou plus
 | Page → kit de marque | 1 – 0..1 | Logo, couleurs, ton des pubs | `brand_kits.page_id` (PK) |
 | Page → activations | 1 – N | Journal des Pages utilisées par période (la table existe encore ; **plus aucun verrou** depuis la migration 0035 : le client change de Page quand il veut) | `page_activations` (espace, Page, période) |
 | Page → perte chez Meta | 0 – 1 | `pages.lost_at` : date où une synchronisation complète et réussie ne l'a plus rendue (migration 0036) ; vide = pas perdue. Lecture seule pour le client | `pages.lost_at` |
+| Page → droit de publicité | 0 – 1 | `pages.can_advertise` : vrai ou faux tel que Meta l'a dit (`tasks` de me/accounts : ADVERTISE, PROFILE_PLUS_ADVERTISE, PROFILE_PLUS_FULL_CONTROL ou MANAGE) ; **vide = inconnu, jamais bloquant** (migration 0038). Une Page ne paie jamais : le COMPTE publicitaire paie. Lecture seule pour le client | `pages.can_advertise` |
+| Page → lecture de WhatsApp | 0 – 1 | `pages.whatsapp_checked_at` : date de la dernière lecture RÉUSSIE du numéro relié à la Page ; vide = jamais lu (`whatsapp_linked` vaut alors son défaut, pas une réponse de Meta) (migration 0038) | `pages.whatsapp_checked_at` |
 | Espace → premier compte publicitaire connu | 0 – 1 | `workspaces.ad_account_known_at` : date où une synchronisation a rendu un compte pour la première fois (migration 0037). Pubeka ne choisit un compte d'office que si elle est vide ; un compte choisi qui disparaît ne se remplace jamais tout seul (décision du 29/12/2026) | `workspaces.ad_account_known_at` |
 | Paiement → choix | 1 – 1 | Pages et membres gardés choisis avant de payer, et résultat appliqué (migration 0035) | `payments.keep_page_ids`, `keep_member_ids`, `pages_outcome`, `members_outcome`, `deactivated_page_ids`, `removed_member_ids` |
 | Espace → campagnes | 1 – N | Quota décompté au clic sur Publier | `campaigns.workspace_id` |
@@ -1598,6 +1600,8 @@ RLS : activée · 1 politique(s)
 | ad_address | text | non | 'vous'::text |
 | active | boolean | non | false |
 | lost_at | timestamp with time zone | oui |  |
+| can_advertise | boolean | oui |  |
+| whatsapp_checked_at | timestamp with time zone | oui |  |
 
 | Contrainte | Définition |
 |---|---|
