@@ -48,7 +48,10 @@ type Check = 'ok' | 'ko' | 'unknown';
 
 function checksOf(ready: Readiness): { page: Check; account: Check; payment: Check; photo: Check } {
   return {
-    page: ready.page?.active === true && !ready.page.lost ? 'ok' : 'ko',
+    page:
+      ready.page?.active === true && !ready.page.lost && ready.page.can_advertise !== false
+        ? 'ok'
+        : 'ko',
     account:
       ready.meta.ad_account !== null &&
       (ready.meta.connection === 'ok' || ready.meta.connection === 'expiring') &&
@@ -111,6 +114,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
   // Textes existants de la Page perdue (menu des Pages, Réglages) : un seul libellé partout.
   const lostT = useTranslations('shell.page_selector.reason');
   const reconnectT = useTranslations('meta.pages');
+  const errorsT = useTranslations('campaign.wizard.publish.errors');
   const campaignQuery = usePublishedCampaign(workspaceId, campaignId);
   const fallback = useCampaign(workspaceId, campaignId);
   const readiness = useReadiness(workspaceId, campaignId);
@@ -291,9 +295,11 @@ export function PublishStep(props: PublishStepProps): ReactNode {
                 ? checksT('page_none')
                 : ready.page.lost
                   ? lostT('lost')
-                  : ready.page.active
-                    ? checksT('page_ok', { name: ready.page.name ?? '' })
-                    : checksT('page_ko')
+                  : ready.page.can_advertise === false
+                    ? checksT('page_no_ads_right')
+                    : ready.page.active
+                      ? checksT('page_ok', { name: ready.page.name ?? '' })
+                      : checksT('page_ko')
             }
             action={
               ready.page?.lost === true ? (
@@ -303,6 +309,14 @@ export function PublishStep(props: PublishStepProps): ReactNode {
                   className={cn(buttonVariants({ variant: 'quiet' }), 'mt-2 self-start')}
                 >
                   {reconnectT('reconnect')}
+                </Link>
+              ) : ready.page?.can_advertise === false ? (
+                <Link
+                  href="/reglages/pages"
+                  prefetch={false}
+                  className={cn(buttonVariants({ variant: 'quiet' }), 'mt-2 self-start')}
+                >
+                  {errorsT('page_no_ads_right.action')}
                 </Link>
               ) : undefined
             }
@@ -337,7 +351,7 @@ export function PublishStep(props: PublishStepProps): ReactNode {
                 ? checksT('payment_ko')
                 : checks.payment === 'ok'
                   ? checksT('payment_ok')
-                  : ''
+                  : checksT('payment_unknown')
             }
           />
           <CheckRow

@@ -60,6 +60,19 @@ describeRoute('runHealthCheck', {
       .eq('workspace_id', s.workspace.id)
       .single();
     expect(account.data?.has_payment_method).toBe(true);
+    // EC-META-07 : WhatsApp et Instagram de la Page sont ENREGISTRÉS (numéro au format de la base) et datés ; le bilan, lui, ne contient jamais le numéro.
+    const page = await testServiceClient()
+      .from('pages')
+      .select('whatsapp_linked, whatsapp_number, whatsapp_checked_at, instagram_account_id')
+      .eq('workspace_id', s.workspace.id)
+      .single();
+    expect(page.data).toMatchObject({
+      whatsapp_linked: true,
+      whatsapp_number: '+237650198196',
+      instagram_account_id: '17841400000000001',
+    });
+    expect(page.data?.whatsapp_checked_at).not.toBeNull();
+    expect(JSON.stringify(body)).not.toContain('650198196');
   },
   unauthenticated: async () => {
     const id = seeded.workspace.id;

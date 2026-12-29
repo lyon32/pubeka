@@ -22,7 +22,7 @@ type Tone = 'success' | 'error' | 'warn' | 'neutral';
 
 export function toneOf(item: HealthItem): Tone {
   if (item.ok) return 'success';
-  if (item.awaiting_choice === true) return 'neutral';
+  if (item.awaiting_choice === true || item.unknown === true) return 'neutral';
   if (item.recommended === true) return 'warn';
   return OPTIONAL.includes(item.key) ? 'neutral' : 'error';
 }
@@ -160,7 +160,8 @@ export function HealthList({
   const t = useTranslations('meta.health');
   const [guide, setGuide] = useState<GuideSlug | null>(null);
   const [ignored, setIgnored] = useState<ReadonlySet<HealthKey>>(new Set());
-  const whatsappMissing = items.some((i) => i.key === 'whatsapp' && !i.ok);
+  // Le bandeau ne parle que d'un WhatsApp vraiment absent : une lecture sans réponse n'est pas une absence.
+  const whatsappMissing = items.some((i) => i.key === 'whatsapp' && !i.ok && i.unknown !== true);
 
   return (
     <div className="flex flex-col gap-3">
@@ -191,14 +192,18 @@ export function HealthList({
                   <p className="font-semibold">{t(`items.${item.key}.label`)}</p>
                   <p className="text-meta text-muted">
                     {item.ok
-                      ? t(`items.${item.key}.ok`)
-                      : item.awaiting_choice === true
-                        ? item.key === 'ad_account'
-                          ? t('items.ad_account.choose')
-                          : t('awaiting')
-                        : isIgnored
-                          ? t('ignored')
-                          : t(`items.${item.key}.ko`)}
+                      ? item.note === 'personal_account'
+                        ? t('items.business_portfolio.personal')
+                        : t(`items.${item.key}.ok`)
+                      : item.unknown === true
+                        ? t('unknown')
+                        : item.awaiting_choice === true
+                          ? item.key === 'ad_account'
+                            ? t('items.ad_account.choose')
+                            : t('awaiting')
+                          : isIgnored
+                            ? t('ignored')
+                            : t(`items.${item.key}.ko`)}
                   </p>
                   {item.ok && item.key === 'ad_account' && adAccount ? (
                     <p className="text-meta text-muted break-words">
@@ -215,7 +220,7 @@ export function HealthList({
                   ) : null}
                 </div>
               </div>
-              {!item.ok && !isIgnored && item.awaiting_choice !== true ? (
+              {!item.ok && !isIgnored && item.awaiting_choice !== true && item.unknown !== true ? (
                 <div className="flex items-center gap-2 pl-5.5 sm:pl-0">
                   {slug === null ? null : (
                     <Button

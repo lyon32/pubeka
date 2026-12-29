@@ -38,6 +38,15 @@ export function isPageLost(error: unknown): boolean {
   );
 }
 
+/** 409 `conflict` dont la raison est `page_no_ads_right` : pas le droit de faire de la publicité avec cette Page (EC-META-06). */
+export function isPageNoAdsRight(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.code === 'conflict' &&
+    error.problem?.meta?.reason === 'page_no_ads_right'
+  );
+}
+
 /**
  * Délai d'attente d'une demande : 130 s. Les routes les plus longues déclarent `maxDuration = 120` (pause et reprise en lot,
  * changement de Page) ; aucune réponse légitime n'arrive après. Les envois de fichiers ne passent pas par `apiFetch`.

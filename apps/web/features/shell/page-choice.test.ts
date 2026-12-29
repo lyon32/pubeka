@@ -4,19 +4,26 @@ import {
   choiceKey,
   duplicateNames,
   isUsablePage,
+  lacksAdsRight,
   pageAvailability,
   resolveCurrentPage,
 } from './page-choice';
 
 const page = (
   id: string,
-  over: Partial<{ active: boolean; lost: boolean; out_of_plan: boolean }> = {},
+  over: Partial<{
+    active: boolean;
+    lost: boolean;
+    out_of_plan: boolean;
+    can_advertise: boolean | null;
+  }> = {},
 ) => ({
   id,
   name: id,
   active: true,
   lost: false,
   out_of_plan: false,
+  can_advertise: null as boolean | null,
   ...over,
 });
 
@@ -26,6 +33,32 @@ describe('pageAvailability', () => {
     expect(pageAvailability(page('a', { active: false }))).toBe('inactive');
     expect(pageAvailability(page('a', { active: false, out_of_plan: true }))).toBe('out_of_plan');
     expect(pageAvailability(page('a', { active: false, lost: true }))).toBe('lost');
+  });
+
+  it('EC-META-06 : une Page inactive sans droit de publicité est grisée « pas le droit » ; inconnu (null) ne grise rien', () => {
+    expect(pageAvailability(page('a', { active: false, can_advertise: false }))).toBe(
+      'no_ads_right',
+    );
+    expect(isUsablePage(page('a', { active: false, can_advertise: false }))).toBe(false);
+    expect(pageAvailability(page('a', { active: false, can_advertise: null }))).toBe('inactive');
+    expect(pageAvailability(page('a', { active: false, can_advertise: true }))).toBe('inactive');
+  });
+
+  it('EC-META-06 : une Page ACTIVE qui perd le droit reste affichable (ses chiffres restent visibles), l’écran le signale ailleurs', () => {
+    const lost = page('a', { can_advertise: false });
+    expect(pageAvailability(lost)).toBe('available');
+    expect(isUsablePage(lost)).toBe(true);
+    expect(lacksAdsRight(lost)).toBe(true);
+    expect(lacksAdsRight(page('b', { can_advertise: null }))).toBe(false);
+  });
+
+  it('une Page perdue passe avant « pas le droit », elle-même avant « hors formule »', () => {
+    expect(pageAvailability(page('a', { active: false, lost: true, can_advertise: false }))).toBe(
+      'lost',
+    );
+    expect(
+      pageAvailability(page('a', { active: false, out_of_plan: true, can_advertise: false })),
+    ).toBe('no_ads_right');
   });
 
   it('une Page perdue n’est jamais présentée comme hors formule, même si les deux étaient vrais', () => {

@@ -41,6 +41,8 @@ export const ReadinessSchema = z.object({
       active: z.boolean(),
       // Perdue chez Meta (EC-META-03) : jamais « Prêt ».
       lost: z.boolean(),
+      /** Faux : pas le droit de faire de la publicité avec la Page (publier est refusé). Null ou absent : inconnu, rien n'est bloqué. */
+      can_advertise: z.boolean().nullable().optional(),
     })
     .nullable(),
   cities: z.array(

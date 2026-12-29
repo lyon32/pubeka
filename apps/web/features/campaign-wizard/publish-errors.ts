@@ -12,6 +12,7 @@ export type PublishFailureKind =
   | 'quota'
   | 'page_limit'
   | 'page_lost'
+  | 'page_no_ads_right'
   /** Le choix des Pages (ou des membres) manque après une baisse de formule : publier reste refusé jusqu'au choix. */
   | 'choice_pages'
   | 'choice_members'
@@ -178,6 +179,7 @@ function failureOf(
       return { kind: 'read_only' };
     case 'conflict': {
       if (meta.reason === 'page_lost') return { kind: 'page_lost' };
+      if (meta.reason === 'page_no_ads_right') return { kind: 'page_no_ads_right' };
       if (meta.reason === 'fx_changed')
         return { kind: 'total_changed', newTotal: newTotalOf(meta.new_total) ?? null };
       if (meta.reason === 'ad_account_changed') {
@@ -235,7 +237,11 @@ export function failureFromRecord(record: {
   const base = failureOf(
     record.code,
     {
-      ...(record.reason?.startsWith('visual_') === true ? { reason: record.reason } : {}),
+      ...(record.reason?.startsWith('visual_') === true ||
+      record.reason === 'page_lost' ||
+      record.reason === 'page_no_ads_right'
+        ? { reason: record.reason }
+        : {}),
       ...(record.title === undefined ? {} : { title: record.title }),
       ...(record.message === undefined ? {} : { message: record.message }),
     },

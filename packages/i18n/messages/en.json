@@ -46,7 +46,8 @@
       "reason": {
         "out_of_plan": "Outside your plan",
         "lost": "Page lost at Meta",
-        "inactive": "Not activated"
+        "inactive": "Not activated",
+        "no_ads_right": "You don’t have the right to advertise with this Page"
       }
     },
     "upgrade": {
@@ -744,7 +745,8 @@
         "business_portfolio": {
           "label": "Business portfolio",
           "ok": "Portfolio found",
-          "ko": "No business portfolio detected"
+          "ko": "No business portfolio detected",
+          "personal": "Personal account, no business portfolio"
         },
         "ad_account": {
           "label": "Ad account",
@@ -782,7 +784,8 @@
           "ok": "All permissions granted",
           "ko": "Some permissions are missing: reconnect your account"
         }
-      }
+      },
+      "unknown": "Can’t check right now. Run the check again."
     },
     "guides": {
       "business-portfolio": {
@@ -896,7 +899,8 @@
         "read_only": "Your subscription has expired: renew it to change your Pages.",
         "generic": "Unable to save right now. Try again in a few moments.",
         "stale": "A Page changed. Reload the page, then start again.",
-        "lost": "This Page is no longer accessible at Meta. Reconnect Meta to get it back."
+        "lost": "This Page is no longer accessible at Meta. Reconnect Meta to get it back.",
+        "no_ads_right": "You don’t have the right to advertise with this Page. Ask its administrator for advertising access, or pick another Page."
       },
       "admin_read_only": "This workspace is read-only: the Pubeka team set it so.",
       "over_limit": "You have {active} active Pages, your plan allows {limit}. {limit, plural, one {Choose the one you keep} other {Choose the ones you keep}}: until you do, you cannot publish, edit or resume an ad.",
@@ -922,9 +926,11 @@
           "forbidden": "You are not allowed to do this. Ask the workspace owner.",
           "read_only": "Your subscription has expired: renew it to change your Pages.",
           "generic": "Unable to save right now. Try again in a few moments.",
-          "lost": "This Page is no longer accessible at Meta. Reconnect Meta to get it back."
+          "lost": "This Page is no longer accessible at Meta. Reconnect Meta to get it back.",
+          "no_ads_right": "You don’t have the right to advertise with one of these Pages. Remove it from your choice, or ask its administrator for advertising access."
         },
-        "lost_hint": "Page lost at Meta"
+        "lost_hint": "Page lost at Meta",
+        "no_ads_right_hint": "No right to advertise"
       },
       "changed": "Your active Pages are up to date.",
       "pause": {
@@ -933,7 +939,8 @@
         "pending": "Pubeka has not been able to pause the ads of the Pages you left yet. It keeps trying: check their status in your campaigns."
       },
       "change_open": "Switch active Page",
-      "reconnect": "Reconnect Meta"
+      "reconnect": "Reconnect Meta",
+      "whatsapp_unknown": "WhatsApp: can’t check"
     },
     "brand": {
       "loading": "Loading the brand kit…",
@@ -1331,7 +1338,7 @@
           "photo": "Photo",
           "ok": "Ready",
           "ko": "To fix",
-          "unknown": "Meta will check",
+          "unknown": "Can’t check",
           "page_ok": "{name}",
           "page_ko": "This Page is not in your plan.",
           "page_none": "No Page chosen.",
@@ -1346,7 +1353,9 @@
           "account_currency_ko": "Meta does not accept the currency {currency} for an ad account.",
           "visual": "Visual",
           "visual_ok": "Ready",
-          "visual_ko": "Unavailable"
+          "visual_ko": "Unavailable",
+          "page_no_ads_right": "You don’t have the right to advertise with this Page.",
+          "payment_unknown": "Can’t check the payment method at Meta right now. Your ad still goes out; Meta only runs it if the ad account has a payment method."
         },
         "pay_note": "Ads are paid to Meta, with the payment method of your ad account. If your account uses available funds (prepayment), top them up: delivery can stop when they run out.",
         "guide": "See the guide",
@@ -1532,6 +1541,11 @@
             "title": "This Page is no longer accessible at Meta.",
             "body": "Reconnect Meta to get it back, then reactivate it in your Pages. Your campaign stays a draft.",
             "action": "Reconnect Meta"
+          },
+          "page_no_ads_right": {
+            "title": "You don’t have the right to advertise with this Page.",
+            "body": "Pick another Page, or ask for advertising access on this one. Your campaign stays a draft.",
+            "action": "Change active Page"
           }
         },
         "reserve": {

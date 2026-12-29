@@ -17,10 +17,10 @@ import {
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
-import { ApiError, isPageLost } from '../../lib/api';
+import { ApiError, isPageLost, isPageNoAdsRight } from '../../lib/api';
 import { ChoiceList } from '../billing/choice-list';
 import { toggleId } from '../billing/keep-model';
-import { pageAvailability } from '../shell/page-choice';
+import { lacksAdsRight, pageAvailability } from '../shell/page-choice';
 import { useRenewalMessage, useWorkspaceWritable } from '../shell/use-writable';
 import {
   useLiveAdsOf,
@@ -37,9 +37,10 @@ type Role = 'owner' | 'editor' | 'viewer';
 /** Clé du message d'une erreur de l'API sur une Page. */
 export function pageErrorKey(
   error: unknown,
-): 'limit' | 'lost' | 'stale' | 'forbidden' | 'read_only' | 'generic' {
+): 'limit' | 'lost' | 'no_ads_right' | 'stale' | 'forbidden' | 'read_only' | 'generic' {
   if (!(error instanceof ApiError)) return 'generic';
   if (isPageLost(error)) return 'lost';
+  if (isPageNoAdsRight(error)) return 'no_ads_right';
   if (error.code === 'page_limit_reached') return 'limit';
   if (error.code === 'not_found') return 'stale';
   if (error.code === 'workspace_read_only' || error.code === 'workspace_locked') return 'read_only';
@@ -127,8 +128,15 @@ function ChangeDialog({
               .map((page) => ({
                 id: page.id,
                 label: page.name,
-                hint: page.lost ? t('lost_hint') : page.active ? t('now_active') : undefined,
-                unavailable: page.lost,
+                hint: page.lost
+                  ? t('lost_hint')
+                  : !page.active && lacksAdsRight(page)
+                    ? t('no_ads_right_hint')
+                    : page.active
+                      ? t('now_active')
+                      : undefined,
+                // Perdue, ou inactive sans droit de publicité : elle ne se choisit pas. Une Page active qui a perdu ce droit peut y rester.
+                unavailable: page.lost || (!page.active && lacksAdsRight(page)),
               }))}
             selected={selected}
             max={limit}
@@ -222,7 +230,11 @@ function PageRow({
               {page.instagram_linked === true ? t('instagram_linked') : t('instagram_missing')}
             </span>
             <span>
-              {page.whatsapp_linked === true ? t('whatsapp_linked') : t('whatsapp_missing')}
+              {page.whatsapp_known === false
+                ? t('whatsapp_unknown')
+                : page.whatsapp_linked === true
+                  ? t('whatsapp_linked')
+                  : t('whatsapp_missing')}
             </span>
           </p>
         </div>
@@ -235,6 +247,11 @@ function PageRow({
           {state === 'available' ? t('active') : reason(state)}
         </span>
       </div>
+      {page.active && !page.lost && lacksAdsRight(page) ? (
+        <p role="note" className="text-meta text-muted">
+          {reason('no_ads_right')}
+        </p>
+      ) : null}
       {page.lost ? (
         <p className="text-meta flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-muted">{t('errors.lost')}</span>

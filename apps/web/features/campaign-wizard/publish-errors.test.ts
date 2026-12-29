@@ -88,3 +88,17 @@ describe('Publication : quota de campagnes (S24)', () => {
     ).toBeNull();
   });
 });
+
+describe('EC-META-06 : Page sans droit de publicité', () => {
+  it('409 conflict page_no_ads_right → un cas d’écran dédié, avec la route et l’enregistrement de la tâche', () => {
+    expect(failureFrom(problem('conflict', 409, { reason: 'page_no_ads_right' }))).toEqual({
+      kind: 'page_no_ads_right',
+    });
+    expect(failureFromRecord({ code: 'conflict', reason: 'page_no_ads_right' })).toEqual({
+      kind: 'page_no_ads_right',
+    });
+    expect(failureFromRecord({ code: 'conflict', reason: 'page_lost' })).toEqual({
+      kind: 'page_lost',
+    });
+  });
+});

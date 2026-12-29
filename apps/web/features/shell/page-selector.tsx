@@ -9,20 +9,22 @@ import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import type { MetaPage } from '../meta-connection/api';
-import { duplicateNames, isUsablePage, pageAvailability } from './page-choice';
+import { duplicateNames, isUsablePage, lacksAdsRight, pageAvailability } from './page-choice';
 import { useSession } from './session-context';
 import { usePageChoice } from './use-page-choice';
 
 const BOX = 'border-line bg-bg rounded-md border p-3';
 const ROW = 'flex min-h-11 min-w-0 items-center gap-2 text-left';
 
-type Reason = 'out_of_plan' | 'lost' | 'inactive';
+type Reason = 'out_of_plan' | 'lost' | 'inactive' | 'no_ads_right';
 
 function useReasonText(): (page: MetaPage) => string | null {
   const t = useTranslations('shell.page_selector.reason');
   return (page) => {
     const state = pageAvailability(page);
-    return state === 'available' ? null : t(state satisfies Reason);
+    // Une Page active sans droit de publicité reste choisissable, mais la ligne dit pourquoi sa prochaine publication sera refusée.
+    if (state === 'available') return lacksAdsRight(page) ? t('no_ads_right') : null;
+    return t(state satisfies Reason);
   };
 }
 

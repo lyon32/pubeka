@@ -12,6 +12,7 @@ import {
 } from '@pubeka/testing';
 import { beforeAll, expect } from 'vitest';
 import { GET as listPages } from '../workspaces/[workspaceId]/pages/route';
+import { PUT as replacePages } from '../workspaces/[workspaceId]/pages/active/route';
 import { PATCH as updatePage } from '../workspaces/[workspaceId]/pages/[pageId]/route';
 import { POST as healthCheck } from '../workspaces/[workspaceId]/meta/connections/[connectionId]/health-check/route';
 import { call, conn, connectWorkspace, connectionRows, idOf, json, ws } from './int-support';
@@ -66,6 +67,13 @@ function patch(s: SeededWorkspace, user: SeededWorkspace['owner'], pageId: strin
   return updatePage(
     call('PATCH', `/workspaces/${s.workspace.id}/pages/${pageId}`, user.headers, body),
     pageParams(s.workspace.id, pageId),
+  );
+}
+
+function replace(s: SeededWorkspace, user: SeededWorkspace['owner'], pageIds: string[]) {
+  return replacePages(
+    call('PUT', `/workspaces/${s.workspace.id}/pages/active`, user.headers, { page_ids: pageIds }),
+    ws(s.workspace.id),
   );
 }
 
@@ -327,6 +335,46 @@ describeRoute('updatePage', {
           .single();
         expect(row.data).toEqual({ active: false, ad_language: 'fr' });
         expect((await patch(s, s.owner, lostId, { active: false })).status).toBe(200);
+      },
+    'EC-META-06 : activer une Page sans droit de publicité → 409 conflict page_no_ads_right, rien n’est écrit ; droit inconnu (null) : permis ; la liste dit le droit':
+      async () => {
+        const { s, others } = await connectedWith(2, 'pro');
+        const [denied, unknown] = [others[0]?.id ?? '', others[1]?.id ?? ''];
+        await testServiceClient().from('pages').update({ can_advertise: false }).eq('id', denied);
+        const refused = await patch(s, s.owner, denied, { active: true });
+        expect(refused.status).toBe(409);
+        const body = await json(refused);
+        expect(body.code).toBe('conflict');
+        expect(body.meta).toMatchObject({ reason: 'page_no_ads_right' });
+        const row = await testServiceClient()
+          .from('pages')
+          .select('active')
+          .eq('id', denied)
+          .single();
+        expect(row.data).toEqual({ active: false });
+        expect((await patch(s, s.owner, unknown, { active: true })).status).toBe(200);
+        const list = await listPages(
+          call('GET', `/workspaces/${s.workspace.id}/pages`, s.owner.headers),
+          ws(s.workspace.id),
+        );
+        const view = (await json(list)) as {
+          data: { id: string; can_advertise: boolean | null }[];
+        };
+        expect(view.data.find((p) => p.id === denied)?.can_advertise).toBe(false);
+        expect(view.data.find((p) => p.id === unknown)?.can_advertise).toBeNull();
+      },
+    'EC-META-06 : remplacer les Pages actives par une Page sans droit → 409 page_no_ads_right ; une Page déjà active qui a perdu le droit peut y rester':
+      async () => {
+        const { s, first, others } = await connectedWith(1, 'pro');
+        await testServiceClient()
+          .from('pages')
+          .update({ can_advertise: false })
+          .eq('id', others[0]?.id ?? '');
+        const refused = await replace(s, s.owner, [others[0]?.id ?? '']);
+        expect(refused.status).toBe(409);
+        expect((await json(refused)).meta).toMatchObject({ reason: 'page_no_ads_right' });
+        await testServiceClient().from('pages').update({ can_advertise: false }).eq('id', first.id);
+        expect((await replace(s, s.owner, [first.id])).status).toBe(200);
       },
     'EC-META-03 : sans pages_show_list (ou autorisations inconnues) une liste de Pages ne prouve rien : aucune Page marquée ni désactivée ; avec, la Page non rendue est perdue':
       async () => {
