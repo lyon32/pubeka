@@ -3,6 +3,7 @@
 // puis on coupe la requête. Pile locale, aucun paiement réel.
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { markTrialUsed, newOwner, watchRequests } from './billing-kit';
+import { connectFakeMeta } from './support';
 
 /** Retient chaque requête qui correspond ; `release()` la coupe. */
 async function hold(page: Page, pattern: RegExp) {
@@ -82,6 +83,29 @@ test('TR-ACC-01 : changer de langue : le choix garde le focus pendant l’enregi
   await expect(english).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Space');
+  expect(gate.count()).toBe(1);
+  await gate.release();
+});
+
+test('TR-ACC-01 : kit de marque : Entrée dans un champ garde le focus dans ce champ, lecture seule pendant l’envoi, un seul PUT', async ({
+  page,
+}) => {
+  const owner = await newOwner(page);
+  await connectFakeMeta(page, owner.user);
+  await page.goto('/reglages/kit-de-marque');
+  const field = page.getByRole('textbox', { name: 'Principale' });
+  await field.fill('#112233');
+  const gate = await hold(page, /\/brand-kit$/);
+  await field.focus();
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveAttribute('readonly', '');
+  await expect(field).toBeFocused();
+  expect(await activeIsBody(page)).toBe(false);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('zz');
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveValue('#112233');
+  await expect(field).toBeFocused();
   expect(gate.count()).toBe(1);
   await gate.release();
 });

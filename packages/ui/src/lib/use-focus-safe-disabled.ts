@@ -34,7 +34,9 @@ export function useFocusSafeDisabled<E extends Element>(
       handlers.onFocus?.(event);
     },
     onBlur: (event: FocusEvent<E>): void => {
-      setFocused(false);
+      // Fenêtre ou onglet qui perd le focus (autre application) : `blur` part, mais le contrôle reste `document.activeElement` ; on garde
+      // l'état, sinon `disabled` natif s'applique et le focus est perdu au retour. Un vrai départ du focus change `activeElement`.
+      if (document.activeElement !== event.currentTarget) setFocused(false);
       handlers.onBlur?.(event);
     },
   };

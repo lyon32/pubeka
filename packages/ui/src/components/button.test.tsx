@@ -131,6 +131,35 @@ describe('Bouton en attente (TR-ACC-01)', () => {
     expect(ref.current).toBe(button);
   });
 
+  it('la fenêtre perd le focus (autre application) : blur sans départ du focus, le bouton reste aria-disabled', () => {
+    const onBlur = vi.fn();
+    const { rerender } = render(<Button onBlur={onBlur}>Payer</Button>);
+    const button = screen.getByRole('button');
+    act(() => {
+      button.focus();
+    });
+    rerender(
+      <Button disabled onBlur={onBlur}>
+        Payer
+      </Button>,
+    );
+    // Le navigateur envoie `blur` alors que le bouton reste `document.activeElement`.
+    fireEvent.blur(button);
+    expect(document.activeElement).toBe(button);
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('disabled')).toBe(false);
+    // Retour dans la fenêtre : le focus revient, puis un vrai départ du focus rend `disabled` natif.
+    fireEvent.focus(button);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    act(() => {
+      button.blur();
+    });
+    expect(onBlur).toHaveBeenCalledTimes(2);
+    expect(button.hasAttribute('disabled')).toBe(true);
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+  });
+
   it('asChild : disabled transmis tel quel à l’enfant, onClick de l’enfant appelé hors attente', () => {
     const onClick = vi.fn();
     const { rerender } = render(
