@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { AccessBanner } from './access-banner';
 import { LockedNotice, LockedScreen } from './locked-screen';
+import { useFocusRescue } from '../../lib/focus-rescue';
 import { ResumeBanner } from './resume-banner';
 import { AccountPanel } from './account-panel';
 import { Logo } from './logo';
@@ -210,6 +211,8 @@ export function AppShell({
     !['/abonnement', '/support', '/reglages/profil'].some((href) => isActive(pathname, href));
   const repeatedByBillingPage =
     session.workspace?.status === 'read_only' || session.workspace?.status === 'suspended';
+  // Le bouton activé disparaît et le focus tombe sur BODY : il est rendu au contrôle qui le remplace ou au titre (TR-ACC-01).
+  const focusRescue = useFocusRescue();
   const openAccount = (): void => {
     setAccountOpen(true);
   };
@@ -225,6 +228,7 @@ export function AppShell({
       <div className="min-w-0 flex-1">
         <MobileTopBar onOpenAccount={openAccount} />
         <main
+          ref={focusRescue}
           id="contenu"
           tabIndex={-1}
           className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 outline-none min-[980px]:px-10 min-[980px]:pt-10 min-[980px]:pb-16"

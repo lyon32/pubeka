@@ -1,6 +1,7 @@
 // @pubeka/ui : composants purs pilotés par leurs propriétés (LLD §4). Styles : `@pubeka/ui/styles.css`.
 export { cn } from './lib/cn';
 export { usePrefersReducedMotion } from './lib/use-prefers-reduced-motion';
+export { useFocusSafeDisabled } from './lib/use-focus-safe-disabled';
 export { Button, buttonVariants, type ButtonProps } from './components/button';
 export { Field, type FieldProps } from './components/field';
 export { Switch } from './components/switch';
